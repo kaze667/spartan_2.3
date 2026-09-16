@@ -1,0 +1,1051 @@
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { supabase } from '../lib/supabase';
+import {
+  ChefHat, ChevronDown, ChevronUp, Clock, Flame, Settings2,
+  Search, Sparkles, X, Plus, Minus, CircleAlert as AlertCircle, CircleCheck as Check,
+  Heart, CalendarDays, ShoppingCart, BookmarkCheck, ThumbsUp, ThumbsDown, Compass,
+  Download, Copy,
+} from 'lucide-react';
+import type { Recipe } from '../lib/recipeDatabase';
+import {
+  suggestPersonalizedRecipes, suggestFromInventory, generateMealPlan, buildShoppingList,
+  normalizeMealSplit, browseRecipes, scaleQuantity, ALL_CUISINES, isRecognizedFoodTerm,
+  DIET_OPTIONS, ALLERGEN_OPTIONS, MEAL_SLOT_OPTIONS,
+  DEFAULT_FOOD_PREFERENCES, DEFAULT_MEAL_SPLIT_3, DEFAULT_MEAL_SPLIT_4,
+  type FoodPreferences, type InventoryMatch, type MealSlot, type DayPlan, type ShoppingListItem,
+  type DietTag, type BrowseFilters, type RecipeWithSubstitutions,
+} from '../lib/recipeEngine';
+import { RECIPES } from '../lib/recipeDatabase';
+import {
+  fetchSavedRecipeIds, saveRecipe, unsaveRecipe, addMealLogEntry,
+  fetchRecentRecipeIds, recordSuggestedRecipes, todayISO,
+  fetchRecipeRatings, rateRecipe,
+} from '../lib/mealLog';
+import { checkNutritionAchievements, formatBadgeUnlockedMessage } from '../lib/achievements';
+import NutrientInfoBadge from './NutrientInfoBadge';
+
+interface RecipeGeneratorProps {
+  dailyCalories: number;
+  dailyProteinG: number;
+  goal: string | null;
+  onMealLogged?: () => void;
+}
+
+type SubTab = 'personnalisees' | 'frigo' | 'planning' | 'favoris' | 'parcourir';
+
+const COUNT_OPTIONS = [1, 3, 5, 7, 10];
+const PLAN_DAY_OPTIONS = [1, 3, 5, 7];
+const MEAL_SLOT_ANY_OPTIONS: { value: MealSlot | 'peu_importe'; label: string }[] = [
+  { value: 'peu_importe', label: 'Peu importe' },
+  ...MEAL_SLOT_OPTIONS,
+];
+
+function downloadText(filename: string, content: string) {
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function TagInput({ values, onChange, placeholder }: { values: string[]; onChange: (v: string[]) => void; placeholder: string }) {
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
+
+  const addTag = () => {
+    const v = draft.trim();
+    if (!v) return;
+    if (!isRecognizedFoodTerm(v)) {
+      setError(`"${v}" ne correspond à aucun aliment, plat ou cuisine reconnu.`);
+      return;
+    }
+    setError('');
+    if (!values.some(x => x.toLowerCase() === v.toLowerCase())) {
+      onChange([...values, v]);
+    }
+    setDraft('');
+  };
+
+  return (
+    <div>
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={draft}
+          onChange={e => { setDraft(e.target.value); if (error) setError(''); }}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }}
+          placeholder={placeholder}
+          className="input flex-1"
+        />
+        <button type="button" onClick={addTag} className="icon-btn" aria-label="Ajouter">
+          <Plus className="w-4 h-4" />
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-xs mt-1.5" style={{ color: '#e0a060' }}>{error}</p>
+      )}
+      {values.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2">
+          {values.map(v => (
+            <span key={v} className="px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5"
+              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.10)', color: '#c0c2d8' }}>
+              {v}
+              <button type="button" onClick={() => onChange(values.filter(x => x !== v))} aria-label={`Retirer ${v}`}>
+                <X className="w-3 h-3" style={{ color: '#8083a9' }} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MacroPill({ label, value, unit, color, nutrientKey }: { label: string; value: number; unit: string; color: string; nutrientKey: string }) {
+  return (
+    <div className="text-center">
+      <p className="text-xs inline-flex items-center gap-1 justify-center" style={{ color: '#8083a9' }}>
+        {label}
+        <NutrientInfoBadge nutrientKey={nutrientKey} />
+      </p>
+      <p className="text-sm font-bold" style={{ color }}>{value}{unit}</p>
+    </div>
+  );
+}
+
+function DifficultyBadge({ difficulty }: { difficulty: Recipe['difficulty'] }) {
+  const map = {
+    facile: { label: 'Facile', color: '#4de8ff' },
+    moyen: { label: 'Moyen', color: '#c8a060' },
+    difficile: { label: 'Difficile', color: '#e0a060' },
+  } as const;
+  const d = map[difficulty];
+  return <span className="text-xs font-medium" style={{ color: d.color }}>{d.label}</span>;
+}
+
+function CostBadge({ costTier }: { costTier: Recipe['costTier'] }) {
+  const map = { faible: '€', moyen: '€€', eleve: '€€€' } as const;
+  return <span className="text-xs font-medium" style={{ color: '#8083a9' }}>{map[costTier]}</span>;
+}
+
+interface RecipeCardProps {
+  recipe: RecipeWithSubstitutions;
+  inventoryInfo?: InventoryMatch;
+  isSaved: boolean;
+  onToggleSave: (recipe: Recipe) => void;
+  onLog: (recipe: Recipe, slot: MealSlot, portionsEaten: number) => void;
+  defaultSlot?: MealSlot;
+  rating?: 1 | -1;
+  onRate?: (recipe: Recipe, rating: 1 | -1) => void;
+}
+
+function RecipeCard({ recipe, inventoryInfo, isSaved, onToggleSave, onLog, defaultSlot, rating, onRate }: RecipeCardProps) {
+  const [open, setOpen] = useState(false);
+  const [logging, setLogging] = useState(false);
+  const [logged, setLogged] = useState(false);
+  // "portions" scales the ingredient list for batch cooking (e.g. doubling a
+  // recipe to have leftovers). "portionsEaten" is independent: it's how many
+  // serving-sized portions you're actually logging to the journal right now.
+  // Keeping these separate avoids over-logging calories when someone cooks a
+  // bigger batch than they eat in one sitting.
+  const [portions, setPortions] = useState(recipe.servings);
+  const [portionsEaten, setPortionsEaten] = useState(1);
+  const [shared, setShared] = useState(false);
+
+  const factor = portions / recipe.servings;
+
+  const handleLog = (slot: MealSlot) => {
+    onLog(recipe, slot, portionsEaten);
+    setLogging(false);
+    setLogged(true);
+    setTimeout(() => setLogged(false), 2000);
+  };
+
+  const handleShare = async () => {
+    const lines = [
+      recipe.name,
+      `${recipe.cuisine} - ${recipe.prepTimeMinutes} min - ${portions} portion${portions > 1 ? 's' : ''}`,
+      '',
+      `Calories: ${recipe.perServing.calories} kcal/portion, Proteines: ${recipe.perServing.protein_g}g, Glucides: ${recipe.perServing.carbs_g}g, Lipides: ${recipe.perServing.fat_g}g`,
+      '',
+      'Ingredients:',
+      ...recipe.ingredients.map(ing => `- ${scaleQuantity(ing.quantity, recipe.servings, portions)} ${ing.unit} ${ing.name}`),
+      '',
+      'Preparation:',
+      ...recipe.steps.map((s, i) => `${i + 1}. ${s}`),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setShared(true);
+      setTimeout(() => setShared(false), 2000);
+    } catch {
+      // clipboard unavailable -- non-critical
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="w-full flex items-start justify-between gap-3">
+        <button onClick={() => setOpen(o => !o)} className="flex-1 min-w-0 text-left">
+          <p className="font-bold text-sm" style={{ color: '#d8daf0' }}>{recipe.name}</p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
+            <span className="text-xs" style={{ color: '#8083a9' }}>{recipe.cuisine}</span>
+            <span className="text-xs flex items-center gap-1" style={{ color: '#8083a9' }}>
+              <Clock className="w-3 h-3" />{recipe.prepTimeMinutes} min
+            </span>
+            <DifficultyBadge difficulty={recipe.difficulty} />
+            <CostBadge costTier={recipe.costTier} />
+            {inventoryInfo && (
+              <span className="text-xs font-semibold" style={{ color: '#4de8ff' }}>
+                {inventoryInfo.matchedIngredients.length}/{recipe.ingredients.length} ingredients dispo
+              </span>
+            )}
+          </div>
+        </button>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          {onRate && (
+            <>
+              <button onClick={() => onRate(recipe, 1)} aria-label="J'aime cette recette">
+                <ThumbsUp className="w-4 h-4" style={{ color: rating === 1 ? '#4de8ff' : '#8083a9', fill: rating === 1 ? '#4de8ff' : 'none' }} />
+              </button>
+              <button onClick={() => onRate(recipe, -1)} aria-label="Je n'aime pas cette recette">
+                <ThumbsDown className="w-4 h-4" style={{ color: rating === -1 ? '#e0a060' : '#8083a9', fill: rating === -1 ? '#e0a060' : 'none' }} />
+              </button>
+            </>
+          )}
+          <button onClick={() => onToggleSave(recipe)} aria-label={isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris'}>
+            <Heart className="w-4 h-4" style={{ color: isSaved ? '#ff6090' : '#8083a9', fill: isSaved ? '#ff6090' : 'none' }} />
+          </button>
+          <button onClick={() => setOpen(o => !o)} aria-label="Afficher les details">
+            {open ? <ChevronUp className="w-4 h-4" style={{ color: '#8083a9' }} /> : <ChevronDown className="w-4 h-4" style={{ color: '#8083a9' }} />}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-4 gap-2 mt-3 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+        <MacroPill label="Calories" value={recipe.perServing.calories} unit=" kcal" color="#4de8ff" nutrientKey="calories" />
+        <MacroPill label="Proteines" value={recipe.perServing.protein_g} unit=" g" color="#00c8ff" nutrientKey="proteines" />
+        <MacroPill label="Glucides" value={recipe.perServing.carbs_g} unit=" g" color="#c8a060" nutrientKey="glucides" />
+        <MacroPill label="Lipides" value={recipe.perServing.fat_g} unit=" g" color="#e0a060" nutrientKey="lipides" />
+      </div>
+      <p className="text-[11px] text-center mt-1.5" style={{ color: '#40425a' }}>Valeurs par portion (recette de base : {recipe.servings} portion{recipe.servings > 1 ? 's' : ''})</p>
+
+      {open && (
+        <div className="mt-4 space-y-4 animate-fade-in">
+          {inventoryInfo && inventoryInfo.missingIngredients.length > 0 && (
+            <div className="p-2.5 rounded-lg text-xs" style={{ background: 'rgba(200,100,0,0.08)', border: '1px solid rgba(200,100,0,0.20)', color: '#e0a060' }}>
+              A acheter ou remplacer : {inventoryInfo.missingIngredients.join(', ')}
+            </div>
+          )}
+
+          {recipe.substitutions && recipe.substitutions.length > 0 && (
+            <div className="p-2.5 rounded-lg text-xs space-y-1" style={{ background: 'rgba(0,200,255,0.06)', border: '1px solid rgba(0,200,255,0.18)', color: '#4de8ff' }}>
+              <p className="font-semibold">Substitutions suggerees (selon vos gouts) :</p>
+              {recipe.substitutions.map(s => (
+                <p key={s.original} style={{ color: '#a0c8d8' }}>{s.original} → {s.suggestion}</p>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+            <span className="text-xs font-semibold" style={{ color: '#a0a2b8' }}>Nombre de portions a preparer</span>
+            <div className="flex items-center gap-2">
+              <button onClick={() => setPortions(p => Math.max(1, p - 1))} className="icon-btn" aria-label="Moins de portions">
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-sm font-bold w-6 text-center" style={{ color: '#4de8ff' }}>{portions}</span>
+              <button onClick={() => setPortions(p => p + 1)} className="icon-btn" aria-label="Plus de portions">
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <p className="stat-label mb-2">
+              Ingredients {factor !== 1 ? `(ajuste pour ${portions} portion${portions > 1 ? 's' : ''})` : `(pour ${recipe.servings} portion${recipe.servings > 1 ? 's' : ''})`}
+            </p>
+            <ul className="space-y-1">
+              {recipe.ingredients.map(ing => {
+                const isMissing = inventoryInfo?.missingIngredients.includes(ing.name);
+                const scaledQty = scaleQuantity(ing.quantity, recipe.servings, portions);
+                return (
+                  <li key={ing.name} className="flex items-center justify-between text-xs">
+                    <span style={{ color: isMissing ? '#e0a060' : '#a0a2b8' }}>{ing.name}</span>
+                    <span style={{ color: '#8083a9' }}>{scaledQty} {ing.unit}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div>
+            <p className="stat-label mb-2">Preparation</p>
+            <ol className="space-y-2">
+              {recipe.steps.map((s, i) => (
+                <li key={i} className="flex gap-2 text-xs" style={{ color: '#a0a2b8' }}>
+                  <span className="flex-shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold"
+                    style={{ background: 'rgba(0,200,255,0.12)', color: '#4de8ff' }}>{i + 1}</span>
+                  {s}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-3 pt-3 flex flex-col gap-2" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+        <div className="flex items-center justify-between gap-3">
+          {logged ? (
+            <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: '#4de8ff' }}>
+              <Check className="w-3.5 h-3.5" />Ajoute au journal du jour !
+            </div>
+          ) : logging ? (
+            <div className="flex flex-wrap gap-1.5">
+              {MEAL_SLOT_OPTIONS.map(opt => (
+                <button key={opt.value} onClick={() => handleLog(opt.value)}
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium"
+                  style={{ background: 'rgba(0,200,255,0.10)', border: '1px solid rgba(0,200,255,0.25)', color: '#4de8ff' }}>
+                  {opt.label}
+                </button>
+              ))}
+              <button onClick={() => setLogging(false)} className="px-2.5 py-1 rounded-lg text-xs" style={{ color: '#8083a9' }}>Annuler</button>
+            </div>
+          ) : (
+            <button onClick={() => (defaultSlot ? handleLog(defaultSlot) : setLogging(true))}
+              className="text-xs font-semibold flex items-center gap-1.5" style={{ color: '#8083a9' }}>
+              <Plus className="w-3.5 h-3.5" />Ajouter au journal
+            </button>
+          )}
+          <button onClick={handleShare} className="text-xs font-semibold flex items-center gap-1.5 flex-shrink-0" style={{ color: shared ? '#4de8ff' : '#8083a9' }}>
+            <Copy className="w-3.5 h-3.5" />{shared ? 'Copie !' : 'Partager'}
+          </button>
+        </div>
+        {!logged && (
+          <div className="flex items-center gap-2">
+            <span className="text-[11px]" style={{ color: '#8083a9' }}>Portions consommees (pour le journal)</span>
+            <button onClick={() => setPortionsEaten(p => Math.max(1, p - 1))} className="icon-btn" aria-label="Moins de portions consommees">
+              <Minus className="w-3 h-3" />
+            </button>
+            <span className="text-xs font-bold w-8 text-center" style={{ color: '#4de8ff' }}>{portionsEaten}</span>
+            <button onClick={() => setPortionsEaten(p => p + 1)} className="icon-btn" aria-label="Plus de portions consommees">
+              <Plus className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, onMealLogged }: RecipeGeneratorProps) {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [expanded, setExpanded] = useState(false);
+  const [subTab, setSubTab] = useState<SubTab>('personnalisees');
+
+  const [prefs, setPrefs] = useState<FoodPreferences>(DEFAULT_FOOD_PREFERENCES);
+  const [loadingPrefs, setLoadingPrefs] = useState(true);
+  const [editingPrefs, setEditingPrefs] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefsError, setPrefsError] = useState('');
+  const [prefsSaved, setPrefsSaved] = useState(false);
+
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [ratings, setRatings] = useState<Record<string, 1 | -1>>({});
+
+  const [count, setCount] = useState(5);
+  const [mealSlot, setMealSlot] = useState<MealSlot | 'peu_importe'>('peu_importe');
+  const [inventoryInput, setInventoryInput] = useState<string[]>([]);
+  const [personalized, setPersonalized] = useState<Recipe[]>([]);
+  const [inventoryResults, setInventoryResults] = useState<InventoryMatch[]>([]);
+  const [searched, setSearched] = useState(false);
+
+  const [planDays, setPlanDays] = useState(3);
+  const [mealPlan, setMealPlan] = useState<DayPlan[]>([]);
+  const [shoppingList, setShoppingList] = useState<ShoppingListItem[] | null>(null);
+  const [checkedItems, setCheckedItems] = useState<Set<string>>(new Set());
+  const [copiedList, setCopiedList] = useState(false);
+  const [copiedPlan, setCopiedPlan] = useState(false);
+
+  const [browseSearch, setBrowseSearch] = useState('');
+  const [browseCuisine, setBrowseCuisine] = useState<string>('toutes');
+  const [browseDiets, setBrowseDiets] = useState<DietTag[]>([]);
+  const [browseMaxTime, setBrowseMaxTime] = useState<number | null>(null);
+  const [browseRespectAllergies, setBrowseRespectAllergies] = useState(true);
+  const [browseDifficulty, setBrowseDifficulty] = useState<'facile' | 'moyen' | 'difficile' | 'toutes'>('toutes');
+  const [browseCostTier, setBrowseCostTier] = useState<'faible' | 'moyen' | 'eleve' | 'tous'>('tous');
+
+  const chargerDonnees = useCallback(async () => {
+    if (!user) return;
+    setLoadingPrefs(true);
+    try {
+      const [{ data }, saved, recent, ratingsMap] = await Promise.all([
+        supabase.from('food_preferences').select('*').eq('user_id', user.id).maybeSingle(),
+        fetchSavedRecipeIds(user.id).catch(() => []),
+        fetchRecentRecipeIds(user.id).catch(() => []),
+        fetchRecipeRatings(user.id).catch(() => ({})),
+      ]);
+      if (data) {
+        const mealsPerDay = (data.meals_per_day === 3 ? 3 : 4) as 3 | 4;
+        setPrefs({
+          likes: data.likes || [],
+          dislikes: data.dislikes || [],
+          allergies: data.allergies || [],
+          diets: data.diets || [],
+          cooking_time_minutes: data.cooking_time_minutes ?? 60,
+          meals_per_day: mealsPerDay,
+          meal_split: data.meal_split || (mealsPerDay === 3 ? DEFAULT_MEAL_SPLIT_3 : DEFAULT_MEAL_SPLIT_4),
+        });
+      } else {
+        setEditingPrefs(true);
+      }
+      setSavedIds(saved);
+      setRecentIds(recent);
+      setRatings(ratingsMap);
+    } catch {
+      setPrefsError('Impossible de charger vos preferences alimentaires.');
+    } finally {
+      setLoadingPrefs(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (expanded && user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional fetch-on-expand
+      chargerDonnees();
+    }
+  }, [expanded, user, chargerDonnees]);
+
+  const savePrefs = async () => {
+    if (!user) return;
+    setSavingPrefs(true);
+    setPrefsError('');
+    try {
+      const normalizedSplit = normalizeMealSplit(prefs.meal_split, prefs.meals_per_day);
+      const { error } = await supabase.from('food_preferences').upsert({
+        user_id: user.id,
+        likes: prefs.likes,
+        dislikes: prefs.dislikes,
+        allergies: prefs.allergies,
+        diets: prefs.diets,
+        cooking_time_minutes: prefs.cooking_time_minutes,
+        meals_per_day: prefs.meals_per_day,
+        meal_split: normalizedSplit,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'user_id' });
+      if (error) throw new Error(error.message);
+      setPrefs(p => ({ ...p, meal_split: normalizedSplit }));
+      setEditingPrefs(false);
+      setPrefsSaved(true);
+      setTimeout(() => setPrefsSaved(false), 2500);
+    } catch (err) {
+      setPrefsError(err instanceof Error ? err.message : "Erreur lors de l'enregistrement.");
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
+
+  const toggleListValue = <T,>(list: T[], value: T): T[] =>
+    list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+
+  const handleToggleSave = async (recipe: Recipe) => {
+    if (!user) return;
+    const isSaved = savedIds.includes(recipe.id);
+    setSavedIds(prev => (isSaved ? prev.filter(id => id !== recipe.id) : [...prev, recipe.id]));
+    try {
+      if (isSaved) await unsaveRecipe(user.id, recipe.id);
+      else await saveRecipe(user.id, recipe.id);
+      checkNutritionAchievements(user.id).then(unlocked => {
+        unlocked.forEach(badge => showToast(formatBadgeUnlockedMessage(badge), 'success'));
+      }).catch(() => {});
+    } catch {
+      setSavedIds(prev => (isSaved ? [...prev, recipe.id] : prev.filter(id => id !== recipe.id)));
+      showToast("Impossible d'enregistrer ce favori pour le moment. Réessaie dans un instant.", 'error');
+    }
+  };
+
+  const handleRate = async (recipe: Recipe, r: 1 | -1) => {
+    if (!user) return;
+    const previous = ratings[recipe.id];
+    const next = previous === r ? undefined : r;
+    setRatings(prev => {
+      const copy = { ...prev };
+      if (next) copy[recipe.id] = next; else delete copy[recipe.id];
+      return copy;
+    });
+    if (next) {
+      try { await rateRecipe(user.id, recipe.id, next); } catch { /* non-critical */ }
+    }
+  };
+
+  const handleLog = async (recipe: Recipe, slot: MealSlot, portionsEaten: number) => {
+    if (!user) return;
+    try {
+      await addMealLogEntry({
+        user_id: user.id,
+        log_date: todayISO(),
+        meal_slot: slot,
+        recipe_id: recipe.id,
+        recipe_name: portionsEaten !== 1 ? `${recipe.name} (${portionsEaten} portion${portionsEaten > 1 ? 's' : ''})` : recipe.name,
+        calories: Math.round(recipe.perServing.calories * portionsEaten),
+        protein_g: Math.round(recipe.perServing.protein_g * portionsEaten),
+        carbs_g: Math.round(recipe.perServing.carbs_g * portionsEaten),
+        fat_g: Math.round(recipe.perServing.fat_g * portionsEaten),
+      });
+      onMealLogged?.();
+      checkNutritionAchievements(user.id).then(unlocked => {
+        unlocked.forEach(badge => showToast(formatBadgeUnlockedMessage(badge), 'success'));
+      }).catch(() => {});
+      showToast(`${recipe.name} ajouté à ton journal.`, 'success');
+    } catch {
+      showToast("Le repas n'a pas pu être enregistré dans ton journal. Vérifie ta connexion et réessaie.", 'error');
+    }
+  };
+
+  const generatePersonalized = async () => {
+    const slot = mealSlot === 'peu_importe' ? null : mealSlot;
+    const results = suggestPersonalizedRecipes(prefs, {
+      dailyCalories, dailyProteinG, goal, count, mealSlot: slot, recentRecipeIds: recentIds, ratings,
+    });
+    setPersonalized(results);
+    setSearched(true);
+    if (user) {
+      const ids = results.map(r => r.id);
+      setRecentIds(prev => Array.from(new Set([...prev, ...ids])));
+      recordSuggestedRecipes(user.id, ids).catch(() => {});
+    }
+  };
+
+  const generateFromInventory = () => {
+    const results = suggestFromInventory(prefs, inventoryInput, count);
+    setInventoryResults(results);
+    setSearched(true);
+  };
+
+  const generatePlan = async () => {
+    const plan = generateMealPlan(prefs, dailyCalories, dailyProteinG, planDays, recentIds, ratings);
+    setMealPlan(plan);
+    setShoppingList(null);
+    setCheckedItems(new Set());
+    if (user) {
+      const ids = Array.from(new Set(plan.flatMap(d => d.meals.map(m => m.recipe.id))));
+      setRecentIds(prev => Array.from(new Set([...prev, ...ids])));
+      recordSuggestedRecipes(user.id, ids).catch(() => {});
+    }
+  };
+
+  const generateShoppingList = () => {
+    setShoppingList(buildShoppingList(mealPlan));
+  };
+
+  const toggleChecked = (name: string) => {
+    setCheckedItems(prev => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name); else next.add(name);
+      return next;
+    });
+  };
+
+  const planAsText = useMemo(() => {
+    if (mealPlan.length === 0) return '';
+    const lines: string[] = [`Planning de repas — genere le ${new Date().toLocaleDateString('fr-FR')}`, ''];
+    for (const day of mealPlan) {
+      lines.push(`Jour ${day.day}`, '-'.repeat(20));
+      for (const m of day.meals) {
+        const slotLabel = MEAL_SLOT_OPTIONS.find(o => o.value === m.slot)?.label || m.slot;
+        lines.push(`${slotLabel}: ${m.recipe.name} (${m.recipe.perServing.calories} kcal, P:${m.recipe.perServing.protein_g}g G:${m.recipe.perServing.carbs_g}g L:${m.recipe.perServing.fat_g}g)`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
+  }, [mealPlan]);
+
+  const shoppingListAsText = useMemo(() => {
+    if (!shoppingList) return '';
+    const lines: string[] = [`Liste de courses — genere le ${new Date().toLocaleDateString('fr-FR')}`, ''];
+    for (const item of shoppingList) {
+      lines.push(`[ ] ${item.name} - ${item.entries.map(e => `${e.quantity} ${e.unit}`).join(' + ')}`);
+    }
+    return lines.join('\n');
+  }, [shoppingList]);
+
+  const copyToClipboard = async (text: string, setCopied: (v: boolean) => void) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard API unavailable — user can still download the file
+    }
+  };
+
+  const favoriteRecipes = useMemo(
+    () => RECIPES.filter(r => savedIds.includes(r.id)),
+    [savedIds],
+  );
+
+  const browsedRecipes = useMemo(() => {
+    const filters: BrowseFilters = {
+      search: browseSearch,
+      cuisine: browseCuisine as string | 'toutes',
+      diets: browseDiets,
+      maxTime: browseMaxTime,
+      respectAllergies: browseRespectAllergies,
+      difficulty: browseDifficulty,
+      costTier: browseCostTier,
+    };
+    return browseRecipes(filters, prefs.allergies);
+  }, [browseSearch, browseCuisine, browseDiets, browseMaxTime, browseRespectAllergies, browseDifficulty, browseCostTier, prefs.allergies]);
+
+  const activeMealSlots: MealSlot[] = prefs.meals_per_day === 3
+    ? ['petit_dejeuner', 'dejeuner', 'diner']
+    : ['petit_dejeuner', 'dejeuner', 'diner', 'collation'];
+
+  const prefsSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (prefs.diets.length) parts.push(prefs.diets.map(d => DIET_OPTIONS.find(o => o.value === d)?.label).join(', '));
+    if (prefs.allergies.length) parts.push(`Allergies: ${prefs.allergies.map(a => ALLERGEN_OPTIONS.find(o => o.value === a)?.label).join(', ')}`);
+    parts.push(`<= ${prefs.cooking_time_minutes} min`);
+    parts.push(`${prefs.meals_per_day} repas/jour`);
+    return parts.join(' - ');
+  }, [prefs]);
+
+  return (
+    <div className="card space-y-4">
+      <button onClick={() => setExpanded(e => !e)} className="w-full flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <ChefHat className="w-5 h-5" style={{ color: '#4de8ff' }} />
+          <div className="text-left">
+            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Generateur de recettes</h2>
+            <p className="text-xs" style={{ color: '#8083a9' }}>Optionnel - recettes adaptees a votre diete et a vos gouts</p>
+          </div>
+        </div>
+        {expanded ? <ChevronUp className="w-5 h-5" style={{ color: '#8083a9' }} /> : <ChevronDown className="w-5 h-5" style={{ color: '#8083a9' }} />}
+      </button>
+
+      {expanded && (
+        <div className="space-y-5 animate-fade-in">
+          {loadingPrefs ? (
+            <div className="h-24 rounded-xl animate-pulse" style={{ background: 'rgba(255,255,255,0.03)' }} />
+          ) : editingPrefs ? (
+            <div className="space-y-4 p-4 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold" style={{ color: '#d8daf0' }}>Vos preferences alimentaires</h3>
+                {prefs.likes.length + prefs.dislikes.length + prefs.allergies.length + prefs.diets.length > 0 && (
+                  <button onClick={() => setEditingPrefs(false)} className="text-xs" style={{ color: '#8083a9' }}>Annuler</button>
+                )}
+              </div>
+
+              {prefsError && (
+                <div role="alert" className="flex items-center gap-2 p-2.5 rounded-lg text-xs" style={{ background: 'rgba(200,100,0,0.10)', border: '1px solid rgba(200,100,0,0.25)', color: '#e0a060' }}>
+                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />{prefsError}
+                </div>
+              )}
+
+              <div>
+                <label className="stat-label mb-1.5 block">Regimes alimentaires</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {DIET_OPTIONS.map(opt => {
+                    const sel = prefs.diets.includes(opt.value);
+                    return (
+                      <button key={opt.value} type="button"
+                        onClick={() => setPrefs(p => ({ ...p, diets: toggleListValue(p.diets, opt.value) }))}
+                        className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
+                        style={sel
+                          ? { background: 'rgba(0,200,255,0.12)', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
+                          : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
+                        {sel ? '\u2713 ' : ''}{opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="stat-label mb-1.5 block">Allergies</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {ALLERGEN_OPTIONS.map(opt => {
+                    const sel = prefs.allergies.includes(opt.value);
+                    return (
+                      <button key={opt.value} type="button"
+                        onClick={() => setPrefs(p => ({ ...p, allergies: toggleListValue(p.allergies, opt.value) }))}
+                        className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
+                        style={sel
+                          ? { background: 'rgba(200,100,0,0.14)', border: '1px solid rgba(200,100,0,0.35)', color: '#e0a060' }
+                          : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
+                        {sel ? '\u2713 ' : ''}{opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="stat-label mb-1.5 block">Aliments que vous aimez</label>
+                <TagInput values={prefs.likes} onChange={v => setPrefs(p => ({ ...p, likes: v }))} placeholder="Ex: poulet, saumon, avocat..." />
+              </div>
+
+              <div>
+                <label className="stat-label mb-1.5 block">Aliments que vous n'aimez pas</label>
+                <TagInput values={prefs.dislikes} onChange={v => setPrefs(p => ({ ...p, dislikes: v }))} placeholder="Ex: champignons, olives..." />
+              </div>
+
+              <div>
+                <label className="stat-label mb-1.5 block">Temps disponible pour cuisiner</label>
+                <select
+                  value={prefs.cooking_time_minutes}
+                  onChange={e => setPrefs(p => ({ ...p, cooking_time_minutes: parseInt(e.target.value) }))}
+                  className="select"
+                >
+                  {[15, 30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} minutes maximum</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className="stat-label mb-1.5 block">Nombre de repas par jour</label>
+                <div className="flex gap-1.5">
+                  {[3, 4].map(n => (
+                    <button key={n} type="button"
+                      onClick={() => setPrefs(p => ({
+                        ...p,
+                        meals_per_day: n as 3 | 4,
+                        meal_split: n === 3 ? DEFAULT_MEAL_SPLIT_3 : DEFAULT_MEAL_SPLIT_4,
+                      }))}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                      style={prefs.meals_per_day === n
+                        ? { background: 'rgba(0,200,255,0.12)', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
+                        : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
+                      {n} repas {n === 3 ? '(sans collation)' : '(avec collation)'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="stat-label mb-1.5 block">Repartition des calories par repas (%)</label>
+                <div className="space-y-2">
+                  {activeMealSlots.map(slot => {
+                    const opt = MEAL_SLOT_OPTIONS.find(o => o.value === slot)!;
+                    return (
+                      <div key={slot} className="flex items-center gap-3">
+                        <span className="text-xs w-28 flex-shrink-0" style={{ color: '#a0a2b8' }}>{opt.label}</span>
+                        <input
+                          type="range" min={5} max={60} step={5}
+                          value={prefs.meal_split[slot]}
+                          onChange={e => setPrefs(p => ({ ...p, meal_split: { ...p.meal_split, [slot]: parseInt(e.target.value) } }))}
+                          className="flex-1"
+                        />
+                        <span className="text-xs font-bold w-10 text-right" style={{ color: '#4de8ff' }}>{prefs.meal_split[slot]}%</span>
+                      </div>
+                    );
+                  })}
+                  <p className="text-[11px]" style={{ color: '#8083a9' }}>Les pourcentages seront automatiquement ramenes a un total de 100% a l'enregistrement.</p>
+                </div>
+              </div>
+
+              <button onClick={savePrefs} disabled={savingPrefs} className="btn-primary w-full justify-center">
+                {savingPrefs ? (
+                  <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Enregistrement...</>
+                ) : (
+                  <><Check className="w-4 h-4" />Enregistrer mes preferences</>
+                )}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <p className="text-xs" style={{ color: '#a0a2b8' }}>{prefsSummary}</p>
+              <button onClick={() => setEditingPrefs(true)} className="icon-btn flex-shrink-0" aria-label="Modifier mes preferences">
+                <Settings2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {prefsSaved && (
+            <div role="status" aria-live="polite" className="p-2.5 rounded-lg text-xs font-semibold" style={{ background: 'rgba(0,200,255,0.08)', border: '1px solid rgba(0,200,255,0.25)', color: '#4de8ff' }}>
+              Preferences enregistrees !
+            </div>
+          )}
+
+          {!editingPrefs && !loadingPrefs && (
+            <>
+              <div className="flex gap-1.5 p-1.5 rounded-xl flex-wrap" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                {([
+                  ['personnalisees', 'Personnalisees', Sparkles],
+                  ['frigo', 'Mes ingredients', Search],
+                  ['planning', 'Planning', CalendarDays],
+                  ['parcourir', 'Parcourir', Compass],
+                  ['favoris', 'Favoris', BookmarkCheck],
+                ] as const).map(([val, lbl, Icon]) => (
+                  <button key={val} onClick={() => { setSubTab(val); setSearched(false); }}
+                    className="flex-1 min-w-[30%] flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition-all"
+                    style={subTab === val
+                      ? { background: 'linear-gradient(135deg, rgba(0,200,255,0.20), rgba(0,144,192,0.12))', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
+                      : { background: 'transparent', border: '1px solid transparent', color: '#8083a9' }}>
+                    <Icon className="w-3.5 h-3.5" />
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              {subTab === 'personnalisees' && (
+                <div className="space-y-4">
+                  <p className="text-xs" style={{ color: '#8083a9' }}>
+                    Les recettes proposees respectent vos preferences et se rapprochent au mieux de votre plan calorique et de vos macronutriments. Vos notes 👍/👎 affinent aussi les prochaines suggestions.
+                  </p>
+                  <div>
+                    <label className="stat-label mb-1.5 block">Pour quel repas ?</label>
+                    <select value={mealSlot} onChange={e => setMealSlot(e.target.value as MealSlot | 'peu_importe')} className="select">
+                      {MEAL_SLOT_ANY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="stat-label mb-1.5 block">Nombre de recettes souhaitees</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {COUNT_OPTIONS.map(c => (
+                        <button key={c} type="button" onClick={() => setCount(c)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                          style={count === c
+                            ? { background: 'rgba(0,200,255,0.12)', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
+                            : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button onClick={generatePersonalized} className="btn-primary w-full justify-center">
+                    <Sparkles className="w-4 h-4" />Generer mes recettes
+                  </button>
+                  {searched && (
+                    personalized.length === 0 ? (
+                      <p className="text-xs text-center py-4" style={{ color: '#8083a9' }}>
+                        Aucune recette ne correspond a ces criteres. Essayez d'assouplir vos preferences.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {personalized.map(r => (
+                          <RecipeCard key={r.id} recipe={r} isSaved={savedIds.includes(r.id)} onToggleSave={handleToggleSave} onLog={handleLog}
+                            defaultSlot={mealSlot === 'peu_importe' ? undefined : mealSlot}
+                            rating={ratings[r.id]} onRate={handleRate} />
+                        ))}
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+
+              {subTab === 'frigo' && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="stat-label mb-1.5 block">Ingredients que vous avez chez vous</label>
+                    <TagInput values={inventoryInput} onChange={setInventoryInput} placeholder="Ex: riz, poulet, tomate..." />
+                  </div>
+                  <div>
+                    <label className="stat-label mb-1.5 block">Nombre de recettes souhaitees</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {COUNT_OPTIONS.map(c => (
+                        <button key={c} type="button" onClick={() => setCount(c)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                          style={count === c
+                            ? { background: 'rgba(0,200,255,0.12)', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
+                            : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-xs" style={{ color: '#8083a9' }}>
+                    Tous les ingredients ne seront pas forcement utilises : les plats proposes sont ceux qui restent coherents avec ce que vous avez.
+                  </p>
+                  <button onClick={generateFromInventory} disabled={inventoryInput.length === 0} className="btn-primary w-full justify-center" style={{ opacity: inventoryInput.length === 0 ? 0.5 : 1 }}>
+                    <Search className="w-4 h-4" />Trouver des recettes possibles
+                  </button>
+                  {searched && (
+                    inventoryResults.length === 0 ? (
+                      <p className="text-xs text-center py-4" style={{ color: '#8083a9' }}>
+                        Aucun plat coherent trouve avec ces ingredients. Ajoutez-en d'autres pour elargir la recherche.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {inventoryResults.map(m => (
+                          <RecipeCard key={m.recipe.id} recipe={m.recipe} inventoryInfo={m} isSaved={savedIds.includes(m.recipe.id)}
+                            onToggleSave={handleToggleSave} onLog={handleLog} rating={ratings[m.recipe.id]} onRate={handleRate} />
+                        ))}
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+
+              {subTab === 'planning' && (
+                <div className="space-y-4">
+                  <p className="text-xs" style={{ color: '#8083a9' }}>
+                    Genere un planning de repas sur plusieurs jours en respectant vos preferences et votre repartition calorique, puis une liste de courses consolidee.
+                  </p>
+                  <div>
+                    <label className="stat-label mb-1.5 block">Sur combien de jours ?</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PLAN_DAY_OPTIONS.map(d => (
+                        <button key={d} type="button" onClick={() => setPlanDays(d)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                          style={planDays === d
+                            ? { background: 'rgba(0,200,255,0.12)', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
+                            : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
+                          {d} jour{d > 1 ? 's' : ''}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button onClick={generatePlan} className="btn-primary w-full justify-center">
+                    <CalendarDays className="w-4 h-4" />Generer le planning
+                  </button>
+
+                  {mealPlan.length > 0 && (
+                    <div className="space-y-4">
+                      <div className="flex gap-2">
+                        <button onClick={() => copyToClipboard(planAsText, setCopiedPlan)} className="btn-primary flex-1 justify-center" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                          <Copy className="w-4 h-4" />{copiedPlan ? 'Copie !' : 'Copier le planning'}
+                        </button>
+                        <button onClick={() => downloadText(`planning_repas_${Date.now()}.txt`, planAsText)} className="btn-primary flex-1 justify-center" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                          <Download className="w-4 h-4" />Telecharger (.txt)
+                        </button>
+                      </div>
+
+                      {mealPlan.map(day => (
+                        <div key={day.day} className="space-y-2">
+                          <p className="text-xs font-bold" style={{ color: '#c0c2d8' }}>Jour {day.day}</p>
+                          {day.meals.map(m => (
+                            <RecipeCard key={`${day.day}-${m.slot}`} recipe={m.recipe} isSaved={savedIds.includes(m.recipe.id)}
+                              onToggleSave={handleToggleSave} onLog={handleLog} defaultSlot={m.slot}
+                              rating={ratings[m.recipe.id]} onRate={handleRate} />
+                          ))}
+                        </div>
+                      ))}
+
+                      <button onClick={generateShoppingList} className="btn-primary w-full justify-center">
+                        <ShoppingCart className="w-4 h-4" />Generer la liste de courses
+                      </button>
+
+                      {shoppingList && (
+                        <div className="p-3 rounded-xl space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                          <div className="flex items-center justify-between mb-1">
+                            <p className="stat-label">Liste de courses ({shoppingList.length} ingredients)</p>
+                          </div>
+                          {shoppingList.map(item => (
+                            <label key={item.name} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
+                              <input type="checkbox" checked={checkedItems.has(item.name)} onChange={() => toggleChecked(item.name)} />
+                              <span style={{
+                                color: checkedItems.has(item.name) ? '#40425a' : '#c0c2d8',
+                                textDecoration: checkedItems.has(item.name) ? 'line-through' : 'none',
+                              }}>
+                                {item.name} - {item.entries.map(e => `${e.quantity} ${e.unit}`).join(' + ')}
+                              </span>
+                            </label>
+                          ))}
+                          <div className="flex gap-2 pt-2">
+                            <button onClick={() => copyToClipboard(shoppingListAsText, setCopiedList)} className="btn-primary flex-1 justify-center text-xs py-2" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                              <Copy className="w-3.5 h-3.5" />{copiedList ? 'Copie !' : 'Copier la liste'}
+                            </button>
+                            <button onClick={() => downloadText(`liste_courses_${Date.now()}.txt`, shoppingListAsText)} className="btn-primary flex-1 justify-center text-xs py-2" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                              <Download className="w-3.5 h-3.5" />Telecharger (.txt)
+                            </button>
+                          </div>
+                          <p className="text-[11px] pt-1" style={{ color: '#8083a9' }}>
+                            Quantites basees sur les recettes telles quelles (portions de base) : ajustez selon le nombre de personnes.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {subTab === 'parcourir' && (
+                <div className="space-y-4">
+                  <p className="text-xs" style={{ color: '#8083a9' }}>
+                    Parcourez librement toute la base de recettes, sans generation automatique.
+                  </p>
+                  <input type="text" value={browseSearch} onChange={e => setBrowseSearch(e.target.value)}
+                    placeholder="Rechercher par nom ou ingredient..." className="input w-full" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={browseCuisine} onChange={e => setBrowseCuisine(e.target.value)} className="select">
+                      <option value="toutes">Toutes les cuisines</option>
+                      {ALL_CUISINES.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <select value={browseMaxTime ?? ''} onChange={e => setBrowseMaxTime(e.target.value ? parseInt(e.target.value) : null)} className="select">
+                      <option value="">Tous les temps</option>
+                      {[15, 30, 45, 60, 90].map(m => <option key={m} value={m}>≤ {m} min</option>)}
+                    </select>
+                    <select value={browseDifficulty} onChange={e => setBrowseDifficulty(e.target.value as typeof browseDifficulty)} className="select">
+                      <option value="toutes">Toutes difficultes</option>
+                      <option value="facile">Facile</option>
+                      <option value="moyen">Moyen</option>
+                      <option value="difficile">Difficile</option>
+                    </select>
+                    <select value={browseCostTier} onChange={e => setBrowseCostTier(e.target.value as typeof browseCostTier)} className="select">
+                      <option value="tous">Tous budgets</option>
+                      <option value="faible">€ Economique</option>
+                      <option value="moyen">€€ Moyen</option>
+                      <option value="eleve">€€€ Eleve</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DIET_OPTIONS.map(opt => {
+                      const sel = browseDiets.includes(opt.value);
+                      return (
+                        <button key={opt.value} type="button" onClick={() => setBrowseDiets(toggleListValue(browseDiets, opt.value))}
+                          className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
+                          style={sel
+                            ? { background: 'rgba(0,200,255,0.12)', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
+                            : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
+                          {sel ? '\u2713 ' : ''}{opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: '#a0a2b8' }}>
+                    <input type="checkbox" checked={browseRespectAllergies} onChange={e => setBrowseRespectAllergies(e.target.checked)} />
+                    Respecter mes allergies declarees
+                  </label>
+
+                  <p className="text-xs font-semibold" style={{ color: '#c0c2d8' }}>{browsedRecipes.length} recette{browsedRecipes.length > 1 ? 's' : ''} trouvee{browsedRecipes.length > 1 ? 's' : ''}</p>
+
+                  <div className="space-y-3">
+                    {browsedRecipes.map(r => (
+                      <RecipeCard key={r.id} recipe={r} isSaved={savedIds.includes(r.id)} onToggleSave={handleToggleSave} onLog={handleLog}
+                        rating={ratings[r.id]} onRate={handleRate} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {subTab === 'favoris' && (
+                <div className="space-y-3">
+                  {favoriteRecipes.length === 0 ? (
+                    <p className="text-xs text-center py-4" style={{ color: '#8083a9' }}>
+                      Aucune recette favorite pour le moment. Cliquez sur le coeur d'une recette pour l'ajouter ici.
+                    </p>
+                  ) : (
+                    favoriteRecipes.map(r => (
+                      <RecipeCard key={r.id} recipe={r} isSaved onToggleSave={handleToggleSave} onLog={handleLog}
+                        rating={ratings[r.id]} onRate={handleRate} />
+                    ))
+                  )}
+                </div>
+              )}
+
+              <p className="text-[11px] flex items-center gap-1.5" style={{ color: '#40425a' }}>
+                <Flame className="w-3 h-3" />Calories et macros affichees par portion, selon la recette.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

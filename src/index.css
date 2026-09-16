@@ -1,0 +1,754 @@
+@import "tailwindcss";
+
+/* ─── DESIGN SYSTEM ─────────────────────────────────────────────────────────
+   Identité: Spartan — Guerrier de Pierre et d'Éclair
+   Vibe: Pierre ancienne, foudre électrique, bronze sacré, ascension légendaire
+   Palette:
+     Stone  — ardoise profond, pierre taillée   (#08090e → #161b27)
+     Volt   — cyan électrique, foudre           (#00c8ff, #4de8ff)
+     Bronze — cuivre sacré, métal vieilli       (#a07840, #c8a060, #e0c080)
+     Ash    — hiérarchie texte                  (#f0f2fa → #303050)
+   ────────────────────────────────────────────────────────────────────────── */
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: #08090e;
+    background-image:
+      radial-gradient(ellipse at 15% 60%, rgba(0, 200, 255, 0.07) 0%, transparent 50%),
+      radial-gradient(ellipse at 85% 15%, rgba(0, 200, 255, 0.05) 0%, transparent 45%),
+      radial-gradient(ellipse at 50% 95%, rgba(160, 120, 64, 0.08) 0%, transparent 45%),
+      radial-gradient(ellipse at 30% 10%, rgba(0, 160, 210, 0.04) 0%, transparent 40%);
+    background-attachment: fixed;
+    color: #d8daf0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+  }
+
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #00c8ff 0%, #a07840 100%);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #4de8ff 0%, #c8a060 100%);
+  }
+
+  h1 {
+    color: #f0f2fa;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  h2 {
+    color: #d8daf0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    color: #c0c2d8;
+    font-weight: 600;
+  }
+}
+
+@layer components {
+
+  /* ── CARDS ──────────────────────────────────────────────────────────── */
+  .card {
+    background: rgba(255, 255, 255, 0.025);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 14px;
+    padding: 1.5rem;
+    box-shadow:
+      0 2px 30px rgba(0,0,0,0.6),
+      inset 0 1px 0 rgba(255,255,255,0.04),
+      inset 0 0 0 1px rgba(0,200,255,0.03);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    position: relative;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .card:hover {
+    border-color: rgba(0, 200, 255, 0.22);
+    box-shadow:
+      0 4px 40px rgba(0,0,0,0.7),
+      0 0 25px rgba(0, 200, 255, 0.10),
+      inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+
+  /* Variante électrique — stats volt, highlights */
+  .card-volt {
+    background: rgba(0, 200, 255, 0.04);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(0, 200, 255, 0.22);
+    border-radius: 14px;
+    padding: 1.5rem;
+    box-shadow:
+      0 2px 30px rgba(0,0,0,0.6),
+      0 0 20px rgba(0, 200, 255, 0.08),
+      inset 0 1px 0 rgba(0,200,255,0.06);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    position: relative;
+  }
+
+  .card-volt::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(0,200,255,0.05) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .card-volt:hover {
+    border-color: rgba(0, 200, 255, 0.38);
+    box-shadow:
+      0 4px 40px rgba(0,0,0,0.7),
+      0 0 35px rgba(0, 200, 255, 0.18);
+  }
+
+  /* Variante bronze — secondaire, doré, sacré */
+  .card-bronze {
+    background: rgba(160, 120, 64, 0.05);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(160, 120, 64, 0.28);
+    border-radius: 14px;
+    padding: 1.5rem;
+    box-shadow:
+      0 2px 30px rgba(0,0,0,0.6),
+      0 0 20px rgba(160, 120, 64, 0.08),
+      inset 0 1px 0 rgba(200,160,96,0.08);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    position: relative;
+  }
+
+  .card-bronze::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(200,160,96,0.06) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .card-bronze:hover {
+    border-color: rgba(200, 160, 96, 0.45);
+    box-shadow:
+      0 4px 40px rgba(0,0,0,0.7),
+      0 0 30px rgba(160, 120, 64, 0.16);
+  }
+
+  /* Alias rétro-compatibilité */
+  .card-ember {
+    background: rgba(0, 200, 255, 0.04);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(0, 200, 255, 0.22);
+    border-radius: 14px;
+    padding: 1.5rem;
+    box-shadow: 0 2px 30px rgba(0,0,0,0.6), 0 0 20px rgba(0, 200, 255, 0.08), inset 0 1px 0 rgba(0,200,255,0.06);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    position: relative;
+  }
+  .card-steel {
+    background: rgba(160, 120, 64, 0.05);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(160, 120, 64, 0.28);
+    border-radius: 14px;
+    padding: 1.5rem;
+    box-shadow: 0 2px 30px rgba(0,0,0,0.6), 0 0 20px rgba(160, 120, 64, 0.08), inset 0 1px 0 rgba(200,160,96,0.08);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    position: relative;
+  }
+
+  /* ── BUTTONS ─────────────────────────────────────────────────────────── */
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.25rem;
+    background: linear-gradient(135deg, #0090c0 0%, #00c8ff 50%, #4de8ff 100%);
+    border: 1px solid rgba(77, 232, 255, 0.55);
+    border-radius: 10px;
+    color: #08090e;
+    font-size: 0.875rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    box-shadow:
+      0 0 22px rgba(0, 200, 255, 0.45),
+      0 4px 15px rgba(0,0,0,0.5),
+      inset 0 1px 0 rgba(255,255,255,0.20);
+    transition: all 0.2s ease;
+    cursor: pointer;
+  }
+
+  .btn-primary:hover {
+    background: linear-gradient(135deg, #00b0e0 0%, #4de8ff 60%, #7ff0ff 100%);
+    border-color: rgba(127, 240, 255, 0.70);
+    box-shadow:
+      0 0 35px rgba(0, 200, 255, 0.65),
+      0 4px 20px rgba(0,0,0,0.55),
+      inset 0 1px 0 rgba(255,255,255,0.25);
+    transform: translateY(-1px);
+  }
+
+  .btn-primary:active {
+    transform: scale(0.97);
+    box-shadow: 0 0 15px rgba(0, 200, 255, 0.35);
+  }
+
+  .btn-primary:focus-visible,
+  .btn-secondary:focus-visible,
+  .btn-steel:focus-visible {
+    outline: 2px solid #4de8ff;
+    outline-offset: 2px;
+  }
+
+  .btn-primary:disabled,
+  .btn-secondary:disabled,
+  .btn-steel:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none !important;
+    filter: grayscale(0.3);
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.25rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 10px;
+    color: #a0a2b8;
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    cursor: pointer;
+  }
+
+  .btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(0, 200, 255, 0.25);
+    color: #d8daf0;
+    transform: translateY(-1px);
+  }
+
+  .btn-secondary:active {
+    transform: scale(0.97);
+  }
+
+  .btn-steel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.25rem;
+    background: linear-gradient(135deg, rgba(160, 120, 64, 0.25) 0%, rgba(120, 88, 40, 0.35) 100%);
+    border: 1px solid rgba(160, 120, 64, 0.40);
+    border-radius: 10px;
+    color: #c8a060;
+    font-size: 0.875rem;
+    font-weight: 600;
+    box-shadow: 0 0 18px rgba(160, 120, 64, 0.18), 0 4px 15px rgba(0,0,0,0.4);
+    transition: all 0.2s ease;
+    cursor: pointer;
+  }
+
+  .btn-steel:hover {
+    background: linear-gradient(135deg, rgba(200, 160, 96, 0.35) 0%, rgba(160, 120, 64, 0.45) 100%);
+    border-color: rgba(200, 160, 96, 0.58);
+    color: #e8c880;
+    box-shadow: 0 0 28px rgba(200, 160, 96, 0.32), 0 4px 20px rgba(0,0,0,0.5);
+    transform: translateY(-1px);
+  }
+
+  .btn-steel:active {
+    transform: scale(0.97);
+  }
+
+  /* ── ICON-ONLY BUTTONS (comfortable tap target) ─────────────────────── */
+  .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: #a0a2b8;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .btn-icon:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(0, 200, 255, 0.30);
+    color: #d8daf0;
+  }
+
+  .btn-icon:focus-visible {
+    outline: 2px solid #4de8ff;
+    outline-offset: 2px;
+  }
+
+  .btn-icon:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* ── SPINNER (consistent loading indicator) ───────────────────────────── */
+  .spinner {
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+    border: 2px solid rgba(255,255,255,0.25);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* ── SKELETON LOADER (perceived-performance for loading states) ───────── */
+  .skeleton {
+    background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.09) 37%, rgba(255,255,255,0.04) 63%);
+    background-size: 400% 100%;
+    animation: skeletonWave 1.4s ease infinite;
+    border-radius: 10px;
+  }
+
+  @keyframes skeletonWave {
+    0%   { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  /* ── INPUTS ──────────────────────────────────────────────────────────── */
+  .input {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+    color: #d8daf0;
+    font-size: 0.875rem;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .input::placeholder {
+    color: #40425a;
+  }
+
+  .input:focus {
+    border-color: rgba(0, 200, 255, 0.45);
+    box-shadow: 0 0 0 3px rgba(0, 200, 255, 0.10), 0 0 15px rgba(0, 200, 255, 0.07);
+  }
+
+  .select {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: rgba(12, 14, 20, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+    color: #d8daf0;
+    font-size: 0.875rem;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+  }
+
+  .select:focus {
+    border-color: rgba(0, 200, 255, 0.45);
+    box-shadow: 0 0 0 3px rgba(0, 200, 255, 0.10);
+  }
+
+  /* ── BADGES ──────────────────────────────────────────────────────────── */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.75rem;
+    background: rgba(0, 200, 255, 0.10);
+    border: 1px solid rgba(0, 200, 255, 0.28);
+    border-radius: 100px;
+    color: #4de8ff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+
+  .badge-steel {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.75rem;
+    background: rgba(160, 120, 64, 0.12);
+    border: 1px solid rgba(160, 120, 64, 0.32);
+    border-radius: 100px;
+    color: #c8a060;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+
+  /* ── DIVIDERS ─────────────────────────────────────────────────────────── */
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(0, 200, 255, 0.20), rgba(160, 120, 64, 0.15), transparent);
+  }
+
+  /* ── RANK / STAT DISPLAY ─────────────────────────────────────────────── */
+  .stat-label {
+    color: #8083a9;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  /* ── ICON BUTTONS ───────────────────────────────────────────────────────
+     Boutons qui n'affichent qu'une icône (supprimer, fermer, etc.).
+     Zone tactile minimale de 36px et anneau de focus clavier. */
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0.375rem;
+    border-radius: 10px;
+    background: transparent;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  }
+
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .icon-btn:focus-visible {
+    outline: 2px solid #4de8ff;
+    outline-offset: 2px;
+  }
+}
+
+/* ── FOCUS VISIBLE — filet de sécurité global ────────────────────────────
+   Garantit un indicateur de focus clavier visible sur tous les éléments
+   interactifs, même ceux stylés au cas par cas via des styles inline. */
+@layer base {
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #4de8ff;
+    outline-offset: 2px;
+  }
+
+  /* Respecte la préférence système de réduction des animations */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Texte */
+  .text-primary    { color: #f0f2fa; }
+  .text-secondary  { color: #a0a2b8; }
+  .text-muted      { color: #8083a9; }
+  .text-volt       { color: #4de8ff; }
+  .text-volt-dim   { color: #00c8ff; }
+  .text-bronze     { color: #c8a060; }
+  .text-bronze-dim { color: #a07840; }
+
+  /* Gradient text */
+  .gradient-text {
+    background: linear-gradient(135deg, #00c8ff 0%, #4de8ff 45%, #c8a060 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .gradient-text-volt {
+    background: linear-gradient(135deg, #4de8ff 0%, #00c8ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .gradient-text-bronze {
+    background: linear-gradient(135deg, #e0c080 0%, #a07840 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Alias rétro-compat */
+  .gradient-text-ember {
+    background: linear-gradient(135deg, #7ff0ff 0%, #00c8ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .gradient-text-steel {
+    background: linear-gradient(135deg, #e0c080 0%, #a07840 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .text-ember { color: #4de8ff; }
+  .text-steel { color: #c8a060; }
+
+  /* Glow subtils */
+  .glow-volt   { box-shadow: 0 0 20px rgba(0, 200, 255, 0.25); }
+  .glow-bronze { box-shadow: 0 0 20px rgba(160, 120, 64, 0.28); }
+  .glow-ember  { box-shadow: 0 0 20px rgba(0, 200, 255, 0.25); }
+  .glow-steel  { box-shadow: 0 0 20px rgba(160, 120, 64, 0.28); }
+
+  /* Backgrounds utilitaires */
+  .bg-void    { background: #08090e; }
+  .bg-surface { background: rgba(255, 255, 255, 0.025); }
+
+  /* Scrollbar */
+  .scrollbar-thin { scrollbar-width: thin; scrollbar-color: #00c8ff transparent; }
+
+  /* Animations */
+  .animate-fade-in  { animation: fadeIn 0.35s ease-out; }
+  .animate-slide-up { animation: slideUp 0.4s ease-out; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Lightning flash keyframe pour effets spéciaux ── */
+@keyframes lightningPulse {
+  0%, 100% { opacity: 0.7; }
+  50%       { opacity: 1; box-shadow: 0 0 40px rgba(0, 200, 255, 0.6); }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   LIGHT THEME
+   ───────────────────────────────────────────────────────────────────────────── */
+
+body.theme-light {
+  background: #f5f7fa;
+  background-image:
+    radial-gradient(ellipse at 15% 60%, rgba(0, 180, 220, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 85% 15%, rgba(0, 180, 220, 0.06) 0%, transparent 45%),
+    radial-gradient(ellipse at 50% 95%, rgba(180, 140, 80, 0.06) 0%, transparent 45%);
+  background-attachment: fixed;
+  color: #1a2030;
+}
+
+body.theme-light h1 { color: #0a1020; }
+body.theme-light h2 { color: #1a2030; }
+body.theme-light h3 { color: #2a3040; }
+
+/* Light theme cards */
+body.theme-light .card {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(0, 180, 220, 0.15);
+  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+body.theme-light .card::before {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0%, transparent 60%);
+}
+
+body.theme-light .card:hover {
+  border-color: rgba(0, 180, 220, 0.35);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.12), 0 0 20px rgba(0, 180, 220, 0.08);
+}
+
+body.theme-light .card-volt {
+  background: rgba(0, 180, 220, 0.08);
+  border: 1px solid rgba(0, 180, 220, 0.25);
+  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.08), 0 0 15px rgba(0, 180, 220, 0.1);
+}
+
+body.theme-light .card-volt::before {
+  background: linear-gradient(135deg, rgba(0, 180, 220, 0.06) 0%, transparent 60%);
+}
+
+body.theme-light .card-volt:hover {
+  border-color: rgba(0, 180, 220, 0.4);
+}
+
+body.theme-light .card-bronze,
+body.theme-light .card-steel {
+  background: rgba(180, 140, 80, 0.08);
+  border: 1px solid rgba(180, 140, 80, 0.25);
+  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.08), 0 0 15px rgba(180, 140, 80, 0.1);
+}
+
+body.theme-light .card-bronze::before,
+body.theme-light .card-steel::before {
+  background: linear-gradient(135deg, rgba(180, 140, 80, 0.08) 0%, transparent 60%);
+}
+
+/* Light theme inputs */
+body.theme-light .input {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(0, 180, 220, 0.2);
+  color: #1a2030;
+}
+
+body.theme-light .input::placeholder {
+  color: #8a9aaa;
+}
+
+body.theme-light .input:focus {
+  border-color: rgba(0, 180, 220, 0.5);
+  box-shadow: 0 0 0 3px rgba(0, 180, 220, 0.12);
+}
+
+body.theme-light .select {
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(0, 180, 220, 0.2);
+  color: #1a2030;
+}
+
+/* Light theme buttons */
+body.theme-light .btn-primary {
+  background: linear-gradient(135deg, #0080a0 0%, #00b0d0 50%, #00c8e8 100%);
+  border: 1px solid rgba(0, 180, 220, 0.6);
+  color: #ffffff;
+  box-shadow: 0 0 20px rgba(0, 180, 220, 0.35), 0 4px 15px rgba(0, 0, 0, 0.15);
+}
+
+body.theme-light .btn-primary:hover {
+  background: linear-gradient(135deg, #0090b0 0%, #00c0e0 60%, #00d8f0 100%);
+  box-shadow: 0 0 30px rgba(0, 180, 220, 0.5), 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+body.theme-light .btn-secondary {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(0, 180, 220, 0.2);
+  color: #3a4a5a;
+}
+
+body.theme-light .btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(0, 180, 220, 0.4);
+  color: #1a2030;
+}
+
+/* Light theme badges */
+body.theme-light .badge {
+  background: rgba(0, 180, 220, 0.12);
+  border: 1px solid rgba(0, 180, 220, 0.3);
+  color: #0080a0;
+}
+
+body.theme-light .badge-steel {
+  background: rgba(180, 140, 80, 0.12);
+  border: 1px solid rgba(180, 140, 80, 0.3);
+  color: #a08050;
+}
+
+/* Light theme stat labels */
+body.theme-light .stat-label {
+  color: #6a7a8a;
+}
+
+body.theme-light .stat-value {
+  color: #0a1020;
+}
+
+/* Light theme text colors */
+body.theme-light .text-primary { color: #0a1020; }
+body.theme-light .text-secondary { color: #4a5a6a; }
+body.theme-light .text-muted { color: #8a9aaa; }
+body.theme-light .text-volt { color: #0080a0; }
+body.theme-light .text-volt-dim { color: #0090b0; }
+body.theme-light .text-bronze { color: #a08050; }
+body.theme-light .text-bronze-dim { color: #b09060; }
+body.theme-light .text-ember { color: #0080a0; }
+body.theme-light .text-steel { color: #a08050; }
+
+/* Light theme scrollbar */
+body.theme-light::-webkit-scrollbar { width: 6px; }
+body.theme-light::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.05); }
+body.theme-light::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #00b0d0 0%, #a08050 100%);
+  border-radius: 3px;
+}
+
+/* Light theme sidebar adaptations handled in Sidebar.tsx via data-theme */
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   ACCESSIBILITY — prefers-reduced-motion
+   Global override: near-instant transitions and no decorative looping
+   animations (spin/pulse/fade/slide/lightning) for anyone whose OS is set to
+   reduce motion. Applied as a blanket rule rather than component-by-component
+   so it also covers anything added later without needing to remember to
+   special-case it. Loading spinners keep a minimal, non-disorienting cue
+   (opacity pulse) instead of disappearing outright, so "is this loading?"
+   remains answerable without relying on rotation.
+   ───────────────────────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-spin {
+    animation: reducedMotionPulse 1.5s ease-in-out infinite !important;
+  }
+}
+
+@keyframes reducedMotionPulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}

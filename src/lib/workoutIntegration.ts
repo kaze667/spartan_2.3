@@ -1,0 +1,120 @@
+import type { Seance, Semaine } from './programTemplates';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WORKOUT INTEGRATION — closes the loop between the generated program
+// (training_programs.program_data) and the actual workout log
+// (exercise_performances). Previously these were completely disconnected:
+// the app could tell you "today do Squat Barre 4x8" on the Program screen,
+// but the Workout screen had no idea and made you retype everything from a
+// blank form. This module answers three questions:
+//   1. What session (if any) is scheduled for today? (findTodaysSession)
+//   2. Given my last logged weight/RPE on an exercise, what should I aim
+//      for today? (suggestNextWeight)
+//   3. Have I stalled on this lift across recent sessions, and should I
+//      consider an early deload? (detectStagnation)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Day names exactly as used by DAY_ROTATION_BY_FREQ in programTemplates.ts.
+// JS's Date.getDay() is 0=Sunday..6=Saturday; index accordingly.
+const JOURS_FR = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+
+export function getFrenchDayName(date: Date = new Date()): string {
+  return JOURS_FR[date.getDay()];
+}
+
+// Which week of the program "today" falls into, assuming the program's
+// first week started the day it was created. Clamped to the program's
+// actual duration so a program that's run past its end still resolves to
+// its last (deload/taper) week rather than undefined.
+export function getCurrentWeekNumber(createdAt: string, durationWeeks: number, today: Date = new Date()): number {
+  const start = new Date(createdAt);
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const daysSinceStart = Math.floor((today.getTime() - start.getTime()) / msPerDay);
+  const weekIndex = Math.floor(daysSinceStart / 7); // 0-based
+  return Math.min(Math.max(weekIndex + 1, 1), Math.max(durationWeeks, 1));
+}
+
+export interface TodaysSession {
+  weekNumber: number;
+  session: Seance;
+}
+
+// Looks up today's scheduled session from the program's week data. Returns
+// null when there's no session today (rest day) — a normal, expected result,
+// not an error; callers should fall back to free-text logging in that case.
+export function findTodaysSession(weeks: Semaine[], durationWeeks: number, createdAt: string, today: Date = new Date()): TodaysSession | null {
+  if (weeks.length === 0) return null;
+  const weekNumber = getCurrentWeekNumber(createdAt, durationWeeks, today);
+  const semaine = weeks.find(w => w.week_number === weekNumber) ?? weeks[weeks.length - 1];
+  const dayName = getFrenchDayName(today);
+  const session = semaine.sessions.find(s => s.day === dayName);
+  if (!session) return null;
+  return { weekNumber: semaine.week_number, session };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PROGRESSIVE LOAD SUGGESTION
+//
+// Deliberately simple and transparent rather than a black-box algorithm:
+//   - No previous log for this exercise -> no suggestion (nothing to base it on).
+//   - Last RPE was very high (>=9, near failure) -> hold the same weight.
+//   - Last RPE was moderate/unrecorded (<=8 or missing) -> classic linear
+//     progression, +2.5kg (the standard smallest barbell plate increment).
+// This mirrors what a coach would actually tell a beginner/intermediate
+// lifter; it is a suggestion only, always shown alongside the last result
+// and always editable, never silently auto-filled without explanation.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface LoadSuggestion {
+  suggestedKg: number | null;
+  rationale: string;
+}
+
+export function suggestNextWeight(lastWeightKg: number | null, lastRpe: number | null): LoadSuggestion {
+  if (lastWeightKg === null || lastWeightKg === undefined) {
+    return { suggestedKg: null, rationale: '' };
+  }
+  if (lastRpe !== null && lastRpe !== undefined && lastRpe >= 9) {
+    return {
+      suggestedKg: lastWeightKg,
+      rationale: `Dernière fois : ${lastWeightKg}kg (ressenti ${lastRpe}/10, proche de l'échec) → restez sur ${lastWeightKg}kg cette fois.`,
+    };
+  }
+  const suggested = Math.round((lastWeightKg + 2.5) * 2) / 2; // keep .5kg precision
+  const rpeLabel = lastRpe !== null && lastRpe !== undefined ? ` (ressenti ${lastRpe}/10)` : '';
+  return {
+    suggestedKg: suggested,
+    rationale: `Dernière fois : ${lastWeightKg}kg${rpeLabel} → essayez ${suggested}kg aujourd'hui.`,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STAGNATION DETECTION
+//
+// Flags an exercise as "stagnating" when the last 3+ logged sessions show no
+// upward movement in weight at all (flat or declining) — a classic signal
+// that a deload or exercise variation is due before pushing further. Kept
+// intentionally conservative (requires >=3 data points, and ANY increase
+// anywhere in the window clears the flag) to avoid nagging over normal
+// day-to-day fluctuation.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface PerformanceLog {
+  training_date: string;
+  weight_kg: number | null;
+}
+
+export function detectStagnation(logs: PerformanceLog[]): boolean {
+  const weighted = logs
+    .filter((l): l is PerformanceLog & { weight_kg: number } => l.weight_kg !== null && l.weight_kg !== undefined)
+    .sort((a, b) => a.training_date.localeCompare(b.training_date));
+
+  if (weighted.length < 3) return false;
+
+  const recent = weighted.slice(-3);
+  for (let i = 1; i < recent.length; i++) {
+    if (recent[i].weight_kg > recent[i - 1].weight_kg) return false; // any progress clears the flag
+  }
+  // Flat or declining across all 3 most recent logs.
+  return recent[recent.length - 1].weight_kg <= recent[0].weight_kg;
+}

@@ -1,0 +1,508 @@
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { supabase } from '../lib/supabase';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, LineChart, Line, ReferenceLine } from 'recharts';
+import { TrendingUp, CircleAlert as AlertCircle, Weight, Activity, Medal, Apple, Target, Flame } from 'lucide-react';
+
+type PlageTemps = 'semaine' | 'mois' | 'tout';
+
+interface ProgressLogEntry {
+  logged_at: string;
+  weight_kg: number;
+}
+
+interface ExercisePerformanceEntry {
+  exercise_name: string;
+  weight_kg: number | null;
+  training_date: string;
+  sets_reps: string | null;
+}
+
+interface NutritionLogEntry {
+  log_date: string;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+
+const PLAGES: { val: PlageTemps; label: string; jours: number | null }[] = [
+  { val: 'semaine', label: '7 j', jours: 7 },
+  { val: 'mois', label: '30 j', jours: 30 },
+  { val: 'tout', label: 'Tout', jours: null },
+];
+
+function ChartSkeleton({ hauteur = 300 }: { hauteur?: number }) {
+  return (
+    <div className="animate-pulse rounded-xl" style={{ height: hauteur, background: 'rgba(255,255,255,0.03)' }} />
+  );
+}
+
+export default function ChartsPage() {
+  const { user } = useAuth();
+  const [donneesPoidsRaw, setDonneesPoidsRaw] = useState<{ date: string; weight: number }[]>([]);
+  const [donneesExercices, setDonneesExercices] = useState<{ name: string; maxWeight: number; totalSets: number }[]>([]);
+  const [perfsRaw, setPerfsRaw] = useState<ExercisePerformanceEntry[]>([]);
+  const [exerciceChoisi, setExerciceChoisi] = useState<string>('');
+  const [donneesNutrition, setDonneesNutrition] = useState<{ date: string; calories: number; protein: number; carbs: number; fat: number }[]>([]);
+  const [calorieTarget, setCalorieTarget] = useState<number | null>(null);
+  const [joursLogges, setJoursLogges] = useState(0);
+  const [tauxAdherence, setTauxAdherence] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [erreur, setErreur] = useState('');
+  const [plage, setPlage] = useState<PlageTemps>('mois');
+  const [profilObjectif, setProfilObjectif] = useState<{ physicalGoal: string | null; targetWeight: number | null; poidsActuelProfil: number | null }>({
+    physicalGoal: null, targetWeight: null, poidsActuelProfil: null,
+  });
+
+  const chargerGraphiques = useCallback(async () => {
+    if (!user) return;
+    setErreur('');
+    const plageActuelle = PLAGES.find(p => p.val === plage);
+    const dateStr = plageActuelle && plageActuelle.jours !== null
+      ? (() => { const d = new Date(); d.setDate(d.getDate() - plageActuelle.jours!); return d.toISOString().split('T')[0]; })()
+      : null;
+
+    try {
+      const poidsQuery = supabase.from('progress_logs').select('logged_at, weight_kg').eq('user_id', user.id).order('logged_at', { ascending: true });
+      const perfsQuery = supabase.from('exercise_performances').select('exercise_name, weight_kg, training_date, sets_reps').eq('user_id', user.id).order('training_date', { ascending: true });
+      const nutritionQuery = supabase.from('meal_log_entries').select('log_date, calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).order('log_date', { ascending: true });
+      const planQuery = supabase.from('calorie_plans').select('daily_calories').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const profilQuery = supabase.from('profiles').select('physical_goal, target_weight_kg, weight_kg').eq('id', user.id).maybeSingle();
+
+      const [{ data: poids, error: e1 }, { data: perfs, error: e2 }, { data: nutritionLogs, error: e3 }, { data: plan }, { data: profil }] = await Promise.all([
+        dateStr ? poidsQuery.gte('logged_at', dateStr) : poidsQuery,
+        dateStr ? perfsQuery.gte('training_date', dateStr) : perfsQuery,
+        dateStr ? nutritionQuery.gte('log_date', dateStr) : nutritionQuery,
+        planQuery,
+        profilQuery,
+      ]);
+
+      setProfilObjectif({
+        physicalGoal: profil?.physical_goal ?? null,
+        targetWeight: profil?.target_weight_kg ?? null,
+        poidsActuelProfil: profil?.weight_kg ?? null,
+      });
+
+      if (e1 || e2 || e3) throw new Error('Erreur de chargement des données');
+
+      // Include the year in the label whenever the visible range could span
+      // more than one calendar year ('tout' or a long custom range) — a
+      // plain 'day month' label would otherwise make two entries from
+      // different years collide under the exact same X-axis category.
+      const inclureAnnee = plage === 'tout';
+      setDonneesPoidsRaw(
+        (poids ?? []).map((w: ProgressLogEntry) => ({
+          date: new Date(w.logged_at).toLocaleDateString('fr-FR', inclureAnnee
+            ? { month: 'short', day: 'numeric', year: '2-digit' }
+            : { month: 'short', day: 'numeric' }),
+          weight: w.weight_kg,
+        }))
+      );
+
+      setPerfsRaw(perfs ?? []);
+      if (perfs) {
+        const grouped: Record<string, { name: string; maxWeight: number; totalSets: number }> = {};
+        perfs.forEach((p: ExercisePerformanceEntry) => {
+          if (!grouped[p.exercise_name]) {
+            grouped[p.exercise_name] = { name: p.exercise_name, maxWeight: p.weight_kg ?? 0, totalSets: 0 };
+          }
+          grouped[p.exercise_name].maxWeight = Math.max(grouped[p.exercise_name].maxWeight, p.weight_kg ?? 0);
+          grouped[p.exercise_name].totalSets += 1;
+        });
+        const trie = Object.values(grouped).sort((a, b) => b.totalSets - a.totalSets);
+        setDonneesExercices(trie);
+        setExerciceChoisi(prev => (prev && trie.some(e => e.name === prev)) ? prev : (trie[0]?.name ?? ''));
+      }
+
+      const target = plan?.daily_calories ?? null;
+      setCalorieTarget(target);
+
+      if (nutritionLogs) {
+        const byDay: Record<string, { calories: number; protein: number; carbs: number; fat: number }> = {};
+        nutritionLogs.forEach((n: NutritionLogEntry) => {
+          if (!byDay[n.log_date]) byDay[n.log_date] = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+          byDay[n.log_date].calories += Number(n.calories);
+          byDay[n.log_date].protein += Number(n.protein_g);
+          byDay[n.log_date].carbs += Number(n.carbs_g);
+          byDay[n.log_date].fat += Number(n.fat_g);
+        });
+        const sortedDates = Object.keys(byDay).sort();
+        setDonneesNutrition(sortedDates.map(d => ({
+          date: new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', inclureAnnee
+            ? { month: 'short', day: 'numeric', year: '2-digit' }
+            : { month: 'short', day: 'numeric' }),
+          calories: Math.round(byDay[d].calories),
+          protein: Math.round(byDay[d].protein),
+          carbs: Math.round(byDay[d].carbs),
+          fat: Math.round(byDay[d].fat),
+        })));
+        setJoursLogges(sortedDates.length);
+        if (target && sortedDates.length > 0) {
+          const adherentDays = sortedDates.filter(d => Math.abs(byDay[d].calories - target) / target <= 0.15).length;
+          setTauxAdherence(Math.round((adherentDays / sortedDates.length) * 100));
+        } else {
+          setTauxAdherence(null);
+        }
+      }
+    } catch {
+      setErreur('Impossible de charger les graphiques. Réessayez.');
+    } finally {
+      setLoading(false);
+    }
+  }, [user, plage]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional fetch-on-mount/on-range-change; the lint rule flags this call site even when no setState happens synchronously before the first await
+    chargerGraphiques();
+  }, [chargerGraphiques]);
+
+  // Best-effort rep extraction from the free-text `sets_reps` field (e.g.
+  // "4×8", "3x10-12", "8"). Used only for the estimated-1RM figure, which is
+  // inherently an approximation — when reps can't be parsed confidently,
+  // callers fall back to just showing the raw weight instead of guessing.
+  const extraireReps = (setsReps: string | null): number | null => {
+    if (!setsReps) return null;
+    const match = setsReps.match(/[×x]\s*(\d+)/i) ?? setsReps.match(/^(\d+)/);
+    if (!match) return null;
+    const reps = parseInt(match[1], 10);
+    return Number.isFinite(reps) && reps > 0 && reps <= 50 ? reps : null;
+  };
+
+  // Epley formula — the most common estimated-1RM formula, reasonably
+  // accurate in the 1-10 rep range typical of strength training logs.
+  const estimer1RM = (weight: number, reps: number | null): number => {
+    if (reps === null || reps <= 1) return weight;
+    return Math.round(weight * (1 + reps / 30) * 10) / 10;
+  };
+
+  const progressionExercice = useMemo(() => {
+    if (!exerciceChoisi) return { serie: [], pr: 0, meilleur1RM: 0 };
+    const entries = perfsRaw
+      .filter(p => p.exercise_name === exerciceChoisi && p.weight_kg !== null)
+      .map(p => {
+        const reps = extraireReps(p.sets_reps);
+        return {
+          date: new Date(p.training_date).toLocaleDateString('fr-FR', { month: 'short', day: 'numeric' }),
+          poids: p.weight_kg as number,
+          estimation1RM: estimer1RM(p.weight_kg as number, reps),
+        };
+      });
+    const pr = entries.reduce((max, e) => Math.max(max, e.poids), 0);
+    const meilleur1RM = entries.reduce((max, e) => Math.max(max, e.estimation1RM), 0);
+    return { serie: entries, pr, meilleur1RM };
+  }, [exerciceChoisi, perfsRaw]);
+
+  // What direction of weight change actually serves this person's goal —
+  // rather than assuming everyone is trying to lose weight. Prefers the
+  // explicit target_weight_kg (same source of truth as the Dashboard's
+  // "Progression poids" card) since it's a precise number; falls back to
+  // the declared physical_goal category when no target weight is set.
+  // Goals like 'recomposition_corporelle', 'force', or 'endurance'
+  // deliberately don't imply any particular weight direction — body
+  // recomposition especially can mean flat *or even rising* weight while
+  // still being excellent progress (fat down, muscle up), so we never
+  // color-code those as good/bad based on the scale alone.
+  const directionSouhaitee = useMemo((): 'perte' | 'prise' | 'neutre' => {
+    const { targetWeight, poidsActuelProfil, physicalGoal } = profilObjectif;
+    if (targetWeight !== null && poidsActuelProfil !== null && targetWeight !== poidsActuelProfil) {
+      return targetWeight < poidsActuelProfil ? 'perte' : 'prise';
+    }
+    if (physicalGoal === 'perte_de_poids') return 'perte';
+    if (physicalGoal === 'prise_de_masse') return 'prise';
+    return 'neutre';
+  }, [profilObjectif]);
+
+  const stats = useMemo(() => {
+    if (donneesPoidsRaw.length === 0) return { moy: null, progression: null };
+    const moy = donneesPoidsRaw.reduce((s, d) => s + d.weight, 0) / donneesPoidsRaw.length;
+    const prog = donneesPoidsRaw.length >= 2
+      ? donneesPoidsRaw[donneesPoidsRaw.length - 1].weight - donneesPoidsRaw[0].weight
+      : null;
+    return { moy: moy.toFixed(1), progression: prog !== null ? prog.toFixed(1) : null };
+  }, [donneesPoidsRaw]);
+
+  const tooltipStyle = {
+    backgroundColor: '#0d0d1a',
+    border: '1px solid rgba(255,255,255,0.10)',
+    borderRadius: '10px',
+    color: '#d8daf0',
+    fontSize: '12px',
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>
+          Graphiques &amp; Analytics
+        </h1>
+        <div className="flex gap-1.5 p-1.5 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+          {PLAGES.map(p => (
+            <button
+              key={p.val}
+              onClick={() => setPlage(p.val)}
+              className="px-3 py-1.5 rounded-lg text-sm font-semibold transition-all"
+              style={
+                plage === p.val
+                  ? { background: 'rgba(0,200,255,0.14)', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
+                  : { background: 'transparent', border: '1px solid transparent', color: '#8083a9' }
+              }
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {erreur && (
+        <div role="alert" className="flex items-center gap-2 p-3 rounded-xl text-sm" style={{ background: 'rgba(200,100,0,0.10)', border: '1px solid rgba(200,100,0,0.25)', color: '#e0a060' }}>
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          {erreur}
+          <button onClick={chargerGraphiques} className="ml-auto underline text-xs font-semibold">Réessayer</button>
+        </div>
+      )}
+
+      {/* Stats résumé */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {loading ? (
+          [1, 2, 3].map(k => (
+            <div key={k} className="card animate-pulse">
+              <div className="h-3 w-24 rounded mb-2" style={{ background: 'rgba(255,255,255,0.05)' }} />
+              <div className="h-8 w-16 rounded" style={{ background: 'rgba(255,255,255,0.05)' }} />
+            </div>
+          ))
+        ) : (
+          <>
+            <div className="card">
+              <div className="flex items-center gap-2 mb-2">
+                <Weight className="w-4 h-4" style={{ color: '#4de8ff' }} />
+                <p className="stat-label">Poids moyen</p>
+              </div>
+              <p className="stat-value" style={{ color: '#f0f2fa' }}>{stats.moy ? `${stats.moy} kg` : '—'}</p>
+            </div>
+            <div className="card">
+              {(() => {
+                const val = stats.progression !== null ? parseFloat(stats.progression) : null;
+                // "En bonne voie" only when the goal has a clear direction
+                // AND the change actually goes that way — a loss when the
+                // goal is to gain isn't a neutral non-event, it's off-track,
+                // and vice versa. When the goal itself is direction-agnostic
+                // (recomposition, force, endurance, santé générale), the
+                // scale moving up or down is never labelled good or bad.
+                const enBonneVoie = val !== null && directionSouhaitee !== 'neutre'
+                  ? (directionSouhaitee === 'perte' ? val <= 0 : val >= 0)
+                  : null;
+                const couleur = enBonneVoie === null ? '#d8daf0' : enBonneVoie ? '#4de8ff' : '#c8a060';
+                return (
+                  <>
+                    <div className="flex items-center gap-2 mb-2">
+                      <TrendingUp className="w-4 h-4" style={{ color: couleur }} />
+                      <p className="stat-label">Évolution</p>
+                    </div>
+                    <p className="stat-value" style={{ color: couleur }}>
+                      {val !== null ? `${val > 0 ? '+' : ''}${stats.progression} kg` : '—'}
+                    </p>
+                    {enBonneVoie !== null && (
+                      <p className="text-[11px] mt-1" style={{ color: '#40425a' }}>
+                        {enBonneVoie ? 'En ligne avec ton objectif' : 'À l\'inverse de ton objectif'}
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+            <div className="card">
+              <div className="flex items-center gap-2 mb-2">
+                <Activity className="w-4 h-4" style={{ color: '#c8a060' }} />
+                <p className="stat-label">Exercices enregistrés</p>
+              </div>
+              <p className="stat-value" style={{ color: '#c8a060' }}>{donneesExercices.length}</p>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Graphique poids */}
+      <div className="card">
+        <div className="flex items-center gap-2 mb-4">
+          <TrendingUp className="w-4 h-4" style={{ color: '#4de8ff' }} />
+          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Évolution du Poids</h2>
+        </div>
+        {loading ? <ChartSkeleton /> : donneesPoidsRaw.length > 0 ? (
+          <ResponsiveContainer width="100%" height={280}>
+            <AreaChart data={donneesPoidsRaw}>
+              <defs>
+                <linearGradient id="gradPoids" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#00c8ff" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#00c8ff" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+              <XAxis dataKey="date" stroke="#40425a" tick={{ fontSize: 11 }} />
+              <YAxis stroke="#40425a" tick={{ fontSize: 11 }} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Area type="monotone" dataKey="weight" name="Poids (kg)" stroke="#00c8ff" fill="url(#gradPoids)" strokeWidth={2} dot={false} />
+            </AreaChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#40425a' }}>
+            <Weight className="w-8 h-8" />
+            <p className="text-sm">Aucun journal de poids sur cette période</p>
+            <p className="text-xs">Ajoutez des entrées dans "Progression" pour voir le graphique</p>
+          </div>
+        )}
+      </div>
+
+      {/* Graphique progression par exercice */}
+      <div className="card">
+        <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+          <div className="flex items-center gap-2">
+            <Medal className="w-4 h-4" style={{ color: '#c8a060' }} />
+            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Progression par Exercice</h2>
+          </div>
+          {donneesExercices.length > 0 && (
+            <select
+              value={exerciceChoisi}
+              onChange={e => setExerciceChoisi(e.target.value)}
+              className="select text-sm"
+              aria-label="Choisir un exercice"
+            >
+              {donneesExercices.map(ex => (
+                <option key={ex.name} value={ex.name}>{ex.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        {loading ? <ChartSkeleton /> : progressionExercice.serie.length > 0 ? (
+          <>
+            <div className="flex flex-wrap gap-3 mb-4">
+              <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(160,120,64,0.08)', border: '1px solid rgba(160,120,64,0.22)' }}>
+                <p className="text-xs" style={{ color: '#40425a' }}>Record personnel</p>
+                <p className="text-sm font-black" style={{ color: '#c8a060' }}>{progressionExercice.pr} kg</p>
+              </div>
+              <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(0,200,255,0.06)', border: '1px solid rgba(0,200,255,0.14)' }}>
+                <p className="text-xs" style={{ color: '#40425a' }}>1RM estimé (Epley)</p>
+                <p className="text-sm font-black" style={{ color: '#4de8ff' }}>{progressionExercice.meilleur1RM} kg</p>
+              </div>
+            </div>
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={progressionExercice.serie}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                <XAxis dataKey="date" stroke="#40425a" tick={{ fontSize: 11 }} />
+                <YAxis stroke="#40425a" tick={{ fontSize: 11 }} domain={['dataMin - 5', 'dataMax + 5']} />
+                <Tooltip contentStyle={tooltipStyle} />
+                <ReferenceLine y={progressionExercice.pr} stroke="#c8a060" strokeDasharray="4 4" label={{ value: 'PR', fill: '#c8a060', fontSize: 11, position: 'insideTopRight' }} />
+                <Line type="monotone" dataKey="poids" name="Poids (kg)" stroke="#00c8ff" strokeWidth={2} dot={{ r: 3, fill: '#00c8ff' }} />
+              </LineChart>
+            </ResponsiveContainer>
+            <p className="text-xs mt-2" style={{ color: '#40425a' }}>
+              Le 1RM estimé (formule d'Epley) est une approximation basée sur le poids et les répétitions ; à titre indicatif seulement.
+            </p>
+          </>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#40425a' }}>
+            <Medal className="w-8 h-8" />
+            <p className="text-sm">Aucune donnée pour cet exercice sur cette période</p>
+          </div>
+        )}
+      </div>
+
+      {/* Graphique exercices */}
+      <div className="card">
+        <div className="flex items-center gap-2 mb-4">
+          <Activity className="w-4 h-4" style={{ color: '#c8a060' }} />
+          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Top Exercices (charge max)</h2>
+        </div>
+        {loading ? <ChartSkeleton /> : donneesExercices.length > 0 ? (
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={donneesExercices.slice(0, 8)}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+              <XAxis dataKey="name" stroke="#40425a" tick={{ fontSize: 10 }} />
+              <YAxis stroke="#40425a" tick={{ fontSize: 11 }} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Bar dataKey="maxWeight" name="Charge max (kg)" fill="#00c8ff" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#40425a' }}>
+            <Activity className="w-8 h-8" />
+            <p className="text-sm">Aucun entraînement sur cette période</p>
+          </div>
+        )}
+      </div>
+
+      {/* Stats résumé nutrition */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {loading ? (
+          [1, 2, 3].map(k => <div key={`nut-${k}`} className="card animate-pulse h-24" />)
+        ) : (
+          <>
+            <div className="card">
+              <div className="flex items-center gap-2 mb-2">
+                <Apple className="w-4 h-4" style={{ color: '#4de8ff' }} />
+                <p className="stat-label">Jours de journal remplis</p>
+              </div>
+              <p className="stat-value" style={{ color: '#f0f2fa' }}>{joursLogges}</p>
+            </div>
+            <div className="card">
+              <div className="flex items-center gap-2 mb-2">
+                <Target className="w-4 h-4" style={{ color: '#c8a060' }} />
+                <p className="stat-label">Taux d'adherence calorique</p>
+              </div>
+              <p className="stat-value" style={{ color: '#c8a060' }}>{tauxAdherence !== null ? `${tauxAdherence}%` : '—'}</p>
+              <p className="text-[11px] mt-1" style={{ color: '#40425a' }}>Jours a ±15% de l'objectif</p>
+            </div>
+            <div className="card">
+              <div className="flex items-center gap-2 mb-2">
+                <Flame className="w-4 h-4" style={{ color: '#4de8ff' }} />
+                <p className="stat-label">Objectif calorique</p>
+              </div>
+              <p className="stat-value" style={{ color: '#f0f2fa' }}>{calorieTarget ? `${calorieTarget} kcal` : '—'}</p>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Graphique nutrition */}
+      <div className="card">
+        <div className="flex items-center gap-2 mb-4">
+          <Apple className="w-4 h-4" style={{ color: '#4de8ff' }} />
+          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Tendance Nutrition (calories)</h2>
+        </div>
+        {loading ? <ChartSkeleton /> : donneesNutrition.length > 0 ? (
+          <ResponsiveContainer width="100%" height={280}>
+            <AreaChart data={donneesNutrition}>
+              <defs>
+                <linearGradient id="gradNutrition" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#4de8ff" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#4de8ff" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+              <XAxis dataKey="date" stroke="#40425a" tick={{ fontSize: 11 }} />
+              <YAxis stroke="#40425a" tick={{ fontSize: 11 }} />
+              <Tooltip contentStyle={tooltipStyle} />
+              {calorieTarget && (
+                <ReferenceLine y={calorieTarget} stroke="#c8a060" strokeDasharray="4 4" label={{ value: 'Objectif', position: 'insideTopRight', fill: '#c8a060', fontSize: 11 }} />
+              )}
+              <Area type="monotone" dataKey="calories" name="Calories (kcal)" stroke="#4de8ff" fill="url(#gradNutrition)" strokeWidth={2} dot={false} />
+            </AreaChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#40425a' }}>
+            <Apple className="w-8 h-8" />
+            <p className="text-sm">Aucun repas enregistre sur cette periode</p>
+            <p className="text-xs">Utilisez le journal alimentaire dans "Nutrition" pour voir vos tendances</p>
+          </div>
+        )}
+      </div>
+
+      {!loading && donneesPoidsRaw.length === 0 && donneesExercices.length === 0 && donneesNutrition.length === 0 && !erreur && (
+        <div className="flex items-center gap-3 p-4 rounded-xl text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          Enregistrez vos entraînements, votre poids et vos repas pour voir vos graphiques
+        </div>
+      )}
+    </div>
+  );
+}
