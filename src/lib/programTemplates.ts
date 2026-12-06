@@ -1,6 +1,11 @@
 import { hasRequiredEquipment, DEFAULT_EQUIPMENT } from './equipment';
 import { getCompatibleLibraryExercises, getAvailableSpecialCategories, getGenericInstructions, findPatternBasedAlternative, getPatternAlternatives, getMuscleGroups } from './exerciseDatabase';
 import type { ExerciseCategory, LibraryExercise } from './exerciseDatabase';
+import { getExerciseMeta, getFamilyMembers, LEVEL_REGRESSIONS, MAX_DIFFICULTY_BY_LEVEL, DEFAULT_CORE_REPS } from './exerciseMeta';
+import {
+  getRepScheme, applySchemeToReps, clampRest, getIntensityCue, MAX_SETS_BY_ROLE, MIN_SETS_BY_ROLE,
+  ROLE_PRIORITY, REST_FLOOR_BY_ROLE, balanceWeeklyVolume, computeWeeklyVolume, getVolumeTargets, formatWeeklyVolume,
+} from './programCoaching';
 
 export interface Exercice {
   name: string;
@@ -17,6 +22,10 @@ export interface Exercice {
   // of sync with the displayed numbers (see varyContinuousExercise and the
   // final resync pass in buildSemaines).
   instructionsLocked?: boolean;
+  /** Effort target for this week, e.g. "RIR 2 · garde environ 2 répétitions
+   * en réserve". Optional: older programs don't have it, and holds/cardio/
+   * mobility never get one. */
+  intensite?: string;
 }
 
 export interface Seance {
@@ -185,6 +194,80 @@ export function repairProgramInstructions(weeks: Semaine[]): Semaine[] {
       }),
     })),
   }));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GENERATION CONTEXT — level, avoid-list, health and objective, shared by
+// every pass of one creerProgramme call. Generation is synchronous, so a
+// module-level slot set at the start of creerProgramme (and cleared in its
+// finally) is safe and spares threading 6 parameters through 10 functions.
+// ─────────────────────────────────────────────────────────────────────────────
+type FitnessLevel = 'debutant' | 'intermediaire' | 'avance';
+
+interface GenContext {
+  equipment: string[];
+  level: FitnessLevel;
+  maxDifficulty: 1 | 2 | 3;
+  excluded: Set<string>; // lower-cased names
+  healthCategories: HealthCategory[];
+  ageCaution: boolean;
+  archetype: ObjectiveArchetype;
+  applySchemes: boolean;
+}
+
+let ACTIVE_CTX: GenContext | null = null;
+
+function currentContext(equipment: string[]): GenContext {
+  return ACTIVE_CTX ?? {
+    equipment,
+    level: 'intermediaire',
+    maxDifficulty: 3,
+    excluded: new Set(),
+    healthCategories: [],
+    ageCaution: false,
+    archetype: 'general',
+    applySchemes: false,
+  };
+}
+
+/** Every check a substitute must pass, except difficulty when `relaxDifficulty`. */
+function isAllowedSubstitute(name: string, ctx: GenContext, used: ReadonlySet<string>, relaxDifficulty = false): boolean {
+  if (used.has(name)) return false;
+  if (!hasRequiredEquipment(name, ctx.equipment)) return false;
+  if (ctx.excluded.has(name.toLowerCase())) return false;
+  if (!relaxDifficulty && getExerciseMeta(name).difficulty > ctx.maxDifficulty) return false;
+  if (isHealthSensitive(name, ctx.healthCategories, ctx.ageCaution)) return false;
+  return true;
+}
+
+const STRENGTH_DISCIPLINES = new Set(['musculation', 'aucun', 'calisthenie', 'gymnastique', 'autre']);
+
+/** Highest set count allowed for one exercise in one session: by role, one
+ * less for beginners (6 sets of squats is never a beginner prescription). */
+function setCapFor(name: string): number {
+  const cap = MAX_SETS_BY_ROLE[getExerciseMeta(name).role];
+  const level = ACTIVE_CTX?.level;
+  return level === 'debutant' ? Math.max(3, cap - 1) : cap;
+}
+
+const REST_CEILING_BY_ROLE: Record<string, number> = {
+  principal: 210, secondaire: 150, plio: 150, isolation: 90, core: 75, prehension: 90,
+  cardio: 90, technique: 90, mobilite: 45,
+};
+
+/** Cardio/respiratory conditions, serious conditions and 65+ get 30 % more
+ * rest everywhere — floors and ceilings alike, so time-fitting can never
+ * erase that margin. */
+function restFactor(): number {
+  const c = ACTIVE_CTX;
+  if (!c) return 1;
+  return c.ageCaution || c.healthCategories.includes('cardio_respiratoire') || c.healthCategories.includes('condition_grave') ? 1.3 : 1;
+}
+function restCeiling(name: string): number {
+  return Math.round(((REST_CEILING_BY_ROLE[getExerciseMeta(name).role] ?? 120) * restFactor()) / 15) * 15;
+}
+function restFloor(name: string): number {
+  return Math.round(((REST_FLOOR_BY_ROLE[getExerciseMeta(name).role] ?? 30) * restFactor()) / 5) * 5;
 }
 
 export interface ProgramConstraints {
@@ -396,24 +479,6 @@ function determineArchetype(objectifs: string[]): ObjectiveArchetype {
   return archetypes.find(a => counts[a] === maxCount) ?? 'general';
 }
 
-// Rep/rest recipe applied per archetype. Only touched when reps is a plain
-// numeric range/count (e.g. "8-10", "12") — isometric holds ("30s"),
-// per-side reps, distances and durations are deliberately left untouched
-// since blindly rewriting them would corrupt the prescription (e.g. turning
-// a 45s plank hold into a nonsensical "12-15s" via the recipe below).
-function isPlainRepRange(reps: string): boolean {
-  return /^\d+(-\d+)?$/.test(reps.trim());
-}
-
-const ARCHETYPE_REP_RECIPE: Partial<Record<ObjectiveArchetype, { reps: string; minRest: number; maxRest: number }>> = {
-  force: { reps: '4-6', minRest: 150, maxRest: 240 },
-  hypertrophie: { reps: '8-12', minRest: 60, maxRest: 90 },
-  endurance: { reps: '15-20', minRest: 20, maxRest: 45 },
-  explosivite: { reps: '5-8', minRest: 90, maxRest: 150 },
-  definition: { reps: '12-15', minRest: 20, maxRest: 45 },
-  prevention: { reps: '10-15', minRest: 60, maxRest: 90 },
-};
-
 // Curated exercise swaps per archetype: base template exercise name ->
 // archetype-appropriate variant. Kept intentionally small and high-value
 // (compound lifts and the most frequently templated exercises) rather than
@@ -429,7 +494,6 @@ const ARCHETYPE_EXERCISE_SWAPS: Partial<Record<ObjectiveArchetype, Record<string
     'Développé Couché Haltères': 'Développé Couché',
     'Soulevé de Terre Roumain': 'Soulevé de Terre',
     'Kettlebell Swing': 'Soulevé de Terre',
-    'Fentes': 'Squat Barre',
     'Traction Australienne': 'Traction Pronation Lestée',
     'Traction Pronation': 'Traction Pronation Lestée',
   },
@@ -462,64 +526,62 @@ const ARCHETYPE_EXERCISE_SWAPS: Partial<Record<ObjectiveArchetype, Record<string
   },
 };
 
-// Adjusts an exercise's reps/rest to fit the archetype's recipe. Sets are
-// left untouched here — set-count progression across the week is handled
-// separately by appliquerProgression, so the two layers don't fight.
-function applyRepRecipe(ex: Exercice, archetype: ObjectiveArchetype): Exercice {
-  const recipe = ARCHETYPE_REP_RECIPE[archetype];
-  if (!recipe || isDurationBasedReps(ex.reps) || !isPlainRepRange(ex.reps)) return ex;
-  return {
-    ...ex,
-    reps: recipe.reps,
-    rest_seconds: Math.min(recipe.maxRest, Math.max(recipe.minRest, ex.rest_seconds)),
-  };
+// Adjusts an exercise's reps/rest to its ROLE in the session for the chosen
+// objective (see programCoaching.getRepScheme). The old version gave every
+// plain rep range the same recipe — lateral raises at 4-6 reps in a force
+// program, heavy squats at 15-20 in an endurance one. Bodyweight exercises
+// keep their template reps (load can't be adjusted, only reps).
+function applyRoleScheme(ex: Exercice, ctx: GenContext): Exercice {
+  if (!ctx.applySchemes || isDurationBasedReps(ex.reps)) return ex;
+  const meta = getExerciseMeta(ex.name);
+  const scheme = getRepScheme(ex.name, ctx.archetype, ctx.level);
+  if (!scheme) return ex;
+  const reps = meta.tier === 'pdc' ? ex.reps : applySchemeToReps(ex.reps, scheme);
+  return { ...ex, reps, rest_seconds: clampRest(ex.rest_seconds, scheme) };
 }
 
 // Makes the chosen objectif(s) actually change which exercises appear, not
-// just how many reps/how much rest — the main gap this pass closes. Applies
-// the archetype's curated swap (if any, and if equipment-compatible),
-// falling back to the existing equipment-substitution chain when the swap
-// target isn't available, then applies the archetype's rep/rest recipe.
+// just how many reps/how much rest. Applies the archetype's curated swap (if
+// equipment-compatible AND within the person's level), falling back to the
+// substitution chain when needed, then the role-based rep/rest scheme.
 function adjustForObjective(exercises: Exercice[], objectifs: string[], userEquipment: string[]): Exercice[] {
+  const ctx = currentContext(userEquipment);
   const archetype = determineArchetype(objectifs);
-  if (archetype === 'general' || archetype === 'mobilite') return exercises;
-
   const swaps = ARCHETYPE_EXERCISE_SWAPS[archetype] ?? {};
   const allNames = new Set(exercises.map(e => e.name));
-  const modified: (Exercice | null)[] = [];
+  const modified: Exercice[] = [];
 
   for (const ex of exercises) {
     let name = ex.name;
     const swapTarget = swaps[ex.name];
-
-    if (swapTarget && swapTarget !== ex.name && !allNames.has(swapTarget) && hasRequiredEquipment(swapTarget, userEquipment)) {
+    if (
+      swapTarget && swapTarget !== ex.name && !allNames.has(swapTarget) &&
+      hasRequiredEquipment(swapTarget, userEquipment) &&
+      getExerciseMeta(swapTarget).difficulty <= ctx.maxDifficulty &&
+      !ctx.excluded.has(swapTarget.toLowerCase())
+    ) {
       name = swapTarget;
     }
 
-    let modifiedEx = { ...ex, name };
+    let modifiedEx: Exercice = name === ex.name ? { ...ex } : renameExercise(ex, name);
 
-    // If the (possibly swapped) exercise isn't equipment-compatible or now
-    // collides with another exercise already in the session, fall back to
-    // the general substitution chain rather than dropping the slot.
     if (!hasRequiredEquipment(modifiedEx.name, userEquipment) || (modifiedEx.name !== ex.name && allNames.has(modifiedEx.name))) {
       const alt = findAlternativeExercise(modifiedEx.name, userEquipment, allNames);
       if (alt) {
-        modifiedEx = { ...modifiedEx, name: alt };
+        modifiedEx = renameExercise(modifiedEx, alt);
       } else if (!hasRequiredEquipment(modifiedEx.name, userEquipment)) {
-        modifiedEx = ex; // keep original rather than lose the slot entirely
+        modifiedEx = { ...ex }; // keep original rather than lose the slot entirely
       }
     }
 
-    modifiedEx = applyRepRecipe(modifiedEx, archetype);
-
+    modifiedEx = applyRoleScheme(withForcedDuration(modifiedEx), ctx);
     allNames.delete(ex.name);
     allNames.add(modifiedEx.name);
     modified.push(modifiedEx);
   }
 
   const seen = new Set<string>();
-  const result = modified.filter((ex): ex is Exercice => {
-    if (ex === null) return false;
+  const result = modified.filter(ex => {
     if (seen.has(ex.name)) return false;
     seen.add(ex.name);
     return true;
@@ -631,10 +693,10 @@ function appliquerProgression(sessions: Seance[], phase: 0 | 1 | 2 | 3, weekInPh
         // primary/compound movements rather than bumping every exercise
         // uniformly. Sessions with no clearly compound movement (mobility,
         // yoga...) fall back to bumping everything so they still progress.
-        return isPriority ? { ...ex, sets: ex.sets + 1 + weeklyBump } : ex;
+        return isPriority ? { ...ex, sets: Math.min(setCapFor(ex.name), ex.sets + 1 + weeklyBump) } : ex;
       }
       if (phase === 1 && weeklyBump > 0 && isPriority) {
-        return { ...ex, sets: ex.sets + weeklyBump };
+        return { ...ex, sets: Math.min(setCapFor(ex.name), ex.sets + weeklyBump) };
       }
       return ex; // phase 1, first couple weeks: baseline, unchanged
     });
@@ -661,6 +723,13 @@ function appliquerProgression(sessions: Seance[], phase: 0 | 1 | 2 | 3, weekInPh
 //   removed sets): add rest back before adding sets back — more recovery
 //   fits exactly those lighter phases, whereas silently re-adding sets
 //   would cancel the phase's reduced-volume intent.
+const LIGHT_PHASE_MOBILITY: Exercice[] = [
+  { name: 'Rotation Thoracique', sets: 2, reps: '10 par côté', rest_seconds: 15 },
+  { name: 'Étirements Psoas', sets: 2, reps: '30s par côté', rest_seconds: 15 },
+  { name: 'Cat-Cow', sets: 2, reps: '10', rest_seconds: 15 },
+  { name: 'Étirements Poitrine', sets: 2, reps: '30s', rest_seconds: 15 },
+];
+
 function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightPhase = false): Seance {
   const warmupSeconds = 5 * 60;
   const cooldownSeconds = 3 * 60;
@@ -670,10 +739,12 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
   const MIN_EXERCISES = 3;
 
   const exercises = session.exercises.map(ex => ({ ...ex }));
-  const restFloors = exercises.map(ex => Math.max(30, Math.round(ex.rest_seconds * 0.7 / 5) * 5));
+  const restFloors = exercises.map(ex => Math.max(restFloor(ex.name), Math.round(ex.rest_seconds * 0.7 / 5) * 5));
   const recompute = () => exercises.reduce((sum, ex) =>
     sum + calculateExerciseTimeSeconds(ex.sets, ex.reps, ex.rest_seconds), 0);
   let currentSeconds = recompute();
+  let mobilityAdded = 0;
+  let finisherTried = false;
 
   for (let step = 0; step < MAX_STEPS; step++) {
     const diff = currentSeconds - availableSeconds;
@@ -691,13 +762,15 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
         // last exercise (core is almost always templated last) — trim the
         // last non-core one first, and only fall back to removing core if
         // nothing else is left.
-        let idxToRemove = exercises.length - 1;
-        for (let i = exercises.length - 1; i >= 0; i--) {
-          if (!isCoreExercise(exercises[i].name)) {
-            idxToRemove = i;
-            break;
-          }
-        }
+        // Least important exercise first (isolation/mobility, then extra
+        // core...), never the main lift; keeps one core exercise if possible.
+        const coreLeft = exercises.filter(e => isCoreExercise(e.name)).length;
+        const ranked = exercises
+          .map((e, i) => ({ e, i }))
+          .filter(({ e }) => getExerciseMeta(e.name).role !== 'principal' && !(isCoreExercise(e.name) && coreLeft === 1))
+          .sort((a, b) => ROLE_PRIORITY[getExerciseMeta(b.e.name).role] - ROLE_PRIORITY[getExerciseMeta(a.e.name).role] || b.i - a.i);
+        const idxToRemove = ranked.length > 0 ? ranked[0].i : exercises.length - 1;
+        restFloors.splice(idxToRemove, 1);
         exercises.splice(idxToRemove, 1);
       } else {
         const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets > 2);
@@ -725,16 +798,50 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
       // tested), but preserving as much of the volume reduction as
       // possible means leaning on "more recovery" rather than "more work"
       // to fill the extra time in a lighter week.
-      const restCap = isLightPhase ? 240 : 180;
-      const restRoom = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.rest_seconds < restCap);
+      // Light weeks (adaptation/deload): fill spare time with mobility work
+      // first — what a coach actually adds when volume drops — instead of
+      // stretching every rest period to 3-4 minutes.
+      if (isLightPhase && mobilityAdded < 2) {
+        const ctx = currentContext([]);
+        const used = new Set(exercises.map(e => e.name));
+        const mob = LIGHT_PHASE_MOBILITY.find(m => !used.has(m.name) && !ctx.excluded.has(m.name.toLowerCase())
+          && !isHealthSensitive(m.name, ctx.healthCategories, ctx.ageCaution));
+        mobilityAdded++;
+        if (mob) {
+          exercises.push({ ...mob, instructions: getGenericInstructions(mob.name, mob.sets, mob.reps, mob.rest_seconds) });
+          restFloors.push(mob.rest_seconds);
+          currentSeconds = recompute();
+          continue;
+        }
+      }
+      // Rest ceilings by role (a plank never needs 3 minutes of rest), a bit
+      // more generous in light weeks.
+      const restCap = (ex: Exercice) => restCeiling(ex.name) + (isLightPhase ? 15 : 0);
+      const restRoom = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.rest_seconds < restCap(ex));
       if (restRoom.length > 0) {
         restRoom.sort((a, b) => a.rest_seconds - b.rest_seconds);
         restRoom[0].rest_seconds += 15;
       } else {
-        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < 6);
-        if (adjustable.length === 0) break;
-        adjustable.sort((a, b) => a.sets - b.sets);
-        adjustable[0].sets += 1;
+        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < setCapFor(ex.name));
+        if (adjustable.length > 0) {
+          adjustable.sort((a, b) => (a.sets + ROLE_PRIORITY[getExerciseMeta(a.name).role]) - (b.sets + ROLE_PRIORITY[getExerciseMeta(b.name).role]));
+          adjustable[0].sets += 1;
+        } else if (!finisherTried) {
+          // Very long sessions: a low-impact cardio block sized to what's left.
+          finisherTried = true;
+          const ctx = currentContext([]);
+          if (!exercises.some(e => getExerciseMeta(e.name).role === 'cardio' && isDurationBasedReps(e.reps))) {
+            const minutes = Math.max(5, Math.min(30, Math.round((availableSeconds - currentSeconds) / 60)));
+            const fin = pickFinisher(ctx, new Set(exercises.map(e => e.name)), minutes);
+            if (fin) { exercises.push(fin); restFloors.push(0); }
+          }
+        } else {
+          const anyRoom = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < 6);
+          const longer = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.rest_seconds < 300);
+          if (anyRoom.length > 0) { anyRoom.sort((a, b) => a.sets - b.sets); anyRoom[0].sets += 1; }
+          else if (longer.length > 0) { longer.sort((a, b) => a.rest_seconds - b.rest_seconds); longer[0].rest_seconds += 15; }
+          else break;
+        }
       }
     }
     currentSeconds = recompute();
@@ -831,34 +938,45 @@ function hashSeed(seed: number, name: string, idx: number): number {
 function varierExercicesSemaine(
   exercises: Exercice[],
   weekIndex: number,
-  userEquipment: string[],
-  healthCategories: HealthCategory[] = [],
-  ageCaution = false,
-  seed = 0
+  ctx: GenContext,
+  seed = 0,
 ): Exercice[] {
+  // Rotation rules (Dec. 2026 audit):
+  //   • only within the same FAMILY and LOAD TIER (exerciseMeta.ts): a heavy
+  //     squat can become a front squat or a hack squat, never a jump squat,
+  //     a pistol or a bodyweight squat; a barbell row never becomes a face
+  //     pull. The old pattern-wide pool allowed all of those.
+  //   • never above the person's level, never something on their avoid-list
+  //     (the old rotation could bring a "disliked" exercise back in week 3),
+  //     never something their health notes rule out.
+  //   • main lifts stay fixed for strength/size/power objectives so the
+  //     person can actually track progress on them; elsewhere they change
+  //     every 4 weeks, accessories every 2.
+  //   • combat drills, cardio and mobility never rotate (their text already
+  //     varies; the drill itself is the point).
   const rotationSlot = Math.floor(weekIndex / EXERCISE_ROTATION_PERIOD_WEEKS);
-  // Names finalized for this session so far, seeded with every slot's
-  // original template name so no two slots can ever resolve to the same
-  // exercise (e.g. two different rows both rotating onto "Rowing Barre").
+  const anchorSlot = Math.floor(weekIndex / (EXERCISE_ROTATION_PERIOD_WEEKS * 2));
+  const keepAnchors = ['force', 'hypertrophie', 'explosivite', 'general'].includes(ctx.archetype);
   const finalNames = new Set<string>(exercises.map(e => e.name));
   return exercises.map((ex, idx) => {
     finalNames.delete(ex.name);
-    const alternatives = getPatternAlternatives(ex.name, userEquipment, finalNames, 10)
-      // Same health-safety rules as the rest of the pipeline (see
-      // adjustForHealthIssues) — a pattern-compatible alternative isn't
-      // necessarily a medically-appropriate one (e.g. Squat Jump is a valid
-      // 'squat' alternative but flagged for knee issues).
-      .filter(name => !isHealthSensitive(name, healthCategories, ageCaution));
+    const meta = getExerciseMeta(ex.name);
+    const frozen = ex.instructionsLocked
+      || !meta.family
+      || meta.role === 'technique' || meta.role === 'cardio' || meta.role === 'mobilite'
+      || (meta.role === 'principal' && keepAnchors);
+    if (frozen) { finalNames.add(ex.name); return ex; }
+
+    const alternatives = getFamilyMembers(ex.name)
+      .filter(n => getExerciseMeta(n).tier === meta.tier)
+      .filter(n => isAllowedSubstitute(n, ctx, finalNames));
     const pool = [ex.name, ...alternatives];
-    const pick = pool[(hashSeed(seed, ex.name, idx) + rotationSlot) % pool.length];
+    const slot = meta.role === 'principal' ? anchorSlot : rotationSlot;
+    const pick = pool[(hashSeed(seed, ex.name, idx) + slot) % pool.length];
     finalNames.add(pick);
     if (pick === ex.name) return ex;
-    // Pattern-level instructions are identical for every exercise sharing
-    // that pattern, so this stays accurate for the new exercise too — see
-    // getGenericInstructions in exerciseDatabase.ts. withForcedDuration
-    // guards the few exercises (Deadhang) that can never correctly inherit
-    // a rep-count range from whatever rep-based exercise they replace.
-    const swapped = withForcedDuration({ ...ex, name: pick });
+    const reps = meta.role === 'core' && DEFAULT_CORE_REPS[pick] ? DEFAULT_CORE_REPS[pick] : ex.reps;
+    const swapped = withForcedDuration({ ...ex, name: pick, reps });
     return { ...swapped, instructions: getGenericInstructions(pick, swapped.sets, swapped.reps, swapped.rest_seconds) ?? ex.instructions, instructionsLocked: false };
   });
 }
@@ -980,15 +1098,9 @@ function buildSemaines(
 ): Semaine[] {
   const labels = PHASE_LABELS[archetype];
   const schedule = computePhaseSchedule(dureeWeeks);
-  const healthCategories = constraints?.healthIssues ? detectHealthCategories(constraints.healthIssues) : [];
-  const ageCaution = typeof constraints?.age === 'number' && constraints.age >= 65;
-  // Randomised once per generated program (not per week) so that
-  // rotation stays *stable within* this program — a given exercise slot
-  // keeps the same variant for its whole EXERCISE_ROTATION_PERIOD_WEEKS
-  // window — while two different generations for the same
-  // discipline/frequency start from a genuinely different point in each
-  // pattern's alternatives pool, instead of both always landing on the
-  // exact same substitutions.
+  const ctx: GenContext = currentContext(constraints?.equipment ?? []);
+  // Randomised once per generated program (not per week): rotation stays
+  // stable within this program, but two generations differ.
   const varietySeed = Math.floor(Math.random() * 1_000_000);
   return Array.from({ length: dureeWeeks }, (_, i) => {
     const { phase, weekInPhase } = schedule[i];
@@ -997,38 +1109,35 @@ function buildSemaines(
       exercises: (
         (phase === 0 || phase === 3)
           ? s.exercises
-          : varierExercicesSemaine(s.exercises, i, constraints?.equipment ?? [], healthCategories, ageCaution, varietySeed)
-      // Duration/round variation runs every week regardless of phase (see
-      // varyContinuousExercise above) — unlike name rotation, it's a light
-      // enough touch that even adaptation/deload weeks shouldn't show the
-      // exact same number every single day.
+          : varierExercicesSemaine(s.exercises, i, ctx, varietySeed)
       ).map((ex, idx) => varyContinuousExercise(ex, varietySeed, i, si, idx, phase)),
     }));
-    let sessionsForWeek = appliquerProgression(rotatedSessions, phase, weekInPhase);
+    // Intensity progression: reps move with the phase (lighter/higher when
+    // adapting, heavier/lower at the peak) — before, only the set count
+    // changed between "Adaptation" and "Force Maximale".
+    const phasedSessions = rotatedSessions.map(s => ({
+      ...s,
+      exercises: s.exercises.map(ex => {
+        if (!ctx.applySchemes || isDurationBasedReps(ex.reps) || getExerciseMeta(ex.name).tier === 'pdc') return ex;
+        const scheme = getRepScheme(ex.name, ctx.archetype, ctx.level, phase);
+        return scheme ? { ...ex, reps: applySchemeToReps(ex.reps, scheme) } : ex;
+      }),
+    }));
+    let sessionsForWeek = appliquerProgression(phasedSessions, phase, weekInPhase);
     if (constraints) {
-      // Guarantee the requested session duration holds every single week of
-      // the program, not just the first one — periodization changes volume,
-      // never the time budget the user actually has available.
       sessionsForWeek = sessionsForWeek.map(s => refitPeriodizedSession(s, constraints.sessionDurationMinutes, phase === 0 || phase === 3));
     }
-    // Final resync: appliquerProgression and refitPeriodizedSession above
-    // both adjust sets/reps/rest_seconds to hit volume and time-budget
-    // targets — but until this pass, nothing re-rendered the *text*
-    // describing those numbers afterward, so a displayed "2 séries / 150s
-    // de repos" could still be paired with instructions that said "3
-    // séries... 2 minutes de repos" (whatever was true when the text was
-    // first generated, several adjustments ago). Recomputing here, as the
-    // very last step for the week, guarantees the prose always matches
-    // what's actually on screen. Locked exercises (a few hand-authored,
-    // context-specific texts — see Exercice.instructionsLocked) are left
-    // untouched, since none of them reference a number in the first place.
+    // Final resync of the prose with the numbers actually on screen, plus the
+    // week's effort target.
     sessionsForWeek = sessionsForWeek.map((s, si) => ({
       ...s,
       exercises: s.exercises.map((ex, idx) => {
-        if (ex.instructionsLocked) return withForcedDuration(ex);
         const fixed = withForcedDuration(ex);
+        const intensite = getIntensityCue(fixed.name, phase, ctx.level, ctx.archetype);
+        const withCue: Exercice = intensite ? { ...fixed, intensite } : { ...fixed };
+        if (ex.instructionsLocked) return withCue;
         const variantSeed = hashSeed(varietySeed, `${fixed.name}#final#${si}`, i * 31 + idx);
-        return { ...fixed, instructions: getGenericInstructions(fixed.name, fixed.sets, fixed.reps, fixed.rest_seconds, variantSeed) ?? fixed.instructions };
+        return { ...withCue, instructions: getGenericInstructions(fixed.name, fixed.sets, fixed.reps, fixed.rest_seconds, variantSeed) ?? fixed.instructions };
       }),
     }));
     return {
@@ -1041,47 +1150,176 @@ function buildSemaines(
 
 // ── Templates par discipline ──────────────────────────────────────────────
 
-const sessionsPPL = (): Seance[] => [
-  {
-    day: 'Lundi', session_type: 'Push (Poussée)', duration_minutes: 60,
-    exercises: [
-      { name: 'Développé Incliné Haltères', sets: 4, reps: '8-10', rest_seconds: 90 },
-      { name: 'Développé Couché', sets: 4, reps: '8-10', rest_seconds: 90 },
-      { name: 'Écartés Haltères', sets: 3, reps: '10-15', rest_seconds: 60 },
-      { name: 'Élévations Latérales', sets: 3, reps: '12-15', rest_seconds: 60 },
-      { name: 'Développé Militaire', sets: 3, reps: '8-10', rest_seconds: 90 },
-      { name: 'Wrist Curl Inversé', sets: 2, reps: '15', rest_seconds: 30 },
-      { name: 'Gainage Planche', sets: 3, reps: '45s', rest_seconds: 45 },
-      { name: 'Gainage Latéral', sets: 3, reps: '30s par côté', rest_seconds: 45 },
-    ],
-  },
-  {
-    day: 'Mardi', session_type: 'Pull (Tirage)', duration_minutes: 60,
-    exercises: [
-      { name: 'Tirage Horizontal Barre', sets: 4, reps: '8-10', rest_seconds: 90 },
-      { name: 'Traction Pronation', sets: 4, reps: '6-8', rest_seconds: 90 },
-      { name: 'Tirage Nuque Poulie', sets: 3, reps: '8-12', rest_seconds: 60 },
-      { name: 'Rowing Haltère Un Bras', sets: 3, reps: '10-12 par bras', rest_seconds: 60 },
-      { name: 'Face Pull', sets: 3, reps: '12-15', rest_seconds: 60 },
-      { name: 'Shrugs', sets: 3, reps: '12-15', rest_seconds: 60 },
-      { name: 'Wrist Curl', sets: 2, reps: '15', rest_seconds: 30 },
-      { name: 'Gainage Latéral', sets: 3, reps: '30s par côté', rest_seconds: 45 },
-      { name: 'Bird-Dog', sets: 3, reps: '10 par côté', rest_seconds: 45 },
-    ],
-  },
-  {
-    day: 'Jeudi', session_type: 'Jambes', duration_minutes: 65,
-    exercises: [
-      { name: 'Squat Barre', sets: 4, reps: '6-8', rest_seconds: 120 },
-      { name: 'Leg Press', sets: 3, reps: '8-12', rest_seconds: 90 },
-      { name: 'Leg Curl Assis', sets: 3, reps: '8-12', rest_seconds: 60 },
-      { name: 'Leg Extension', sets: 3, reps: '12-15', rest_seconds: 60 },
-      { name: 'Mollets Debout', sets: 4, reps: '15-20', rest_seconds: 45 },
-      { name: 'Gainage Dynamique', sets: 3, reps: '20-30s', rest_seconds: 45 },
-      { name: 'Dead Bug', sets: 3, reps: '8 par côté', rest_seconds: 45 },
-    ],
-  },
-];
+// ── Musculation : séances A/B ──────────────────────────────────────────────
+// Rebuilt after the Dec. 2026 audit. Every session now covers its muscles
+// completely (the old Pull day had no biceps work, Push no triceps work,
+// Legs no hip hinge), ONE core exercise per session instead of two, no
+// behind-the-neck pulldown, and "B" variants so a muscle trained twice a
+// week gets a different angle/rep range the second time instead of the
+// exact same session copied.
+const ex = (name: string, sets: number, reps: string, rest_seconds: number): Exercice => ({ name, sets, reps, rest_seconds });
+
+const pushA = (): Seance => ({
+  day: 'Lundi', session_type: 'Push A (Poussée)', duration_minutes: 60,
+  exercises: [
+    ex('Développé Couché', 4, '6-8', 150),
+    ex('Développé Incliné Haltères', 3, '8-10', 120),
+    ex('Développé Militaire Haltères', 3, '8-10', 90),
+    ex('Élévations Latérales', 3, '12-15', 60),
+    ex('Extension Triceps Poulie', 3, '10-12', 60),
+    ex('Gainage Planche', 3, '45s', 45),
+  ],
+});
+const pullA = (): Seance => ({
+  day: 'Mardi', session_type: 'Pull A (Tirage)', duration_minutes: 60,
+  exercises: [
+    ex('Traction Pronation', 4, '6-8', 120),
+    ex('Tirage Horizontal Barre', 3, '8-10', 120),
+    ex('Rowing Haltère Un Bras', 3, '10-12 par bras', 75),
+    ex('Face Pull', 3, '12-15', 60),
+    ex('Curl Barre', 3, '8-12', 60),
+    ex('Curl Marteau', 2, '10-12', 60),
+    ex('Gainage Latéral', 3, '30s par côté', 45),
+  ],
+});
+const legsA = (): Seance => ({
+  day: 'Jeudi', session_type: 'Jambes A', duration_minutes: 65,
+  exercises: [
+    ex('Squat Barre', 4, '6-8', 150),
+    ex('Soulevé de Terre Roumain', 3, '8-10', 120),
+    ex('Leg Press', 3, '10-12', 90),
+    ex('Leg Curl Assis', 3, '10-12', 60),
+    ex('Mollets Debout', 4, '12-15', 45),
+    ex('Dead Bug', 3, '10 par côté', 45),
+  ],
+});
+const pushB = (): Seance => ({
+  day: 'Vendredi', session_type: 'Push B (Poussée)', duration_minutes: 60,
+  exercises: [
+    ex('Développé Incliné', 4, '6-8', 150),
+    ex('Développé Couché Haltères', 3, '8-12', 90),
+    ex('Dips', 3, '8-12', 90),
+    ex('Élévations Latérales', 4, '12-15', 45),
+    ex('Écartés Haltères', 3, '12-15', 60),
+    ex('Extension Triceps Haltère', 3, '10-12', 60),
+    ex('Gainage Dynamique', 3, '30s', 45),
+  ],
+});
+const pullB = (): Seance => ({
+  day: 'Samedi', session_type: 'Pull B (Tirage)', duration_minutes: 60,
+  exercises: [
+    ex('Lat Pulldown', 4, '8-10', 90),
+    ex('Rowing Haltères Buste Penché', 4, '8-10', 90),
+    ex('Traction Supination', 3, '6-10', 90),
+    ex('Face Pull', 3, '15', 45),
+    ex('Curl Pupitre', 3, '10-12', 60),
+    ex('Shrugs Haltères', 3, '12-15', 60),
+    ex('Russian Twist Lesté', 3, '15', 45),
+  ],
+});
+const legsB = (): Seance => ({
+  day: 'Dimanche', session_type: 'Jambes B', duration_minutes: 65,
+  exercises: [
+    ex('Soulevé de Terre', 3, '5', 180),
+    ex('Hack Squat Machine', 3, '8-10', 120),
+    ex('Fentes Marchées', 3, '10 par jambe', 90),
+    ex('Hip Thrust', 3, '8-12', 90),
+    ex('Leg Extension', 3, '12-15', 60),
+    ex('Calf Raise Machine', 4, '10-15', 45),
+    ex('Gainage Planche', 3, '45s', 45),
+  ],
+});
+const hautA = (): Seance => ({
+  day: 'Lundi', session_type: 'Haut du corps A', duration_minutes: 60,
+  exercises: [
+    ex('Développé Couché', 4, '6-8', 150),
+    ex('Tirage Horizontal Barre', 4, '6-8', 120),
+    ex('Développé Militaire', 3, '8-10', 90),
+    ex('Lat Pulldown', 3, '8-10', 90),
+    ex('Élévations Latérales', 3, '12-15', 60),
+    ex('Curl Barre', 2, '10-12', 60),
+    ex('Extension Triceps Poulie', 2, '10-12', 60),
+    ex('Gainage Latéral', 3, '30s par côté', 45),
+  ],
+});
+const basA = (): Seance => ({
+  day: 'Jeudi', session_type: 'Bas du corps A', duration_minutes: 60,
+  exercises: [
+    ex('Squat Barre', 4, '6-8', 150),
+    ex('Soulevé de Terre Roumain', 3, '8-10', 120),
+    ex('Fentes', 3, '10 par jambe', 75),
+    ex('Leg Curl Assis', 3, '10-12', 60),
+    ex('Mollets Debout', 4, '12-15', 45),
+    ex('Dead Bug', 3, '10 par côté', 45),
+  ],
+});
+const hautB = (): Seance => ({
+  day: 'Vendredi', session_type: 'Haut du corps B', duration_minutes: 60,
+  exercises: [
+    ex('Développé Incliné Haltères', 4, '8-10', 120),
+    ex('Traction Pronation', 4, '6-10', 120),
+    ex('Développé Militaire Haltères', 3, '10-12', 90),
+    ex('Rowing Haltère Un Bras', 3, '10-12 par bras', 75),
+    ex('Face Pull', 3, '15', 45),
+    ex('Curl Marteau', 2, '12', 60),
+    ex('Extension Triceps Haltère', 2, '12', 60),
+    ex('Gainage Planche', 3, '45s', 45),
+  ],
+});
+const basB = (): Seance => ({
+  day: 'Samedi', session_type: 'Bas du corps B', duration_minutes: 60,
+  exercises: [
+    ex('Soulevé de Terre', 3, '5', 180),
+    ex('Leg Press', 3, '10-12', 90),
+    ex('Hip Thrust', 3, '8-12', 90),
+    ex('Step Up Haltères', 3, '10 par jambe', 75),
+    ex('Leg Extension', 2, '12-15', 60),
+    ex('Calf Raise Machine', 3, '12-15', 45),
+    ex('Russian Twist', 3, '15', 45),
+  ],
+});
+const fullBodyA = (): Seance => ({
+  day: 'Lundi', session_type: 'Full Body A', duration_minutes: 55,
+  exercises: [
+    ex('Squat Barre', 3, '6-8', 150),
+    ex('Développé Couché', 3, '6-8', 120),
+    ex('Tirage Horizontal Barre', 3, '8-10', 90),
+    ex('Soulevé de Terre Roumain', 2, '8-10', 120),
+    ex('Élévations Latérales', 2, '12-15', 60),
+    ex('Curl Biceps', 2, '10-12', 60),
+    ex('Gainage Planche', 3, '45s', 45),
+  ],
+});
+const fullBodyB = (): Seance => ({
+  day: 'Mercredi', session_type: 'Full Body B', duration_minutes: 55,
+  exercises: [
+    ex('Soulevé de Terre', 3, '5', 180),
+    ex('Développé Militaire', 3, '8-10', 90),
+    ex('Traction Pronation', 3, '6-10', 120),
+    ex('Fentes Marchées', 3, '10 par jambe', 75),
+    ex('Extension Triceps Poulie', 2, '10-12', 60),
+    ex('Face Pull', 2, '15', 45),
+    ex('Gainage Latéral', 3, '30s par côté', 45),
+  ],
+});
+const fullBodyC = (): Seance => ({
+  day: 'Vendredi', session_type: 'Full Body C', duration_minutes: 55,
+  exercises: [
+    ex('Leg Press', 3, '10-12', 90),
+    ex('Développé Incliné Haltères', 3, '8-10', 90),
+    ex('Lat Pulldown', 3, '10-12', 90),
+    ex('Hip Thrust', 3, '10-12', 90),
+    ex('Rowing Haltère Un Bras', 2, '10-12 par bras', 60),
+    ex('Mollets Debout', 3, '12-15', 45),
+    ex('Dead Bug', 3, '10 par côté', 45),
+  ],
+});
+
+// Kept for backward compatibility with code/tests that import the old names.
+const sessionsPPL = (): Seance[] => [pushA(), pullA(), legsA()];
+const sessionsFullBody = (): Seance[] => [fullBodyA(), fullBodyB(), fullBodyC()];
+const sessionsHautBas = (): Seance[] => [hautA(), basA()];
+void sessionsPPL; void sessionsFullBody; void sessionsHautBas;
 
 // Seated / upper-body session template used when mobilite_reduite is
 // detected — built from scratch with genuinely seated-compatible exercises,
@@ -1126,118 +1364,30 @@ const sessionsAdaptees = (): Seance[] => [
   },
 ];
 
-const sessionsFullBody = (): Seance[] => [
-  {
-    day: 'Lundi', session_type: 'Full Body A', duration_minutes: 50,
-    exercises: [
-      { name: 'Squat Barre', sets: 3, reps: '8-10', rest_seconds: 120 },
-      { name: 'Développé Couché', sets: 3, reps: '8-10', rest_seconds: 90 },
-      { name: 'Tirage Horizontal', sets: 3, reps: '8-10', rest_seconds: 90 },
-      { name: 'Élévations Latérales', sets: 3, reps: '12-15', rest_seconds: 60 },
-      { name: 'Gainage Planche', sets: 3, reps: '30-60s', rest_seconds: 45 },
-      { name: 'Wrist Curl', sets: 2, reps: '15', rest_seconds: 30 },
-      { name: 'Dead Bug', sets: 3, reps: '10 par côté', rest_seconds: 45 },
-    ],
-  },
-  {
-    day: 'Mercredi', session_type: 'Full Body B', duration_minutes: 50,
-    exercises: [
-      { name: 'Soulevé de Terre', sets: 3, reps: '5-8', rest_seconds: 120 },
-      { name: 'Développé Militaire', sets: 3, reps: '8-10', rest_seconds: 90 },
-      { name: 'Traction Pronation', sets: 3, reps: '6-10', rest_seconds: 90 },
-      { name: 'Shrugs', sets: 3, reps: '12-15', rest_seconds: 60 },
-      { name: 'Leg Curl Assis', sets: 3, reps: '10-12', rest_seconds: 60 },
-      { name: 'Wrist Curl', sets: 2, reps: '15', rest_seconds: 30 },
-      { name: 'Gainage Latéral', sets: 3, reps: '30s par côté', rest_seconds: 45 },
-      { name: 'Gainage Planche', sets: 3, reps: '45s', rest_seconds: 45 },
-    ],
-  },
-  {
-    day: 'Vendredi', session_type: 'Full Body C', duration_minutes: 45,
-    exercises: [
-      { name: 'Leg Press', sets: 3, reps: '10-12', rest_seconds: 90 },
-      { name: 'Développé Incliné', sets: 3, reps: '8-12', rest_seconds: 90 },
-      { name: 'Tirage Nuque Poulie', sets: 3, reps: '10-12', rest_seconds: 90 },
-      { name: 'Curl Biceps', sets: 3, reps: '10-15', rest_seconds: 60 },
-      { name: 'Russian Twist', sets: 3, reps: '15', rest_seconds: 45 },
-      { name: 'Gainage Planche', sets: 3, reps: '45s', rest_seconds: 45 },
-    ],
-  },
-];
-
-// Upper/Lower split — used for the 2-day format (Haut/Bas) and as the 4th
-// and 5th days of the higher-frequency formats below. Each session covers
-// its half of the body in one sitting rather than the PPL split's
-// push/pull separation, since at only 2 sessions/week there isn't enough
-// weekly frequency to justify three separate splits.
-const sessionsHautBas = (): Seance[] => [
-  {
-    day: 'Lundi', session_type: 'Haut du corps', duration_minutes: 60,
-    exercises: [
-      { name: 'Développé Couché', sets: 4, reps: '8-10', rest_seconds: 90 },
-      { name: 'Tirage Horizontal Barre', sets: 4, reps: '8-10', rest_seconds: 90 },
-      { name: 'Développé Militaire', sets: 3, reps: '8-10', rest_seconds: 90 },
-      { name: 'Traction Pronation', sets: 3, reps: '6-10', rest_seconds: 90 },
-      { name: 'Écartés Haltères', sets: 3, reps: '10-15', rest_seconds: 60 },
-      { name: 'Élévations Latérales', sets: 3, reps: '12-15', rest_seconds: 60 },
-      { name: 'Curl Biceps', sets: 2, reps: '10-15', rest_seconds: 60 },
-      { name: 'Extension Triceps', sets: 2, reps: '10-15', rest_seconds: 60 },
-      { name: 'Gainage Planche', sets: 3, reps: '45s', rest_seconds: 45 },
-      { name: 'Gainage Latéral', sets: 3, reps: '30s par côté', rest_seconds: 45 },
-    ],
-  },
-  {
-    day: 'Jeudi', session_type: 'Bas du corps', duration_minutes: 60,
-    exercises: [
-      { name: 'Squat Barre', sets: 4, reps: '6-8', rest_seconds: 120 },
-      { name: 'Leg Press', sets: 3, reps: '10-12', rest_seconds: 90 },
-      { name: 'Leg Curl Assis', sets: 3, reps: '10-12', rest_seconds: 60 },
-      { name: 'Leg Extension', sets: 3, reps: '12-15', rest_seconds: 60 },
-      { name: 'Fentes', sets: 3, reps: '10 par jambe', rest_seconds: 75 },
-      { name: 'Mollets Debout', sets: 4, reps: '15-20', rest_seconds: 45 },
-      { name: 'Gainage Dynamique', sets: 3, reps: '20-30s', rest_seconds: 45 },
-      { name: 'Bird-Dog', sets: 3, reps: '10 par côté', rest_seconds: 45 },
-    ],
-  },
-];
-
-// Explicit training split per weekly frequency, exactly as decided: with
-// day selection now capped at 6 (always one full rest day — see
-// EXERCISE_ROTATION_PERIOD_WEEKS / buildWeeklySchedule's day cap), each
-// frequency maps to ONE specific, deliberately-chosen split rather than a
-// generic pool that happens to get cycled/repeated to fill the slot count:
-//   1j = Full Body · 2j = Haut/Bas · 3j = PPL · 4j = PPL + Full Body
-//   5j = PPL + Haut/Bas · 6j = PPL x2 (the standard "PPL PPL" 6-day split)
+// Explicit training split per weekly frequency (capped at 6: one full rest
+// day always remains):
+//   1j = Full Body · 2j = Haut/Bas
+//   3j = Full Body A/B/C (débutant, intermédiaire) — each muscle twice a week,
+//        what the evidence favours below an advanced level — or PPL (avancé)
+//   4j = PPL + Full Body · 5j = PPL + Haut/Bas · 6j = PPL A + PPL B
 // Returns sessions in day-order with placeholder `day` fields — the
-// caller (buildWeeklySchedule) overwrites `day` with the real weekday, so
-// only the ORDER and COUNT of this array matter here.
-function sessionsSelonFrequence(freq: number): Seance[] {
-  const [push, pull, jambes] = sessionsPPL();
-  const [fullBody] = sessionsFullBody();
-  const [haut, bas] = sessionsHautBas();
+// caller (buildWeeklySchedule) overwrites `day` with the real weekday.
+function sessionsSelonFrequence(freq: number, level: 'debutant' | 'intermediaire' | 'avance' = 'intermediaire'): Seance[] {
   const clamped = Math.max(1, Math.min(6, Math.round(freq) || 3));
   switch (clamped) {
     case 1:
-      return [fullBody];
+      return [fullBodyA()];
     case 2:
-      return [haut, bas];
+      return [hautA(), basA()];
     case 3:
-      return [push, pull, jambes];
+      return level === 'avance' ? [pushA(), pullA(), legsA()] : [fullBodyA(), fullBodyB(), fullBodyC()];
     case 4:
-      return [push, pull, jambes, fullBody];
+      return [pushA(), pullA(), legsA(), fullBodyB()];
     case 5:
-      return [push, pull, jambes, haut, bas];
+      return [pushA(), pullA(), legsA(), hautB(), basB()];
     case 6:
     default:
-      // Second PPL pass, labeled so the UI reads clearly as a repeat of
-      // the split rather than an accidental duplicate — same convention
-      // buildWeeklySchedule already uses when a pool repeats.
-      return [
-        push, pull, jambes,
-        { ...push, session_type: `${push.session_type} (2)` },
-        { ...pull, session_type: `${pull.session_type} (2)` },
-        { ...jambes, session_type: `${jambes.session_type} (2)` },
-      ];
+      return [pushA(), pullA(), legsA(), pushB(), pullB(), legsB()];
   }
 }
 
@@ -1295,12 +1445,14 @@ const sessionsRunning = (): Seance[] => [
     ],
   },
   {
-    day: 'Mercredi', session_type: 'Gainage & Stabilité', duration_minutes: 40,
+    // Used to be 5 core exercises and nothing else. A runner's arm swing and
+    // posture need some upper-body strength too: a push, a pull, then core.
+    day: 'Mercredi', session_type: 'Haut du corps & Gainage', duration_minutes: 40,
     exercises: [
-      { name: 'Gainage Planche', sets: 4, reps: '45-60s', rest_seconds: 45 },
+      { name: 'Pompes', sets: 3, reps: '10-15', rest_seconds: 60 },
+      { name: 'Traction Australienne', sets: 3, reps: '8-12', rest_seconds: 60 },
+      { name: 'Gainage Planche', sets: 3, reps: '45-60s', rest_seconds: 45 },
       { name: 'Gainage Latéral', sets: 3, reps: '30s par côté', rest_seconds: 45 },
-      { name: 'Superman', sets: 3, reps: '12-15', rest_seconds: 45 },
-      { name: 'Bird-Dog', sets: 3, reps: '10 par côté', rest_seconds: 45 },
       { name: 'Dead Bug', sets: 3, reps: '8 par côté', rest_seconds: 45 },
     ],
   },
@@ -1851,12 +2003,52 @@ const sessionsNatation = (): Seance[] => [
     ],
   },
   {
-    day: 'Vendredi', session_type: 'Gainage & Streamline', duration_minutes: 40,
+    // Legs added: push-offs from the wall and the kick need them, and the
+    // old session was core-only.
+    day: 'Vendredi', session_type: 'Jambes, Gainage & Streamline', duration_minutes: 45,
     exercises: [
-      { name: 'Gainage Planche', sets: 4, reps: '45-60s', rest_seconds: 45 },
+      { name: 'Squat Goblet', sets: 3, reps: '10-12', rest_seconds: 75 },
+      { name: 'Squat Jump', sets: 3, reps: '6', rest_seconds: 75 },
+      { name: 'Gainage Planche', sets: 3, reps: '45-60s', rest_seconds: 45 },
       { name: 'Hollow Body Hold', sets: 3, reps: '20-30s', rest_seconds: 45 },
       { name: 'Dead Bug', sets: 3, reps: '10 par côté', rest_seconds: 45 },
       { name: 'Bird-Dog', sets: 3, reps: '10 par côté', rest_seconds: 45 },
+      { name: 'Russian Twist', sets: 3, reps: '15', rest_seconds: 45 },
+    ],
+  },
+];
+
+// Aviron — jusqu'ici rattaché au template natation, qui n'avait AUCUN
+// travail de jambes alors que la poussée des jambes fait l'essentiel du coup
+// d'aviron. Chaîne postérieure, tirage et gainage, dans cet ordre.
+const sessionsAviron = (): Seance[] => [
+  {
+    day: 'Lundi', session_type: 'Jambes & Chaîne postérieure', duration_minutes: 55,
+    exercises: [
+      { name: 'Squat Barre', sets: 4, reps: '6-8', rest_seconds: 150 },
+      { name: 'Soulevé de Terre Roumain', sets: 3, reps: '8-10', rest_seconds: 120 },
+      { name: 'Hip Thrust', sets: 3, reps: '8-12', rest_seconds: 90 },
+      { name: 'Fentes Marchées', sets: 3, reps: '10 par jambe', rest_seconds: 75 },
+      { name: 'Gainage Planche', sets: 3, reps: '45s', rest_seconds: 45 },
+    ],
+  },
+  {
+    day: 'Mercredi', session_type: 'Tirage & Dos', duration_minutes: 55,
+    exercises: [
+      { name: 'Tirage Horizontal Barre', sets: 4, reps: '6-8', rest_seconds: 120 },
+      { name: 'Traction Pronation', sets: 3, reps: '6-10', rest_seconds: 120 },
+      { name: 'Rowing Haltère Un Bras', sets: 3, reps: '10-12 par bras', rest_seconds: 75 },
+      { name: 'Face Pull', sets: 3, reps: '15', rest_seconds: 45 },
+      { name: 'Hollow Body Hold', sets: 3, reps: '20-30s', rest_seconds: 45 },
+    ],
+  },
+  {
+    day: 'Vendredi', session_type: 'Puissance & Endurance musculaire', duration_minutes: 50,
+    exercises: [
+      { name: 'Kettlebell Swing', sets: 4, reps: '15', rest_seconds: 60 },
+      { name: 'Step Up Haltères', sets: 3, reps: '12 par jambe', rest_seconds: 60 },
+      { name: 'Rowing Kettlebell', sets: 3, reps: '12 par bras', rest_seconds: 60 },
+      { name: 'Gainage Latéral', sets: 3, reps: '30s par côté', rest_seconds: 45 },
       { name: 'Russian Twist', sets: 3, reps: '15', rest_seconds: 45 },
     ],
   },
@@ -1945,10 +2137,43 @@ function isCalisthenicsEquipmentProfile(equipment: string[]): boolean {
   return !equipment.some(id => GYM_EQUIPMENT_IDS.includes(id));
 }
 
-function getSessions(discipline: string, freq: number, equipment: string[] = [], preferredDays?: string[]): Seance[] {
+// Sport templates only define 3 archetype sessions. With 1 session a week,
+// using only the first one meant e.g. a runner got "Renforcement Jambes"
+// and nothing else, every week. Instead we build one complete session from
+// the most important exercises of each of the 3 (2 from each, then the
+// first core exercise), so a single weekly session still covers everything.
+function mergeIntoSingleSession(pool: Seance[]): Seance[] {
+  const picked: Exercice[] = [];
+  const seen = new Set<string>();
+  for (const s of pool) {
+    for (const e of s.exercises.filter(e => !isCoreExercise(e.name)).slice(0, 2)) {
+      if (!seen.has(e.name)) { seen.add(e.name); picked.push({ ...e }); }
+    }
+  }
+  const core = pool.flatMap(s => s.exercises).find(e => isCoreExercise(e.name) && !seen.has(e.name));
+  if (core) picked.push({ ...core });
+  return [{ ...pool[0], session_type: 'Séance complète', exercises: picked }];
+}
+
+function sportSchedule(pool: Seance[], freq: number, preferredDays?: string[]): Seance[] {
+  const effective = preferredDays && preferredDays.length > 0 ? preferredDays.length : Math.round(freq) || 3;
+  if (effective <= 1) return buildWeeklySchedule(mergeIntoSingleSession(pool), 1, preferredDays);
+  return buildWeeklySchedule(pool, freq, preferredDays);
+}
+
+function getSessions(
+  discipline: string,
+  freq: number,
+  equipment: string[] = [],
+  preferredDays?: string[],
+  level: 'debutant' | 'intermediaire' | 'avance' = 'intermediaire',
+): Seance[] {
   switch (discipline) {
     case 'calisthenie':
-      return buildWeeklySchedule(sessionsCalisthenie(), freq, preferredDays);
+    case 'gymnastique':
+      // Gymnastique used to share the climbing template (finger boards for
+      // gymnasts). Relative strength on bars/rings is the right base.
+      return sportSchedule(sessionsCalisthenie(), freq, preferredDays);
     case 'football':
     case 'basketball':
     case 'rugby':
@@ -1958,53 +2183,51 @@ function getSessions(discipline: string, freq: number, equipment: string[] = [],
     case 'hockey':
     case 'badminton':
     case 'ski':
-      return buildWeeklySchedule(sessionsAthlSportCollectif(), freq, preferredDays);
+      return sportSchedule(sessionsAthlSportCollectif(), freq, preferredDays);
     case 'running':
     case 'athletisme':
     case 'triathlon':
-      return buildWeeklySchedule(sessionsRunning(), freq, preferredDays);
+      return sportSchedule(sessionsRunning(), freq, preferredDays);
     case 'cyclisme':
-      return buildWeeklySchedule(sessionsCyclisme(), freq, preferredDays);
+      return sportSchedule(sessionsCyclisme(), freq, preferredDays);
     case 'arts_martiaux':
-      return buildWeeklySchedule(sessionsArtsMartiaux(), freq, preferredDays);
+      return sportSchedule(sessionsArtsMartiaux(), freq, preferredDays);
     case 'boxe_anglaise':
-      return buildWeeklySchedule(sessionsBoxeAnglaise(), freq, preferredDays);
+      return sportSchedule(sessionsBoxeAnglaise(), freq, preferredDays);
     case 'boxe_thai':
-      return buildWeeklySchedule(sessionsBoxeThai(), freq, preferredDays);
+      return sportSchedule(sessionsBoxeThai(), freq, preferredDays);
     case 'boxe_francaise':
-      return buildWeeklySchedule(sessionsBoxeFrancaise(), freq, preferredDays);
+      return sportSchedule(sessionsBoxeFrancaise(), freq, preferredDays);
     case 'kickboxing':
-      return buildWeeklySchedule(sessionsKickboxing(), freq, preferredDays);
+      return sportSchedule(sessionsKickboxing(), freq, preferredDays);
     case 'escalade':
-    case 'gymnastique':
-      return buildWeeklySchedule(sessionsEscalade(), freq, preferredDays);
+      return sportSchedule(sessionsEscalade(), freq, preferredDays);
     case 'yoga_pilates':
     case 'danse':
-      return buildWeeklySchedule(sessionsYogaPilates(), freq, preferredDays);
+      return sportSchedule(sessionsYogaPilates(), freq, preferredDays);
     case 'crossfit':
-      return buildWeeklySchedule(sessionsCrossfit(), freq, preferredDays);
+      return sportSchedule(sessionsCrossfit(), freq, preferredDays);
     case 'natation':
+      return sportSchedule(sessionsNatation(), freq, preferredDays);
     case 'aviron':
-      return buildWeeklySchedule(sessionsNatation(), freq, preferredDays);
+      return sportSchedule(sessionsAviron(), freq, preferredDays);
     case 'golf':
-      return buildWeeklySchedule(sessionsGolf(), freq, preferredDays);
+      return sportSchedule(sessionsGolf(), freq, preferredDays);
     case 'musculation':
     case 'aucun':
+    default:
       // No specific sport (or plain "musculation/fitness"): if the
       // person's equipment has no conventional gym gear at all, a
-      // calisthenics-style program actually matches what they can train
-      // with far better than a barbell-shaped PPL split full of
-      // equipment substitutions — give them the real thing instead.
+      // calisthenics-style program matches what they can train with far
+      // better than a barbell-shaped split full of substitutions.
       if (isCalisthenicsEquipmentProfile(equipment)) {
-        return buildWeeklySchedule(sessionsCalisthenie(), freq, preferredDays);
+        return sportSchedule(sessionsCalisthenie(), freq, preferredDays);
       }
-      return buildWeeklySchedule(sessionsSelonFrequence(freq), freq, preferredDays);
-    default:
-      // Explicit split per weekly frequency (see sessionsSelonFrequence):
-      // 1j Full Body, 2j Haut/Bas, 3j PPL, 4j PPL+Full Body,
-      // 5j PPL+Haut/Bas, 6j PPL x2 — each one a deliberate choice rather
-      // than a generic pool mechanically repeated to fill the slot count.
-      return buildWeeklySchedule(sessionsSelonFrequence(freq), freq, preferredDays);
+      return buildWeeklySchedule(
+        sessionsSelonFrequence(preferredDays && preferredDays.length > 0 ? preferredDays.length : freq, level),
+        freq,
+        preferredDays,
+      );
   }
 }
 
@@ -2018,19 +2241,26 @@ function findAlternativeExercise(
   userEquipment: string[],
   excludeNames: ReadonlySet<string> = new Set(),
 ): string | null {
-  const alternatives = EXERCISE_ALTERNATIVES[exerciseName];
-  if (alternatives) {
-    for (const altName of alternatives) {
-      if (!excludeNames.has(altName) && hasRequiredEquipment(altName, userEquipment)) {
-        return altName;
-      }
+  const ctx = { ...currentContext(userEquipment), equipment: userEquipment };
+  const meta = getExerciseMeta(exerciseName);
+  const family = getFamilyMembers(exerciseName);
+  const sameTier = family.filter(n => getExerciseMeta(n).tier === meta.tier);
+  // Best first: same family + same load tier (identical stimulus), then the
+  // rest of the family, the hand-curated list, the level regressions, and
+  // finally the wider movement-pattern pool.
+  const ordered = [
+    ...sameTier,
+    ...family.filter(n => !sameTier.includes(n)),
+    ...(EXERCISE_ALTERNATIVES[exerciseName] ?? []),
+    ...(LEVEL_REGRESSIONS[exerciseName] ?? []),
+    ...getPatternAlternatives(exerciseName, userEquipment, excludeNames, 30),
+  ];
+  for (const relax of [false, true]) {
+    for (const name of ordered) {
+      if (name !== exerciseName && isAllowedSubstitute(name, ctx, excludeNames, relax)) return name;
     }
   }
-
-  // Nothing in the curated list worked (or there was no entry at all) —
-  // search the full pool of exercises sharing the same movement pattern
-  // instead of giving up. This is what guarantees the generator picks
-  // among ALL compatible exercises, not just the hand-picked few.
+  // Last resort (keeps the historical behaviour): equipment-only pattern match.
   return findPatternBasedAlternative(exerciseName, userEquipment, excludeNames);
 }
 
@@ -2166,24 +2396,117 @@ export function calculateExerciseTimeSeconds(sets: number, reps: string, restSec
   return totalWork + totalRest;
 }
 
-// Adjust session to STRICTLY match time constraints with ±2 min tolerance
+// ── Session-length fitting helpers ──────────────────────────────────────────
+
+const UNILATERAL_FAMILIES = new Set(['fente', 'rowing_unilateral', 'squat_unilateral', 'rdl_unilateral']);
+
+// Reps for an exercise added as filler: its natural format, not blindly the
+// source exercise's ("6-8 par jambe" copied from a pistol onto a plain squat).
+const NATURAL_REPS: Record<string, string> = {
+  'Squat': '15-20', 'Squat Lesté (gilet)': '10-12', 'Pompes': '10-15', 'Pompes Inclinées': '12-15',
+  'Pompes Serrées': '8-12', 'Pompes sur poings': '10-15', 'Pont Fessier (Glute Bridge)': '15-20',
+  'Pont Fessier Unilatéral': '10-12 par jambe', 'Traction Australienne': '8-12', 'Traction Assistée Élastique': '6-10',
+  'Squat Jump': '8', 'Fentes Sautées': '8 par jambe', 'Box Jump': '5-6', 'Kettlebell Swing': '15',
+  'Burpees': '10', 'Mountain Climber': '20', 'Jumping Jacks': '30s', 'High Knees': '20s',
+  'Leg Curl Assis': '10-12', 'Leg Curl': '10-12', 'Y-T-W Raises (dos nageur)': '8-12 par lettre',
+};
+
+function fillerReps(name: string, srcReps: string, srcName?: string): string {
+  const meta = getExerciseMeta(name);
+  if (meta.role === 'core' && DEFAULT_CORE_REPS[name]) return DEFAULT_CORE_REPS[name];
+  // Crossing families (pistol → bodyweight squat, nordic → glute bridge):
+  // the source's reps mean nothing for the substitute — use its own.
+  if (srcName && NATURAL_REPS[name] && getExerciseMeta(srcName).family !== meta.family) return NATURAL_REPS[name];
+  const perSide = /\s+par (bras|jambe|côté)$/i;
+  const unilateral = UNILATERAL_FAMILIES.has(meta.family) || /unilat/i.test(name);
+  if (perSide.test(srcReps) && !unilateral) return srcReps.replace(perSide, '');
+  if (!perSide.test(srcReps) && unilateral && /^\d+(-\d+)?$/.test(srcReps.trim())) {
+    return `${srcReps.trim()} ${meta.family === 'rowing_unilateral' ? 'par bras' : 'par jambe'}`;
+  }
+  if (/\d+\s*s\b/.test(srcReps) && meta.role !== 'core') return '10-12';
+  return srcReps;
+}
+
+/** Renames an exercise to a substitute and adapts its reps to the
+ * substitute's natural format (per-side or not, hold or reps). */
+function renameExercise(ex: Exercice, newName: string): Exercice {
+  if (newName === ex.name) return ex;
+  return withForcedDuration({ ...ex, name: newName, reps: fillerReps(newName, ex.reps, ex.name), instructions: undefined, instructionsLocked: false });
+}
+
+function roleOf(name: string) {
+  return getExerciseMeta(name).role;
+}
+
+// Exercises that could be ADDED to a session that is too short, taken from
+// the session's own families and movement patterns — so a long leg day gets
+// another leg exercise, not push-ups (what the old generic bodyweight
+// padding did). The candidate inherits the reps/rest format of the exercise
+// it was found from (same family ⇒ same kind of prescription).
+function buildFocusFillers(exercises: Exercice[], ctx: GenContext, used: ReadonlySet<string>): Exercice[] {
+  const fillers: Exercice[] = [];
+  const taken = new Set(used);
+  const coreInSession = exercises.filter(e => roleOf(e.name) === 'core').length;
+  const sources = [...exercises].sort((a, b) => ROLE_PRIORITY[roleOf(a.name)] - ROLE_PRIORITY[roleOf(b.name)]);
+  for (const src of sources) {
+    const role = roleOf(src.name);
+    if (role === 'technique' || role === 'cardio' || role === 'mobilite' || isDurationBasedReps(src.reps)) continue;
+    const candidates = [
+      ...getFamilyMembers(src.name),
+      ...getPatternAlternatives(src.name, ctx.equipment, taken, 12),
+    ];
+    const familiesInSession = new Set(exercises.map(e => getExerciseMeta(e.name).family).filter(Boolean));
+    const srcTier = getExerciseMeta(src.name).tier;
+    for (const name of candidates) {
+      if (!isAllowedSubstitute(name, ctx, taken)) continue;
+      const candMeta = getExerciseMeta(name);
+      const candRole = candMeta.role;
+      if (candRole === 'principal' || candRole === 'technique' || candRole === 'cardio' || candRole === 'mobilite') continue; // never a second heavy main lift, nor a skill/drill as filler
+      // No third incline press on push day: one exercise per family per
+      // session, and no bodyweight filler next to loaded work.
+      if (familiesInSession.has(candMeta.family)) continue;
+      if (candMeta.tier === 'pdc' && srcTier !== 'pdc' && srcTier !== 'na') continue;
+      if (candRole === 'core' && coreInSession + fillers.filter(f => roleOf(f.name) === 'core').length >= 2) continue;
+      taken.add(name);
+      const e = withForcedDuration({ name, sets: 3, reps: fillerReps(name, src.reps, src.name), rest_seconds: Math.min(src.rest_seconds, REST_CEILING_BY_ROLE[candRole] ?? 120) });
+      fillers.push(applyRoleScheme(e, ctx));
+      break; // one filler per source exercise, then move on to the next source
+    }
+  }
+  return fillers;
+}
+
+const SESSION_SET_BUDGET: Record<FitnessLevel, number> = { debutant: 18, intermediaire: 22, avance: 26 };
+
+// Low-impact finishers, best first; the first one the person has the gear
+// for (and that their health notes allow) is used.
+const FINISHERS = ['Rowing', 'Cycling', 'Elliptique', 'Assault Bike Continu', 'Stairmaster', 'Corde à Sauter', 'Step Touch Cardio'];
+
+function pickFinisher(ctx: GenContext, used: ReadonlySet<string>, minutes: number): Exercice | null {
+  for (const name of FINISHERS) {
+    if (!isAllowedSubstitute(name, ctx, used, true)) continue;
+    const reps = `${minutes} min`;
+    return { name, sets: 1, reps, rest_seconds: 0, instructions: getGenericInstructions(name, 1, reps, 0) };
+  }
+  return null;
+}
+
+// Adjust session to STRICTLY match time constraints with ±2 min tolerance.
+// Role-aware since the Dec. 2026 audit: when time runs short we drop or trim
+// accessories BEFORE touching the main lifts (the old version cut squat sets
+// down to 2 while keeping two core exercises and wrist curls), and when there
+// is time to spare we add work to the main lifts first, then relevant
+// accessories, instead of inflating every exercise up to 6 sets.
 function adjustSessionForTime(session: Seance, targetMinutes: number, userEquipment: string[], healthIssues = '', age?: number): Seance {
-  // Warmup and cooldown reserved
   const warmupSeconds = 5 * 60;
   const cooldownSeconds = 3 * 60;
   const targetSeconds = targetMinutes * 60;
   const availableSeconds = targetSeconds - warmupSeconds - cooldownSeconds;
-  const toleranceSeconds = 2 * 60; // ±2 minutes tolerance
+  const toleranceSeconds = 2 * 60;
   const healthCategories = detectHealthCategories(healthIssues);
   const ageCaution = typeof age === 'number' && age >= 65;
+  const ctx: GenContext = { ...currentContext(userEquipment), equipment: userEquipment, healthCategories, ageCaution };
 
-  // Bodyweight fallbacks - always equipment compatible. Also filtered
-  // through the health exclusion predicate: a session left short after
-  // health-based exclusion (e.g. ankle issues removing jump work) must
-  // never get padded back out with 'Burpees'/'Squat'/'Fentes' if any of
-  // those is exactly what was just excluded for that user. For
-  // mobilite_reduite specifically, the standard pool is almost entirely
-  // standing-dependent, so it uses the small dedicated seated pool instead.
   const bodyweightFallbacks: Exercice[] = healthCategories.includes('mobilite_reduite')
     ? SEATED_FALLBACKS
     : [
@@ -2196,220 +2519,253 @@ function adjustSessionForTime(session: Seance, targetMinutes: number, userEquipm
       { name: 'Gainage Planche', sets: 3, reps: '30s', rest_seconds: 45 },
       { name: 'Fentes', sets: 3, reps: '10 par jambe', rest_seconds: 60 },
       { name: 'Plank Shoulder Tap', sets: 3, reps: '16', rest_seconds: 45 },
-    ].filter(ex => !isExcludedForHealth(ex.name, healthCategories, ageCaution));
+    ].filter(ex => !isExcludedForHealth(ex.name, healthCategories, ageCaution) && !ctx.excluded.has(ex.name.toLowerCase()));
 
-  // First pass: collect ONLY equipment-compatible exercises, and make sure
-  // two different original exercises never resolve to the same substitute
-  // name (which previously produced sessions like "Squat Goblet, Squat
-  // Goblet, Squat Goblet" whenever several leg exercises lacked their
-  // equipment and all fell back to the same single alternative).
-  const validExercises: { original: Exercice; name: string; time: number }[] = [];
+  // First pass: ONLY equipment-compatible exercises, never two slots
+  // resolving to the same substitute.
+  const exercises: Exercice[] = [];
   const usedNames = new Set<string>();
-
   for (const ex of session.exercises) {
-    // MANDATORY: Check equipment compatibility FIRST
     let exerciseName = ex.name;
     const canDoOriginal = hasRequiredEquipment(exerciseName, userEquipment);
-
     if (!canDoOriginal || usedNames.has(exerciseName)) {
-      // Try to find an equipment-compatible alternative that isn't already
-      // used elsewhere in this session.
       const alternative = findAlternativeExercise(exerciseName, userEquipment, usedNames);
-      if (alternative) {
-        exerciseName = alternative;
-      } else if (!canDoOriginal) {
-        // No compatible exercise found at all - skip this exercise entirely
-        continue;
-      } else {
-        // Equipment is fine but every alternative is already used in this
-        // session: skip rather than add an exact duplicate.
-        continue;
-      }
+      if (!alternative) continue;
+      exerciseName = alternative;
     }
-
     usedNames.add(exerciseName);
-
-    // Calculate base time
-    const baseTime = calculateExerciseTimeSeconds(ex.sets, ex.reps, ex.rest_seconds);
-    validExercises.push({ original: ex, name: exerciseName, time: baseTime });
+    exercises.push(exerciseName === ex.name ? { ...ex } : renameExercise(ex, exerciseName));
   }
 
-  // Filter bodyweight fallbacks to only include equipment-compatible ones
-  const compatibleFallbacks = bodyweightFallbacks.filter(ex =>
-    hasRequiredEquipment(ex.name, userEquipment)
-  );
-
-  // Build the exercise list once: every valid template exercise, equipment-
-  // safe and de-duplicated (done above). Then fit it to the time budget by
-  // adjusting IN PLACE — never by rebuilding from scratch — so that set
-  // increases/decreases actually accumulate instead of being discarded.
-  const exercises: Exercice[] = validExercises.map(item => ({
-    name: item.name,
-    sets: item.original.sets,
-    reps: item.original.reps,
-    rest_seconds: item.original.rest_seconds,
-    instructions: item.original.instructions,
-  }));
-
+  const compatibleFallbacks = bodyweightFallbacks.filter(ex => hasRequiredEquipment(ex.name, userEquipment));
   const recompute = () =>
     exercises.reduce((sum, ex) => sum + calculateExerciseTimeSeconds(ex.sets, ex.reps, ex.rest_seconds), 0);
 
-  let currentSeconds = recompute();
-
-  // Ensure at least 3 exercises before fine-tuning volume, so a short
-  // template pool (or heavily equipment-filtered one) still gets baseline
-  // variety rather than 1-2 exercises stretched to fill the whole session.
+  // Baseline variety: at least 3 exercises.
   for (const fallback of compatibleFallbacks) {
     if (exercises.length >= 3) break;
-    if (!exercises.find(e => e.name === fallback.name)) {
+    if (!exercises.some(e => e.name === fallback.name)) {
       exercises.push({ ...fallback });
-      currentSeconds += calculateExerciseTimeSeconds(fallback.sets, fallback.reps, fallback.rest_seconds);
+      usedNames.add(fallback.name);
     }
   }
 
-  const MAX_SETS = 6;
-  const MIN_SETS = 2;
-  const MAX_STEPS = 300; // safety guard against any pathological loop
+  const removed = new Set<string>();
+  let fillerQueue: Exercice[] | null = null;
+  const nextFiller = (): Exercice | null => {
+    if (fillerQueue === null) {
+      fillerQueue = [
+        ...buildFocusFillers(exercises, ctx, usedNames),
+        ...compatibleFallbacks.filter(f => !usedNames.has(f.name)),
+      ];
+    }
+    while (fillerQueue.length > 0) {
+      const f = fillerQueue.shift()!;
+      if (!usedNames.has(f.name) && !removed.has(f.name)) return { ...f };
+    }
+    return null;
+  };
 
-  // Phase 1 — too short: increase sets round-robin (favoring whichever
-  // exercise currently has the fewest, for an even spread) and, once every
-  // current exercise is maxed out, pull in additional compatible fallback
-  // exercises and keep going — so a long session (e.g. 90-120 min) isn't
-  // capped by a small template pool topping out well below target.
-  {
-    const usedNames = new Set(exercises.map(e => e.name));
-    const fallbackQueue = compatibleFallbacks.filter(f => !usedNames.has(f.name));
+  const adjustable = (ex: Exercice) => !isDurationBasedReps(ex.reps);
+  const coreCount = () => exercises.filter(e => isCoreExercise(e.name)).length;
+  const workingSets = () => exercises
+    .filter(e => adjustable(e) && ['principal', 'secondaire', 'isolation', 'plio'].includes(roleOf(e.name)))
+    .reduce((n, e) => n + e.sets, 0);
+  let finisherAdded = exercises.some(e => roleOf(e.name) === 'cardio' && isDurationBasedReps(e.reps));
+  let currentSeconds = recompute();
+  const MAX_STEPS = 400;
 
-    // Single alternating loop: each step re-evaluates the current diff and
-    // takes ONE corrective action, then loops. This is what lets the
-    // generator recover if a "too long" correction (especially popping a
-    // whole exercise, a coarse ±several-minutes move) overshoots into
-    // "too short" territory — the next step immediately adds volume back,
-    // rather than each direction only getting a single one-way pass.
-    for (let step = 0; step < MAX_STEPS; step++) {
-      const diff = currentSeconds - availableSeconds;
-      if (Math.abs(diff) <= toleranceSeconds) break;
+  for (let step = 0; step < MAX_STEPS; step++) {
+    const diff = currentSeconds - availableSeconds;
+    if (Math.abs(diff) <= toleranceSeconds) break;
 
-      if (diff < 0) {
-        // Too short: increase sets round-robin (fewest first), else pull
-        // in a fallback exercise, else extend rest as a last resort.
-        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < MAX_SETS);
-        if (adjustable.length > 0) {
-          adjustable.sort((a, b) => a.sets - b.sets);
-          adjustable[0].sets += 1;
-        } else if (fallbackQueue.length > 0) {
-          const candidate = fallbackQueue.shift()!;
-          exercises.push({ ...candidate });
-          usedNames.add(candidate.name);
-        } else {
-          const adjustableRest = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.rest_seconds < 180);
-          if (adjustableRest.length > 0) {
-            adjustableRest.sort((a, b) => a.rest_seconds - b.rest_seconds);
-            adjustableRest[0].rest_seconds += 15;
-          } else {
-            break; // truly nothing left to add or increase
-          }
-        }
-      } else {
-        // Too long: reduce sets round-robin (most first), then trim a
-        // whole exercise if still over — but only ever pop down to a
-        // minimum of 3 exercises.
-        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets > MIN_SETS);
-        if (adjustable.length > 0) {
-          adjustable.sort((a, b) => b.sets - a.sets);
-          adjustable[0].sets -= 1;
-        } else if (exercises.length > 3) {
-          // Templates consistently place the core/gainage exercise LAST in
-          // the list (it's the "finisher"), which meant naively popping
-          // from the end made core work the first thing cut whenever a
-          // session ran over the time budget — even though core stability
-          // is what underpins power transfer in sports like boxing. Prefer
-          // trimming the last NON-core exercise instead, so gainage is only
-          // ever removed once nothing else is left to cut.
-          let idxToRemove = exercises.length - 1;
-          for (let i = exercises.length - 1; i >= 0; i--) {
-            if (!isCoreExercise(exercises[i].name)) {
-              idxToRemove = i;
-              break;
-            }
-          }
-          exercises.splice(idxToRemove, 1);
-        } else {
-          break; // can't shrink further without dropping below 3 exercises
-        }
+    if (diff < 0) {
+      // ── Too short ──────────────────────────────────────────────────────
+      // Working-set budget per session (a long session gets more rest and a
+      // conditioning finisher, not 30+ hard sets — junk volume).
+      const underBudget = workingSets() < SESSION_SET_BUDGET[ctx.level];
+      // 1) more sets on main/secondary lifts, highest priority first
+      const main = exercises
+        .filter(e => underBudget && adjustable(e) && ['principal', 'secondaire', 'plio', 'prehension'].includes(roleOf(e.name)) && e.sets < setCapFor(e.name))
+        .sort((a, b) => (a.sets * 10 + ROLE_PRIORITY[roleOf(a.name)]) - (b.sets * 10 + ROLE_PRIORITY[roleOf(b.name)]));
+      if (main.length > 0) { main[0].sets += 1; currentSeconds = recompute(); continue; }
+      // 2) a relevant extra exercise (session focus), up to 9 exercises
+      if (underBudget && exercises.length < 9) {
+        const filler = nextFiller();
+        if (filler) { exercises.push(filler); usedNames.add(filler.name); currentSeconds = recompute(); continue; }
       }
-      currentSeconds = recompute();
+      // 3) accessories / core sets
+      const acc = exercises
+        .filter(e => underBudget && adjustable(e) && e.sets < setCapFor(e.name))
+        .sort((a, b) => a.sets - b.sets);
+      if (acc.length > 0) { acc[0].sets += 1; currentSeconds = recompute(); continue; }
+      // 4) longer rest, within each role's sensible ceiling
+      const restRoom = exercises
+        .filter(e => adjustable(e) && e.rest_seconds < restCeiling(e.name))
+        .sort((a, b) => a.rest_seconds - b.rest_seconds);
+      if (restRoom.length > 0) { restRoom[0].rest_seconds += 15; currentSeconds = recompute(); continue; }
+      // 5) a low-impact cardio finisher sized to the time left
+      if (!finisherAdded) {
+        finisherAdded = true;
+        const minutes = Math.max(5, Math.min(25, Math.round((availableSeconds - currentSeconds) / 60)));
+        const finisher = pickFinisher(ctx, usedNames, minutes);
+        if (finisher) { exercises.push(finisher); usedNames.add(finisher.name); currentSeconds = recompute(); continue; }
+      }
+      // 6) very long sessions: more exercises, then 6th sets on the big lifts
+      if (exercises.length < 12) {
+        const filler = nextFiller();
+        if (filler) { exercises.push(filler); usedNames.add(filler.name); currentSeconds = recompute(); continue; }
+      }
+      const last = exercises.filter(e => adjustable(e) && e.sets < 6).sort((a, b) => a.sets - b.sets);
+      if (last.length > 0) { last[0].sets += 1; currentSeconds = recompute(); continue; }
+      break;
     }
+
+    // ── Too long ─────────────────────────────────────────────────────────
+    // 1) trim accessory sets (isolation/core/mobility) down to 2
+    const accSets = exercises
+      .filter(e => adjustable(e) && ['isolation', 'core', 'mobilite'].includes(roleOf(e.name)) && e.sets > 2)
+      .sort((a, b) => b.sets - a.sets);
+    if (accSets.length > 0) { accSets[0].sets -= 1; currentSeconds = recompute(); continue; }
+    // 2) drop a dispensable accessory (keeps one core exercise)
+    if (exercises.length > 4) {
+      const dispensable = exercises
+        .map((e, i) => ({ e, i }))
+        .filter(({ e }) => {
+          const r = roleOf(e.name);
+          if (r === 'core') return coreCount() > 1;
+          return r === 'isolation' || r === 'mobilite';
+        })
+        .sort((a, b) => ROLE_PRIORITY[roleOf(b.e.name)] - ROLE_PRIORITY[roleOf(a.e.name)] || b.i - a.i)[0];
+      if (dispensable) {
+        removed.add(dispensable.e.name);
+        exercises.splice(dispensable.i, 1);
+        currentSeconds = recompute();
+        continue;
+      }
+    }
+    // 3) shorter rest, never below each role's floor
+    const compressible = exercises
+      .filter(e => adjustable(e) && e.rest_seconds > restFloor(e.name))
+      .sort((a, b) => b.rest_seconds - a.rest_seconds);
+    if (compressible.length > 0) {
+      const t = compressible[0];
+      t.rest_seconds = Math.max(restFloor(t.name), t.rest_seconds - 15);
+      currentSeconds = recompute();
+      continue;
+    }
+    // 4) secondary sets down to 2, then fewer rounds on round-based drills
+    const sec = exercises
+      .filter(e => adjustable(e) && !['principal'].includes(roleOf(e.name)) && e.sets > 2)
+      .sort((a, b) => b.sets - a.sets);
+    if (sec.length > 0) { sec[0].sets -= 1; currentSeconds = recompute(); continue; }
+    const rounds = exercises.filter(e => isDurationBasedReps(e.reps) && e.sets > 2).sort((a, b) => b.sets - a.sets);
+    if (rounds.length > 0) { rounds[0].sets -= 1; currentSeconds = recompute(); continue; }
+    // 5) main lifts down to 3 sets
+    const mainSets = exercises.filter(e => adjustable(e) && e.sets > 3).sort((a, b) => b.sets - a.sets);
+    if (mainSets.length > 0) { mainSets[0].sets -= 1; currentSeconds = recompute(); continue; }
+    // 6) remove the least important remaining exercise (never below 3)
+    if (exercises.length > 3) {
+      const victim = exercises
+        .map((e, i) => ({ e, i }))
+        .sort((a, b) => ROLE_PRIORITY[roleOf(b.e.name)] - ROLE_PRIORITY[roleOf(a.e.name)] || b.i - a.i)
+        .find(({ e }) => !(isCoreExercise(e.name) && coreCount() === 1 && exercises.some(o => !isCoreExercise(o.name) && roleOf(o.name) !== 'principal')));
+      if (victim) {
+        removed.add(victim.e.name);
+        exercises.splice(victim.i, 1);
+        currentSeconds = recompute();
+        continue;
+      }
+    }
+    // 7) tiny sessions: 2 sets everywhere, then one-round continuous blocks
+    const anySets = exercises.filter(e => adjustable(e) && e.sets > 2).sort((a, b) => b.sets - a.sets);
+    if (anySets.length > 0) { anySets[0].sets -= 1; currentSeconds = recompute(); continue; }
+    const anyRounds = exercises.filter(e => isDurationBasedReps(e.reps) && e.sets > 1).sort((a, b) => b.sets - a.sets);
+    if (anyRounds.length > 0) { anyRounds[0].sets -= 1; currentSeconds = recompute(); continue; }
+    break;
   }
 
-  // Ensure at least 3 exercises (safety net if the above still left fewer,
-  // e.g. an extremely short target session).
   if (exercises.length < 3) {
     for (const fallback of compatibleFallbacks) {
       if (exercises.length >= 3) break;
-      if (!exercises.find(e => e.name === fallback.name)) {
+      if (!exercises.some(e => e.name === fallback.name)) {
         exercises.push({ ...fallback });
-        currentSeconds += calculateExerciseTimeSeconds(fallback.sets, fallback.reps, fallback.rest_seconds);
       }
     }
+    currentSeconds = recompute();
   }
-
-  // Calculate final duration
-  const finalSeconds = currentSeconds + warmupSeconds + cooldownSeconds;
-  const finalMinutes = Math.round(finalSeconds / 60);
 
   return {
     ...session,
-    duration_minutes: finalMinutes,
+    duration_minutes: Math.round((currentSeconds + warmupSeconds + cooldownSeconds) / 60),
     exercises,
   };
 }
 
-// Adjust for fitness level - MUST preserve equipment compatibility
-function adjustForFitnessLevel(exercises: Exercice[], level: string, userEquipment: string[]): Exercice[] {
-  const allNames = new Set(exercises.map(e => e.name));
+// Adapts the program to the person's level — now by EXERCISE CHOICE as well
+// as volume: anything above the level's difficulty is regressed (a beginner
+// gets assisted pull-ups or pulldowns instead of strict pull-ups, dead bugs
+// instead of dragon flags...). Volume changes are role-aware: an advanced
+// lifter gets an extra set on compound lifts, not on wrist curls, and no
+// longer gets SHORTER rest on heavy lifts (it used to cut 15 s everywhere).
+function pickEasierVariant(name: string, ctx: GenContext, used: ReadonlySet<string>): string | null {
+  const meta = getExerciseMeta(name);
+  const family = getFamilyMembers(name)
+    .filter(n => getExerciseMeta(n).difficulty <= ctx.maxDifficulty)
+    .sort((a, b) => {
+      const ta = getExerciseMeta(a).tier === meta.tier ? 0 : 1;
+      const tb = getExerciseMeta(b).tier === meta.tier ? 0 : 1;
+      return ta - tb || getExerciseMeta(b).difficulty - getExerciseMeta(a).difficulty;
+    });
+  for (const n of [...(LEVEL_REGRESSIONS[name] ?? []), ...family]) {
+    if (isAllowedSubstitute(n, ctx, used)) return n;
+  }
+  // Nothing within the level with this equipment: at least go one step
+  // easier (weighted pull-up → strict pull-up) rather than keep the hardest.
+  const current = meta.difficulty;
+  const easier = [...(LEVEL_REGRESSIONS[name] ?? []), ...getFamilyMembers(name)]
+    .filter(n => getExerciseMeta(n).difficulty < current && isAllowedSubstitute(n, ctx, used, true))
+    .sort((a, b) => getExerciseMeta(a).difficulty - getExerciseMeta(b).difficulty);
+  return easier[0] ?? null;
+}
 
-  const adjusted = exercises.map(ex => {
-    // Verify equipment compatibility before modifying
+function adjustForFitnessLevel(exercises: Exercice[], level: string, userEquipment: string[]): Exercice[] {
+  const ctx = { ...currentContext(userEquipment), equipment: userEquipment };
+  const maxDifficulty = MAX_DIFFICULTY_BY_LEVEL[(level as FitnessLevel)] ?? 2;
+  const levelCtx = { ...ctx, maxDifficulty };
+  const used = new Set(exercises.map(e => e.name));
+  const adjusted: Exercice[] = [];
+
+  for (const original of exercises) {
+    let ex: Exercice = { ...original };
     if (!hasRequiredEquipment(ex.name, userEquipment)) {
-      const alt = findAlternativeExercise(ex.name, userEquipment, allNames);
-      if (alt) {
-        allNames.delete(ex.name);
-        allNames.add(alt);
-        ex = { ...ex, name: alt };
-      } else {
-        return null; // Will be filtered out
+      const alt = findAlternativeExercise(ex.name, userEquipment, used);
+      if (!alt) continue;
+      used.delete(ex.name); used.add(alt);
+      ex = renameExercise(ex, alt);
+    }
+    if (getExerciseMeta(ex.name).difficulty > maxDifficulty) {
+      const easier = pickEasierVariant(ex.name, levelCtx, used);
+      if (easier) {
+        used.delete(ex.name); used.add(easier);
+        ex = renameExercise(ex, easier);
       }
     }
 
-    if (isDurationBasedReps(ex.reps)) return ex;
-
-    switch (level) {
-      case 'debutant':
-        return {
-          ...ex,
-          sets: Math.max(2, ex.sets - 1),
-          reps: ex.reps.includes('-') && !ex.reps.includes('s')
-            ? `${parseInt(ex.reps.split('-')[1])}-${parseInt(ex.reps.split('-')[1]) + 2}`
-            : ex.reps,
-          rest_seconds: Math.min(120, ex.rest_seconds + 30),
-        };
-      case 'avance':
-        return {
-          ...ex,
-          sets: ex.sets + 1,
-          rest_seconds: Math.max(45, ex.rest_seconds - 15),
-        };
-      default:
-        return ex;
+    if (!isDurationBasedReps(ex.reps)) {
+      const role = getExerciseMeta(ex.name).role;
+      if (level === 'debutant') {
+        ex.sets = Math.max(MIN_SETS_BY_ROLE[role], ex.sets - 1);
+        ex.rest_seconds = Math.min(180, ex.rest_seconds + 15);
+      } else if (level === 'avance' && (role === 'principal' || role === 'secondaire' || role === 'plio')) {
+        ex.sets = Math.min(MAX_SETS_BY_ROLE[role], ex.sets + 1);
+      }
     }
-  });
+    adjusted.push(ex);
+  }
 
-  // Final safety net: if two exercises still ended up with the same name
-  // (e.g. both had no distinct alternative left), keep only the first.
   const seen = new Set<string>();
-  return adjusted.filter((ex): ex is Exercice => {
-    if (ex === null) return false;
+  return adjusted.filter(ex => {
     if (seen.has(ex.name)) return false;
     seen.add(ex.name);
     return true;
@@ -2650,7 +3006,7 @@ function enforceHealthSafety(exercises: Exercice[], healthIssues: string, userEq
     );
     if (alt) {
       used.add(alt);
-      const swapped = withForcedDuration({ ...ex, name: alt });
+      const swapped = renameExercise(ex, alt);
       result.push({ ...swapped, instructions: getGenericInstructions(alt, swapped.sets, swapped.reps, swapped.rest_seconds) ?? ex.instructions, instructionsLocked: false });
     }
     // No safe + compatible alternative exists for this exercise: drop it
@@ -2687,7 +3043,7 @@ function excludeDislikedExercises(exercises: Exercice[], excludedNames: string[]
 
     if (alt) {
       used.add(alt);
-      const swapped = withForcedDuration({ ...ex, name: alt });
+      const swapped = renameExercise(ex, alt);
       result.push({ ...swapped, instructions: getGenericInstructions(alt, swapped.sets, swapped.reps, swapped.rest_seconds) ?? ex.instructions, instructionsLocked: false });
     }
     // No compatible, non-excluded alternative exists: drop it rather than
@@ -3024,17 +3380,32 @@ function injectEquipmentSpecificExercises(
     const match = reps.match(/(\d+)\s*min\b/i);
     if (!match) return reps;
     const original = parseInt(match[1]);
-    const maxMinutes = Math.max(5, Math.round((availableBodySeconds * 0.4) / 60));
+    const maxMinutes = Math.max(5, Math.round((availableBodySeconds * 0.25) / 60));
     const scaled = Math.min(original, maxMinutes);
     return reps.replace(/\d+\s*min\b/i, `${scaled} min`);
   };
 
   return sessions.map((session, idx) => {
     const bonus = bonusExercises[idx % bonusExercises.length];
-    const alreadyPresent = session.exercises.some(ex => ex.name === bonus.name);
+    // Same drill already in the session under a discipline-specific name
+    // (e.g. "Punching Bag Combo (Muay Thaï)") — don't add the generic one.
+    const alreadyPresent = session.exercises.some(ex => ex.name === bonus.name || ex.name.startsWith(`${bonus.name} (`));
     if (alreadyPresent) return session;
 
     const scaledReps = scaleBonusReps(bonus.reps);
+    const bonusEx: Exercice = {
+      name: bonus.name,
+      sets: bonus.sets,
+      reps: scaledReps,
+      rest_seconds: bonus.rest_seconds,
+      instructions: getGenericInstructions(bonus.name, bonus.sets, scaledReps, bonus.rest_seconds) ?? '',
+    };
+    // Continuous cardio goes AFTER the strength work (doing 15+ minutes of
+    // cardio first blunts the lifting that follows); drills, mobility and
+    // functional work keep their place up front.
+    if (bonus.category === 'cardio' && isDurationBasedReps(scaledReps)) {
+      return { ...session, exercises: [...session.exercises, bonusEx] };
+    }
     return {
       ...session,
       exercises: [
@@ -3054,7 +3425,54 @@ function injectEquipmentSpecificExercises(
   });
 }
 
+// Sessions whose label ends in " (2)" are the second pass through a short
+// template within the same week. Give their non-main exercises a different
+// member of the same family, so the week doesn't contain two identical days.
+function diversifyRepeatedSessions(sessions: Seance[], equipment: string[]): Seance[] {
+  const ctx = { ...currentContext(equipment), equipment };
+  return sessions.map(session => {
+    if (!/ \(2\)$/.test(session.session_type)) return session;
+    const used = new Set(session.exercises.map(e => e.name));
+    const exercises = session.exercises.map(ex => {
+      const meta = getExerciseMeta(ex.name);
+      if (ex.instructionsLocked || meta.role === 'principal' || meta.role === 'technique' || meta.role === 'cardio' || meta.role === 'mobilite') return ex;
+      const alt = getFamilyMembers(ex.name)
+        .filter(n => getExerciseMeta(n).tier === meta.tier)
+        .find(n => isAllowedSubstitute(n, ctx, used));
+      if (!alt) return ex;
+      used.delete(ex.name);
+      used.add(alt);
+      return renameExercise(ex, alt);
+    });
+    return { ...session, session_type: session.session_type.replace(/ \(2\)$/, ' — variante B'), exercises };
+  });
+}
+
 export function creerProgramme(
+  discipline: string,
+  objectifs: string[],
+  freq: number,
+  dureeWeeks: number = 8,
+  nom?: string,
+  constraints?: ProgramConstraints,
+): ProgrammeData {
+  try {
+    return creerProgrammeInterne(discipline, objectifs, freq, dureeWeeks, nom, constraints);
+  } finally {
+    ACTIVE_CTX = null;
+  }
+}
+
+/** Phase label + set adjustment for a custom (hand-built) program week,
+ * using the same proportional phase split as generated programs (the
+ * builder page used to hardcode an 8-week split, so a 12-week custom plan
+ * spent its last 6 weeks in "Décharge"). */
+export function customWeekPhase(weekIndex: number, totalWeeks: number): { theme: string; setsDelta: number } {
+  const phase = phaseForWeek(weekIndex, totalWeeks);
+  return { theme: PHASE_LABELS.general[phase], setsDelta: phase === 0 || phase === 3 ? -1 : phase === 2 ? 1 : 0 };
+}
+
+function creerProgrammeInterne(
   discipline: string,
   objectifs: string[],
   freq: number,
@@ -3091,10 +3509,25 @@ export function creerProgramme(
     ? constraints.preferredDays.length
     : freq;
 
+  const archetype = determineArchetype(objectifs);
+  const level: FitnessLevel = constraints?.fitnessLevel ?? 'intermediaire';
+  ACTIVE_CTX = {
+    equipment: constraints?.equipment ?? [],
+    level,
+    maxDifficulty: MAX_DIFFICULTY_BY_LEVEL[level],
+    excluded: new Set((constraints?.excludedExercises ?? []).map(n => n.trim().toLowerCase())),
+    healthCategories: constraints?.healthIssues ? detectHealthCategories(constraints.healthIssues) : [],
+    ageCaution: typeof constraints?.age === 'number' && constraints.age >= 65,
+    archetype,
+    // Role-based rep schemes apply to strength-focused disciplines always,
+    // and to sport disciplines only when the person picked an objective that
+    // calls for it (otherwise the sport template's own prescriptions win).
+    applySchemes: !mobiliteReduiteDetectee && (STRENGTH_DISCIPLINES.has(discipline) || (archetype !== 'general' && archetype !== 'mobilite')),
+  };
+
   let sessions = mobiliteReduiteDetectee
     ? buildWeeklySchedule(sessionsAdaptees(), effectiveFreq, constraints?.preferredDays)
-    : getSessions(discipline, effectiveFreq, constraints?.equipment ?? [], constraints?.preferredDays);
-  const archetype = determineArchetype(objectifs);
+    : getSessions(discipline, effectiveFreq, constraints?.equipment ?? [], constraints?.preferredDays, level);
 
   // Apply constraints if provided
   if (constraints) {
@@ -3192,6 +3625,18 @@ export function creerProgramme(
       });
     }
 
+    // 4.7. Repeated sessions in the same week (a 3-session sport template run
+    // 4 to 6 times a week) used to be exact copies. The second pass now gets
+    // family variants of its accessories (main lifts kept).
+    sessions = diversifyRepeatedSessions(sessions, constraints.equipment);
+
+    // 4.8. Weekly volume per muscle: for strength-focused programs, move sets
+    // between exercises of the same session so every muscle group lands in
+    // a sensible weekly range for the person's level and objective.
+    if (!mobiliteReduiteDetectee && STRENGTH_DISCIPLINES.has(discipline) && sessions.length >= 2) {
+      sessions = balanceWeeklyVolume(sessions, getVolumeTargets(level, archetype));
+    }
+
     // 5. Fill in generic technique instructions for any exercise that
     // doesn't already carry them (cardio/sport/fonctionnel/mobilite
     // exercises already have specific ones from the library).
@@ -3252,6 +3697,8 @@ export function creerProgramme(
           : 'Adaptations santé: aucune catégorie reconnue dans le texte fourni'
       );
     }
+    const vol = formatWeeklyVolume(computeWeeklyVolume(sessions));
+    if (vol) parts.push(`Volume hebdo (séries par muscle) : ${vol}`);
     if (typeof constraints.age === 'number' && constraints.age >= 65) {
       parts.push('Prudence liée à l\'âge: repos allongé, mouvements à impact évités');
     }
@@ -3295,7 +3742,7 @@ export function calculerNutrition(
   activityLevel: string,
   objectif: string,
 ): { calories: number; proteines: number; glucides: number; lipides: number } {
-  // Harris-Benedict revisé (Mifflin-St Jeor)
+  // Métabolisme de base : équation de Mifflin-St Jeor
   const bmrFemme = 10 * poids + 6.25 * taille - 5 * age - 161;
   const bmrHomme = 10 * poids + 6.25 * taille - 5 * age + 5;
   const bmr =
@@ -3312,9 +3759,13 @@ export function calculerNutrition(
   };
   const tdee = bmr * (facteurs[activityLevel] ?? 1.55);
 
+  // Calorie adjustment proportional to the person's expenditure instead of a
+  // flat -400/+300 (a flat 400 kcal is 25 % for a small sedentary woman and
+  // 12 % for a tall active man). Bounds keep it in the usual safe ranges.
   let calories = tdee;
-  if (objectif === 'perte_de_poids') calories -= 400;
-  else if (objectif === 'prise_de_masse') calories += 300;
+  if (objectif === 'perte_de_poids') calories -= Math.min(750, Math.max(300, tdee * 0.2));
+  else if (objectif === 'recomposition_corporelle') calories -= Math.min(400, Math.max(150, tdee * 0.1));
+  else if (objectif === 'prise_de_masse') calories += Math.min(400, Math.max(200, tdee * 0.1));
 
   // Garde-fou de sécurité : quelle que soit la combinaison poids/taille/âge
   // (le formulaire autorise 30-300kg, 100-250cm, 10-100 ans indépendamment,
@@ -3323,14 +3774,22 @@ export function calculerNutrition(
   const CALORIE_FLOOR = genre === 'femme' ? 1200 : 1500;
   calories = Math.max(CALORIE_FLOOR, Math.round(calories));
 
-  // Répartition macros
-  // Protéines cibles à 2g/kg (recommandation courante pour une personne
-  // active), mais plafonnées pour ne jamais laisser les glucides devenir
-  // négatifs — ce qui pouvait arriver pour une personne très corpulente en
-  // déficit calorique, où 2g/kg à elles seules dépassaient tout le budget
-  // calorique.
-  const proteinesCiblesG = poids * 2.0;
-  const lipides = Math.round((calories * 0.25) / 9);
+  // Protéines par objectif (g/kg), calculées sur un poids de référence :
+  // au-delà d'un IMC de 25, sur le poids correspondant à un IMC de 25 plus
+  // 25 % de l'excédent (poids "ajusté"). 2 g/kg du poids réel donnait 400 g
+  // de protéines à une personne de 200 kg — ni utile ni réaliste.
+  const PROT_PAR_KG: Record<string, number> = {
+    perte_de_poids: 2.0, recomposition_corporelle: 2.0, prise_de_masse: 1.8,
+    force: 1.8, endurance: 1.6, sante_generale: 1.4,
+  };
+  const tailleM = taille / 100;
+  const poidsImc25 = 25 * tailleM * tailleM;
+  const poidsReference = poids > poidsImc25 ? poidsImc25 + 0.25 * (poids - poidsImc25) : poids;
+  const proteinesCiblesG = poidsReference * (PROT_PAR_KG[objectif] ?? 1.6);
+
+  // Lipides : 25 % des calories, jamais moins de 0,6 g/kg de poids de
+  // référence (hormones), dans la limite de 35 %.
+  const lipides = Math.round(Math.min(calories * 0.35 / 9, Math.max((calories * 0.25) / 9, poidsReference * 0.6)));
   const GLUCIDES_PLANCHER_KCAL = 200; // ~50g de glucides minimum
   const proteinesMaxKcal = Math.max(0, calories - lipides * 9 - GLUCIDES_PLANCHER_KCAL);
   const proteines = Math.round(Math.min(proteinesCiblesG, proteinesMaxKcal / 4));

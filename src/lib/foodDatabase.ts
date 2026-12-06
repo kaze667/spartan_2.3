@@ -225,6 +225,46 @@ export const FOOD_DB: Record<string, FoodProfile> = {
   'pate miso': { kcal: 199, p: 12.8, c: 25.5, f: 6 },
   'algue wakame': { kcal: 45, p: 3, c: 9, f: 0.6 },
 
+  // --- Ajouts audit déc. 2026 (ingrédients jusqu'ici non reconnus ou mal
+  // rattachés : "fromage blanc" tombait sur le profil "fromage" à 300 kcal) ---
+  'fromage blanc': { kcal: 75, p: 7.5, c: 4, f: 3 },
+  'fromage frais': { kcal: 230, p: 6, c: 3, f: 22 },
+  'yaourt grec': { kcal: 115, p: 6, c: 4, f: 9 },
+  'fraise': { kcal: 32, p: 0.7, c: 7.7, f: 0.3 },
+  'framboise': { kcal: 52, p: 1.2, c: 12, f: 0.7 },
+  'myrtille': { kcal: 57, p: 0.7, c: 14, f: 0.3 },
+  'fruits rouges': { kcal: 45, p: 1, c: 10, f: 0.3 },
+  'cerise': { kcal: 63, p: 1, c: 16, f: 0.2 },
+  'peche': { kcal: 39, p: 0.9, c: 10, f: 0.3 },
+  'graines de chia': { kcal: 486, p: 17, c: 42, f: 31 },
+  'raisins secs': { kcal: 299, p: 3, c: 79, f: 0.5 },
+  'asperge': { kcal: 20, p: 2.2, c: 3.9, f: 0.1 },
+  'feves': { kcal: 110, p: 7.6, c: 19.7, f: 0.4 },
+  'ful': { kcal: 110, p: 7.6, c: 19.7, f: 0.4 },
+  'biscuits a la cuillere': { kcal: 390, p: 8, c: 80, f: 4 },
+  'salsa verte': { kcal: 30, p: 1, c: 6, f: 0.3 },
+  'tomatillo': { kcal: 32, p: 1, c: 6, f: 1 },
+  'ciboulette': { kcal: 30, p: 3, c: 4, f: 0.7 },
+
+  // Explicit keys so the longest-match lookup never resolves "huile d'olive"
+  // to the OLIVES profile (same key length as "huile": the audit found every
+  // recipe with olive oil under-counted by ~120 kcal per tablespoon).
+  'huile d olive': { kcal: 884, p: 0, c: 0, f: 100 },
+  'huile de sesame': { kcal: 884, p: 0, c: 0, f: 100 },
+  'huile de tournesol': { kcal: 884, p: 0, c: 0, f: 100 },
+  'huile de colza': { kcal: 884, p: 0, c: 0, f: 100 },
+  'huile de coco': { kcal: 862, p: 0, c: 0, f: 100 },
+  'creme fraiche legere': { kcal: 155, p: 3, c: 4, f: 13 },
+  'creme fraiche liquide': { kcal: 290, p: 2.2, c: 3, f: 30 },
+  'fumet': { kcal: 5, p: 0.8, c: 0.3, f: 0.1 },
+  'fond de veau': { kcal: 8, p: 0.8, c: 1, f: 0.1 },
+  // Fresh herbs by the bunch/gram: the generic spice profile (270 kcal/100 g,
+  // meant for a teaspoon of dried spice) overcounted 200 g of parsley by ~470 kcal.
+  'persil': { kcal: 36, p: 3, c: 6, f: 0.8 },
+  'coriandre': { kcal: 23, p: 2, c: 4, f: 0.5 },
+  'menthe': { kcal: 44, p: 3.3, c: 8, f: 0.7 },
+  'basilic': { kcal: 23, p: 3, c: 2.7, f: 0.6 },
+  'aneth': { kcal: 43, p: 3.5, c: 7, f: 1.1 },
   '__epice__': { kcal: 270, p: 10, c: 45, f: 8 },
 };
 
@@ -256,6 +296,11 @@ export const UNIT_GRAMS_DEFAULT: Record<string, number> = {
 // Overrides cs/cc pour ingrédients dont la densité diffère nettement de l'eau
 export const SPOON_OVERRIDES: Record<string, { cs: number; cc: number }> = {
   'huile': { cs: 13.5, cc: 4.5 },
+  'huile d olive': { cs: 13.5, cc: 4.5 },
+  'huile de sesame': { cs: 13.5, cc: 4.5 },
+  'huile de tournesol': { cs: 13.5, cc: 4.5 },
+  'huile de colza': { cs: 13.5, cc: 4.5 },
+  'huile de coco': { cs: 13.5, cc: 4.5 },
   'beurre': { cs: 14, cc: 4.7 },
   'farine': { cs: 8, cc: 2.7 },
   'sucre': { cs: 12, cc: 4 },

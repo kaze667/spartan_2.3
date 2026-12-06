@@ -137,6 +137,13 @@ export async function rateRecipe(userId: string, recipeId: string, rating: 1 | -
   if (error) throw new Error(error.message);
 }
 
+/** Removes a rating (clicking the same thumb again). Requires the DELETE
+ * policy added in migration 20261206100000_recipe_ratings_delete_policy. */
+export async function unrateRecipe(userId: string, recipeId: string): Promise<void> {
+  const { error } = await supabase.from('recipe_ratings').delete().eq('user_id', userId).eq('recipe_id', recipeId);
+  if (error) throw new Error(error.message);
+}
+
 // ── Hydration (glasses of water per day) ───────────────────────────────────
 
 export async function fetchWaterCount(userId: string, date: string): Promise<number> {
