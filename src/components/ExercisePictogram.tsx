@@ -1,201 +1,124 @@
-import { useMemo } from 'react';
-import { getPictogramShape, getEquipmentMarkerKind } from '../lib/exercisePictograms';
+import { useMemo, useSyncExternalStore } from 'react';
+import { getExerciseClip } from '../lib/exerciseMotions';
+import { sampleFrames, clipDuration, representativeFrame, type Clip, type Skeleton, type JointName } from '../lib/exerciseRig';
+import { buildScene, computeFit, jointPos, propMarkup, staticMarkup, isTetherStatic, type Fit, type Primitive } from '../lib/exerciseScene';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// A tiny, original, looping pictogram illustrating how to perform an exercise
-// — NOT a photo/video GIF (we can't source or host those), but a bold, solid
-// silhouette in the style of Olympic sport pictograms: thick rounded limbs
-// and a filled head that visually blend into one continuous shape at each
-// joint, rather than thin stick-figure lines. It morphs between two poses via
-// native SVG/SMIL animation (<animate>), so it loops on its own with zero JS.
+// Exercise animation — an articulated figure (real elbows/knees, rigid
+// limbs, feet that stay on the floor, several keyframes per movement) with
+// its equipment, rendered as SVG and animated with SMIL: the frames are
+// computed once per movement and the browser plays them, no JS per frame.
+// Respects "reduce motion": a single representative pose is shown instead.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface Pt { x: number; y: number; }
+const FRAMES = 40;
+const HALO = 'var(--rig-bg, #0b0c14)';
 
-// A point that's either fixed, or continuously orbits a center at a fixed
-// radius — used for motions that are truly circular (pedaling) rather than
-// a back-and-forth pose morph (which reads as a pendulum, not a rotation).
-export type OrbitEndpoint =
-  | { type: 'fixed'; pt: Pt }
-  | { type: 'orbit'; center: Pt; radius: number; phaseDeg?: number };
-
-export type PictogramSegment =
-  | { kind: 'line'; poseA: [Pt, Pt]; poseB: [Pt, Pt]; width?: number; role?: 'prop' }
-  | { kind: 'circle'; poseA: Pt & { r: number }; poseB: Pt & { r: number }; role?: 'prop' }
-  | { kind: 'orbitLine'; from: OrbitEndpoint; to: OrbitEndpoint; width?: number; role?: 'prop' };
-
-export interface PictogramShape {
-  segments: PictogramSegment[];
-  durationSeconds?: number; // time for one A → B half-cycle (full loop = 2×)
-  ground?: boolean; // draw a faint ground line under the figure
-  // Where the hand/grip is in each pose, so an equipment marker (see below)
-  // can follow it. Optional — only set on shapes where an equipment marker
-  // actually makes sense to attach.
-  handAnchor?: { poseA: Pt; poseB: Pt };
+interface Prepared {
+  clip: Clip;
+  frames: Skeleton[];
+  still: Skeleton;
+  dur: number;
+  fit: Fit;
+  scene: Primitive[];
 }
 
-export type EquipmentMarkerKind = 'dumbbell' | 'barbell' | 'kettlebell' | 'sandbag' | 'band';
+const cache = new WeakMap<Clip, Prepared>();
 
-function EquipmentMarkerShape({ kind }: { kind: EquipmentMarkerKind }) {
-  const outline = { stroke: 'rgba(0,0,0,0.55)', strokeWidth: 1 };
-  switch (kind) {
-    case 'dumbbell':
-      return (
-        <>
-          <rect x="-6.5" y="-2" width="13" height="4" rx="2" {...outline} />
-          <circle cx="-6.5" cy="0" r="4.2" {...outline} />
-          <circle cx="6.5" cy="0" r="4.2" {...outline} />
-        </>
-      );
-    case 'barbell':
-      return (
-        <>
-          <rect x="-11" y="-1" width="22" height="2" rx="1" {...outline} />
-          <rect x="-12" y="-5" width="3.2" height="10" rx="1.2" {...outline} />
-          <rect x="8.8" y="-5" width="3.2" height="10" rx="1.2" {...outline} />
-        </>
-      );
-    case 'kettlebell':
-      return (
-        <>
-          <path d="M -3.2 -2.8 A 3.2 3.6 0 0 1 3.2 -2.8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="0" cy="3.5" r="6.5" {...outline} />
-        </>
-      );
-    case 'sandbag':
-      return <rect x="-7.5" y="-4.5" width="15" height="9" rx="4.5" {...outline} />;
-    case 'band':
-      return <path d="M -6 -4 Q 0 5 6 -4" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />;
-    default:
-      return null;
-  }
+function prepare(clip: Clip): Prepared {
+  const hit = cache.get(clip);
+  if (hit) return hit;
+  const frames = sampleFrames(clip, FRAMES);
+  const prepared: Prepared = {
+    clip,
+    frames,
+    still: representativeFrame(clip),
+    dur: clipDuration(clip),
+    fit: computeFit(clip, frames),
+    scene: buildScene(clip),
+  };
+  cache.set(clip, prepared);
+  return prepared;
 }
 
-function EquipmentMarker({ kind, poseA, poseB, dur }: { kind: EquipmentMarkerKind; poseA: Pt; poseB: Pt; dur: number }) {
-  const values = `${poseA.x},${poseA.y};${poseB.x},${poseB.y};${poseA.x},${poseA.y}`;
+function subscribeReducedMotion(cb: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {};
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  mq.addEventListener?.('change', cb);
+  return () => mq.removeEventListener?.('change', cb);
+}
+function getReducedMotion() {
+  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+const f1 = (n: number) => n.toFixed(1);
+
+function Anim({ attr, values, dur }: { attr: string; values: string; dur: number }) {
+  return <animate attributeName={attr} values={values} dur={`${dur}s`} repeatCount="indefinite" calcMode="linear" />;
+}
+
+function series(frames: Skeleton[], j: JointName | 'neck', axis: 0 | 1): string {
+  return frames.map(f => f1(jointPos(f, j)[axis])).join(';');
+}
+
+function Figure({ p, animate }: { p: Prepared; animate: boolean }) {
+  const { frames, still, dur, scene } = p;
   return (
-    <g fill="currentColor" opacity={0.9}>
-      <animateTransform
-        attributeName="transform"
-        type="translate"
-        values={values}
-        dur={`${dur}s`}
-        repeatCount="indefinite"
-        calcMode="spline"
-        keyTimes="0;0.5;1"
-        keySplines={EASE}
-      />
-      <EquipmentMarkerShape kind={kind} />
-    </g>
+    <>
+      {scene.map((prim, i) => {
+        if (prim.type === 'static') {
+          if (isTetherStatic(prim.prop)) {
+            const to = prim.prop.to;
+            const end = jointPos(still, to);
+            return (
+              <line key={i} x1={prim.prop.at[0]} y1={prim.prop.at[1]} x2={f1(end[0])} y2={f1(end[1])}
+                stroke="currentColor" strokeOpacity={0.35} strokeWidth={1.6} strokeLinecap="round">
+                {animate && <Anim attr="x2" values={series(frames, to, 0)} dur={dur} />}
+                {animate && <Anim attr="y2" values={series(frames, to, 1)} dur={dur} />}
+              </line>
+            );
+          }
+          return <g key={i} dangerouslySetInnerHTML={{ __html: staticMarkup(prim.prop) }} />;
+        }
+        if (prim.type === 'bone') {
+          const a = jointPos(still, prim.a), b = jointPos(still, prim.b);
+          return (
+            <line key={i} x1={f1(a[0])} y1={f1(a[1])} x2={f1(b[0])} y2={f1(b[1])}
+              stroke={prim.halo ? HALO : 'currentColor'} strokeOpacity={prim.o} strokeWidth={prim.w} strokeLinecap="round">
+              {animate && <Anim attr="x1" values={series(frames, prim.a, 0)} dur={dur} />}
+              {animate && <Anim attr="y1" values={series(frames, prim.a, 1)} dur={dur} />}
+              {animate && <Anim attr="x2" values={series(frames, prim.b, 0)} dur={dur} />}
+              {animate && <Anim attr="y2" values={series(frames, prim.b, 1)} dur={dur} />}
+            </line>
+          );
+        }
+        if (prim.type === 'head') {
+          return (
+            <circle key={i} cx={f1(still.head[0])} cy={f1(still.head[1])} r={prim.r} fill={prim.halo ? HALO : 'currentColor'}>
+              {animate && <Anim attr="cx" values={series(frames, 'head', 0)} dur={dur} />}
+              {animate && <Anim attr="cy" values={series(frames, 'head', 1)} dur={dur} />}
+            </circle>
+          );
+        }
+        // attached prop
+        const off = prim.prop.offset ?? [0, 0];
+        const at = jointPos(still, prim.joint);
+        const values = frames.map(f => { const j = jointPos(f, prim.joint); return `${f1(j[0] + off[0])},${f1(j[1] + off[1])}`; }).join(';');
+        return (
+          <g key={i} opacity={prim.o} transform={`translate(${f1(at[0] + off[0])} ${f1(at[1] + off[1])})`}>
+            {animate && <animateTransform attributeName="transform" type="translate" values={values} dur={`${dur}s`} repeatCount="indefinite" calcMode="linear" />}
+            <g dangerouslySetInnerHTML={{ __html: propMarkup(prim.prop.kind) }} />
+          </g>
+        );
+      })}
+    </>
   );
 }
 
-const EASE = '0.4 0 0.2 1;0.4 0 0.2 1';
-// Bold, rounded strokes are what actually reads as a "body" instead of a
-// wire skeleton. Segments sharing an endpoint (e.g. torso→shoulder→arm) get
-// round line caps that overlap into a smooth joint automatically — no
-// separate joint-circle bookkeeping needed.
-// Bold enough to read as a solid body, but not so thick that limbs merge
-// into an unreadable blob at the small sizes used in list rows (~30-40px
-// tall) — the earlier, even bolder widths looked great at 100px+ but
-// collapsed into indistinct shapes once scaled down.
-const DEFAULT_LIMB_WIDTH = 11;
-const TORSO_WIDTH = 15;
-
-function AnimatedLine({ seg, dur, width }: { seg: Extract<PictogramSegment, { kind: 'line' }>; dur: number; width: number }) {
-  const [a1, a2] = seg.poseA;
-  const [b1, b2] = seg.poseB;
-  const vals = (from: number, to: number) => `${from};${to};${from}`;
-  const isProp = seg.role === 'prop';
-  return (
-    <line
-      strokeLinecap="round"
-      strokeWidth={seg.width ?? (isProp ? 7 : width)}
-      stroke="currentColor"
-      strokeOpacity={isProp ? 0.32 : 1}
-      fill="none"
-    >
-      <animate attributeName="x1" values={vals(a1.x, b1.x)} dur={`${dur}s`} repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines={EASE} />
-      <animate attributeName="y1" values={vals(a1.y, b1.y)} dur={`${dur}s`} repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines={EASE} />
-      <animate attributeName="x2" values={vals(a2.x, b2.x)} dur={`${dur}s`} repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines={EASE} />
-      <animate attributeName="y2" values={vals(a2.y, b2.y)} dur={`${dur}s`} repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines={EASE} />
-    </line>
-  );
-}
-
-function AnimatedCircle({ seg, dur }: { seg: Extract<PictogramSegment, { kind: 'circle' }>; dur: number }) {
-  const a = seg.poseA;
-  const b = seg.poseB;
-  const vals = (from: number, to: number) => `${from};${to};${from}`;
-  const isProp = seg.role === 'prop';
-  return (
-    <circle fill="currentColor" fillOpacity={isProp ? 0.32 : 1} stroke="none">
-      <animate attributeName="cx" values={vals(a.x, b.x)} dur={`${dur}s`} repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines={EASE} />
-      <animate attributeName="cy" values={vals(a.y, b.y)} dur={`${dur}s`} repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines={EASE} />
-      <animate attributeName="r" values={vals(a.r, b.r)} dur={`${dur}s`} repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines={EASE} />
-    </circle>
-  );
-}
-
-// 24 samples/turn is plenty smooth for the sizes these render at, and keeps
-// the generated SMIL value strings short.
-const ORBIT_STEPS = 24;
-
-function pointAtStep(ep: OrbitEndpoint, step: number): Pt {
-  if (ep.type === 'fixed') return ep.pt;
-  const angle = ((step / ORBIT_STEPS) * 360 + (ep.phaseDeg ?? 0)) * (Math.PI / 180);
-  return { x: ep.center.x + Math.cos(angle) * ep.radius, y: ep.center.y + Math.sin(angle) * ep.radius };
-}
-
-function AnimatedOrbitLine({ seg, dur, width }: { seg: Extract<PictogramSegment, { kind: 'orbitLine' }>; dur: number; width: number }) {
-  const isProp = seg.role === 'prop';
-  // Build one full, continuous revolution (step 0..ORBIT_STEPS inclusive so
-  // it loops seamlessly back to the start) rather than an A→B→A morph —
-  // that's what actually reads as pedaling instead of a leg swinging back
-  // and forth like a pendulum.
-  const x1: number[] = [];
-  const y1: number[] = [];
-  const x2: number[] = [];
-  const y2: number[] = [];
-  for (let step = 0; step <= ORBIT_STEPS; step++) {
-    const p1 = pointAtStep(seg.from, step);
-    const p2 = pointAtStep(seg.to, step);
-    x1.push(p1.x); y1.push(p1.y); x2.push(p2.x); y2.push(p2.y);
-  }
-  return (
-    <line
-      strokeLinecap="round"
-      strokeWidth={seg.width ?? (isProp ? 7 : width)}
-      stroke="currentColor"
-      strokeOpacity={isProp ? 0.32 : 1}
-      fill="none"
-    >
-      <animate attributeName="x1" values={x1.join(';')} dur={`${dur}s`} repeatCount="indefinite" calcMode="linear" />
-      <animate attributeName="y1" values={y1.join(';')} dur={`${dur}s`} repeatCount="indefinite" calcMode="linear" />
-      <animate attributeName="x2" values={x2.join(';')} dur={`${dur}s`} repeatCount="indefinite" calcMode="linear" />
-      <animate attributeName="y2" values={y2.join(';')} dur={`${dur}s`} repeatCount="indefinite" calcMode="linear" />
-    </line>
-  );
-}
-
-export function ExercisePictogramFromShape({
-  shape,
-  size = 56,
-  className,
-  equipment,
-}: {
-  shape: PictogramShape;
-  size?: number;
-  className?: string;
-  equipment?: EquipmentMarkerKind | null;
-}) {
-  const dur = shape.durationSeconds ?? 1.1;
-  // Authoring convention across every shape in exercisePictograms.ts: the
-  // head is the one circle segment, and the FIRST line segment is always
-  // the torso (shoulder→hip), with limb segments listed after it. That lets
-  // the torso render a touch wider than the limbs — closer to the reference
-  // silhouette's taper — without needing per-shape width tuning everywhere.
-  let torsoDrawn = false;
+export function ExerciseAnimation({ clip, size = 56, className }: { clip: Clip; size?: number; className?: string }) {
+  const p = useMemo(() => prepare(clip), [clip]);
+  const reduced = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, () => false);
+  const { fit } = p;
   return (
     <svg
       viewBox="0 0 100 120"
@@ -205,25 +128,18 @@ export function ExercisePictogramFromShape({
       aria-hidden="true"
       focusable="false"
     >
-      {shape.ground && <line x1="8" y1="109" x2="92" y2="109" stroke="currentColor" strokeOpacity="0.18" strokeWidth="3" strokeLinecap="round" />}
-      {shape.segments.map((seg, i) => {
-        if (seg.kind === 'circle') return <AnimatedCircle key={i} seg={seg} dur={dur} />;
-        if (seg.kind === 'orbitLine') return <AnimatedOrbitLine key={i} seg={seg} dur={dur} width={DEFAULT_LIMB_WIDTH} />;
-        const isTorso = !torsoDrawn && seg.role !== 'prop';
-        if (isTorso) torsoDrawn = true;
-        return <AnimatedLine key={i} seg={seg} dur={dur} width={isTorso ? TORSO_WIDTH : DEFAULT_LIMB_WIDTH} />;
-      })}
-      {equipment && shape.handAnchor && (
-        <EquipmentMarker kind={equipment} poseA={shape.handAnchor.poseA} poseB={shape.handAnchor.poseB} dur={dur} />
+      {clip.ground !== false && (
+        <line x1="6" y1="110" x2="94" y2="110" stroke="currentColor" strokeOpacity="0.18" strokeWidth="2.5" strokeLinecap="round" />
       )}
+      <g transform={`translate(${fit.tx.toFixed(2)} ${fit.ty.toFixed(2)}) scale(${fit.s.toFixed(3)})`}>
+        <Figure p={p} animate={!reduced} />
+      </g>
     </svg>
   );
 }
 
-// Convenience wrapper: looks up the right pictogram for an exercise by name
-// (see exercisePictograms.ts) and renders it. This is the component pages
-// should actually use — ExercisePictogramFromShape above is the lower-level
-// primitive it's built on.
+// Looks up the right movement for an exercise by name (see
+// exerciseMotions.ts) and renders it. Pages use this one.
 export default function ExercisePictogram({
   exerciseName,
   size = 56,
@@ -235,12 +151,11 @@ export default function ExercisePictogram({
   className?: string;
   style?: React.CSSProperties;
 }) {
-  const shape = useMemo(() => getPictogramShape(exerciseName), [exerciseName]);
-  const equipment = useMemo(() => getEquipmentMarkerKind(exerciseName), [exerciseName]);
-  if (!shape) return null;
+  const clip = useMemo(() => getExerciseClip(exerciseName), [exerciseName]);
+  if (!clip) return null;
   return (
-    <span style={{ display: 'inline-flex', color: 'inherit', ...style }} className={className}>
-      <ExercisePictogramFromShape shape={shape} size={size} equipment={equipment} />
+    <span style={{ display: 'inline-flex', color: 'inherit', ...style }} className={className} title={exerciseName}>
+      <ExerciseAnimation clip={clip} size={size} />
     </span>
   );
 }

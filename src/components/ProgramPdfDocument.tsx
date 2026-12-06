@@ -8,6 +8,7 @@ export interface PdfExercise {
   sets: number;
   reps: string;
   rest_seconds: number;
+  intensite?: string;
 }
 
 export interface PdfSession {
@@ -336,7 +337,10 @@ export default function ProgramPdfDocument({ programme, profil, planNutrition, g
                     const continu = estContinu(ex.reps);
                     return (
                       <View key={ei} style={[styles.tableRow, ei % 2 === 1 ? styles.tableRowAlt : {}]}>
-                        <Text style={[styles.td, styles.colName]}>{ex.name}</Text>
+                        <View style={[styles.td, styles.colName]}>
+                          <Text>{ex.name}</Text>
+                          {ex.intensite && <Text style={styles.continuTag}>{ex.intensite.split(' · ')[0]}</Text>}
+                        </View>
                         <Text style={[styles.td, styles.colSets]}>{ex.sets}</Text>
                         <View style={[styles.td, styles.colReps, { alignItems: 'center' }]}>
                           <Text>{ex.reps}</Text>

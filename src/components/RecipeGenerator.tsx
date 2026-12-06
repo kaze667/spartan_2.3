@@ -12,6 +12,7 @@ import type { Recipe } from '../lib/recipeDatabase';
 import {
   suggestPersonalizedRecipes, suggestFromInventory, generateMealPlan, buildShoppingList,
   normalizeMealSplit, browseRecipes, scaleQuantity, ALL_CUISINES, isRecognizedFoodTerm,
+  scaleMacros, formatQuantity, AISLE_ORDER,
   DIET_OPTIONS, ALLERGEN_OPTIONS, MEAL_SLOT_OPTIONS,
   DEFAULT_FOOD_PREFERENCES, DEFAULT_MEAL_SPLIT_3, DEFAULT_MEAL_SPLIT_4,
   type FoodPreferences, type InventoryMatch, type MealSlot, type DayPlan, type ShoppingListItem,
@@ -21,7 +22,7 @@ import { RECIPES } from '../lib/recipeDatabase';
 import {
   fetchSavedRecipeIds, saveRecipe, unsaveRecipe, addMealLogEntry,
   fetchRecentRecipeIds, recordSuggestedRecipes, todayISO,
-  fetchRecipeRatings, rateRecipe,
+  fetchRecipeRatings, rateRecipe, unrateRecipe,
 } from '../lib/mealLog';
 import { checkNutritionAchievements, formatBadgeUnlockedMessage } from '../lib/achievements';
 import NutrientInfoBadge from './NutrientInfoBadge';
@@ -134,8 +135,17 @@ function CostBadge({ costTier }: { costTier: Recipe['costTier'] }) {
   return <span className="text-xs font-medium" style={{ color: '#8083a9' }}>{map[costTier]}</span>;
 }
 
+const ALLERGEN_LABEL: Record<string, string> = Object.fromEntries(ALLERGEN_OPTIONS.map(o => [o.value, o.label]));
+const DIET_LABEL: Record<string, string> = Object.fromEntries(DIET_OPTIONS.map(o => [o.value, o.label]));
+
+function fmtPortion(p: number): string {
+  return p.toString().replace('.', ',');
+}
+
 interface RecipeCardProps {
   recipe: RecipeWithSubstitutions;
+  /** Recommended portions to eat for this meal (from the generator). */
+  portion?: number;
   inventoryInfo?: InventoryMatch;
   isSaved: boolean;
   onToggleSave: (recipe: Recipe) => void;
@@ -145,7 +155,8 @@ interface RecipeCardProps {
   onRate?: (recipe: Recipe, rating: 1 | -1) => void;
 }
 
-function RecipeCard({ recipe, inventoryInfo, isSaved, onToggleSave, onLog, defaultSlot, rating, onRate }: RecipeCardProps) {
+function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onLog, defaultSlot, rating, onRate }: RecipeCardProps) {
+  const recommended = portion ?? recipe.portion;
   const [open, setOpen] = useState(false);
   const [logging, setLogging] = useState(false);
   const [logged, setLogged] = useState(false);
@@ -155,7 +166,7 @@ function RecipeCard({ recipe, inventoryInfo, isSaved, onToggleSave, onLog, defau
   // Keeping these separate avoids over-logging calories when someone cooks a
   // bigger batch than they eat in one sitting.
   const [portions, setPortions] = useState(recipe.servings);
-  const [portionsEaten, setPortionsEaten] = useState(1);
+  const [portionsEaten, setPortionsEaten] = useState(recommended ?? 1);
   const [shared, setShared] = useState(false);
 
   const factor = portions / recipe.servings;
@@ -236,6 +247,26 @@ function RecipeCard({ recipe, inventoryInfo, isSaved, onToggleSave, onLog, defau
       </div>
       <p className="text-[11px] text-center mt-1.5" style={{ color: '#40425a' }}>Valeurs par portion (recette de base : {recipe.servings} portion{recipe.servings > 1 ? 's' : ''})</p>
 
+      {recommended !== undefined && recommended !== 1 && (() => {
+        const m = scaleMacros(recipe, recommended);
+        return (
+          <p className="text-xs text-center mt-1.5 font-semibold" style={{ color: '#4de8ff' }}>
+            Pour ton objectif : {fmtPortion(recommended)} portion{recommended > 1 ? 's' : ''} = {m.calories} kcal · {m.protein_g} g de protéines
+          </p>
+        );
+      })()}
+
+      {(recipe.allergens.length > 0 || recipe.dietTags.length > 0) && (
+        <div className="flex flex-wrap gap-1 mt-2 justify-center">
+          {recipe.dietTags.map(d => (
+            <span key={d} className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ background: 'rgba(0,200,255,0.08)', color: '#4de8ff' }}>{DIET_LABEL[d] ?? d}</span>
+          ))}
+          {recipe.allergens.map(a => (
+            <span key={a} className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ background: 'rgba(200,100,0,0.10)', color: '#e0a060' }} title="Allergène présent">⚠ {ALLERGEN_LABEL[a] ?? a}</span>
+          ))}
+        </div>
+      )}
+
       {open && (
         <div className="mt-4 space-y-4 animate-fade-in">
           {inventoryInfo && inventoryInfo.missingIngredients.length > 0 && (
@@ -271,11 +302,11 @@ function RecipeCard({ recipe, inventoryInfo, isSaved, onToggleSave, onLog, defau
               Ingredients {factor !== 1 ? `(ajuste pour ${portions} portion${portions > 1 ? 's' : ''})` : `(pour ${recipe.servings} portion${recipe.servings > 1 ? 's' : ''})`}
             </p>
             <ul className="space-y-1">
-              {recipe.ingredients.map(ing => {
+              {recipe.ingredients.map((ing, idx) => {
                 const isMissing = inventoryInfo?.missingIngredients.includes(ing.name);
                 const scaledQty = scaleQuantity(ing.quantity, recipe.servings, portions);
                 return (
-                  <li key={ing.name} className="flex items-center justify-between text-xs">
+                  <li key={`${ing.name}-${idx}`} className="flex items-center justify-between text-xs">
                     <span style={{ color: isMissing ? '#e0a060' : '#a0a2b8' }}>{ing.name}</span>
                     <span style={{ color: '#8083a9' }}>{scaledQty} {ing.unit}</span>
                   </li>
@@ -328,11 +359,11 @@ function RecipeCard({ recipe, inventoryInfo, isSaved, onToggleSave, onLog, defau
         {!logged && (
           <div className="flex items-center gap-2">
             <span className="text-[11px]" style={{ color: '#8083a9' }}>Portions consommees (pour le journal)</span>
-            <button onClick={() => setPortionsEaten(p => Math.max(1, p - 1))} className="icon-btn" aria-label="Moins de portions consommees">
+            <button onClick={() => setPortionsEaten(p => Math.max(0.25, p - 0.25))} className="icon-btn" aria-label="Moins de portions consommees">
               <Minus className="w-3 h-3" />
             </button>
-            <span className="text-xs font-bold w-8 text-center" style={{ color: '#4de8ff' }}>{portionsEaten}</span>
-            <button onClick={() => setPortionsEaten(p => p + 1)} className="icon-btn" aria-label="Plus de portions consommees">
+            <span className="text-xs font-bold w-10 text-center" style={{ color: '#4de8ff' }}>{fmtPortion(portionsEaten)}</span>
+            <button onClick={() => setPortionsEaten(p => Math.min(4, p + 0.25))} className="icon-btn" aria-label="Plus de portions consommees">
               <Plus className="w-3 h-3" />
             </button>
           </div>
@@ -367,6 +398,8 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
   const [searched, setSearched] = useState(false);
 
   const [planDays, setPlanDays] = useState(3);
+  const [people, setPeople] = useState(1);
+  const [hidePantry, setHidePantry] = useState(true);
   const [mealPlan, setMealPlan] = useState<DayPlan[]>([]);
   const [shoppingList, setShoppingList] = useState<ShoppingListItem[] | null>(null);
   const [checkedItems, setCheckedItems] = useState<Set<string>>(new Set());
@@ -479,8 +512,16 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
       if (next) copy[recipe.id] = next; else delete copy[recipe.id];
       return copy;
     });
-    if (next) {
-      try { await rateRecipe(user.id, recipe.id, next); } catch { /* non-critical */ }
+    try {
+      if (next) await rateRecipe(user.id, recipe.id, next);
+      else await unrateRecipe(user.id, recipe.id);
+    } catch {
+      // Revert the optimistic update so what's shown matches what's saved.
+      setRatings(prev => {
+        const copy = { ...prev };
+        if (previous) copy[recipe.id] = previous; else delete copy[recipe.id];
+        return copy;
+      });
     }
   };
 
@@ -492,7 +533,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
         log_date: todayISO(),
         meal_slot: slot,
         recipe_id: recipe.id,
-        recipe_name: portionsEaten !== 1 ? `${recipe.name} (${portionsEaten} portion${portionsEaten > 1 ? 's' : ''})` : recipe.name,
+        recipe_name: portionsEaten !== 1 ? `${recipe.name} (${String(portionsEaten).replace('.', ',')} portion${portionsEaten > 1 ? 's' : ''})` : recipe.name,
         calories: Math.round(recipe.perServing.calories * portionsEaten),
         protein_g: Math.round(recipe.perServing.protein_g * portionsEaten),
         carbs_g: Math.round(recipe.perServing.carbs_g * portionsEaten),
@@ -529,7 +570,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
   };
 
   const generatePlan = async () => {
-    const plan = generateMealPlan(prefs, dailyCalories, dailyProteinG, planDays, recentIds, ratings);
+    const plan = generateMealPlan(prefs, dailyCalories, dailyProteinG, planDays, recentIds, ratings, goal);
     setMealPlan(plan);
     setShoppingList(null);
     setCheckedItems(new Set());
@@ -541,7 +582,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
   };
 
   const generateShoppingList = () => {
-    setShoppingList(buildShoppingList(mealPlan));
+    setShoppingList(buildShoppingList(mealPlan, { people }));
   };
 
   const toggleChecked = (name: string) => {
@@ -559,21 +600,34 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
       lines.push(`Jour ${day.day}`, '-'.repeat(20));
       for (const m of day.meals) {
         const slotLabel = MEAL_SLOT_OPTIONS.find(o => o.value === m.slot)?.label || m.slot;
-        lines.push(`${slotLabel}: ${m.recipe.name} (${m.recipe.perServing.calories} kcal, P:${m.recipe.perServing.protein_g}g G:${m.recipe.perServing.carbs_g}g L:${m.recipe.perServing.fat_g}g)`);
+        const sm = scaleMacros(m.recipe, m.portion);
+        lines.push(`${slotLabel}: ${m.recipe.name} — ${fmtPortion(m.portion)} portion${m.portion > 1 ? 's' : ''} (${sm.calories} kcal, P:${sm.protein_g}g G:${sm.carbs_g}g L:${sm.fat_g}g)`);
       }
+      lines.push(`Total : ${day.totals.calories} / ${day.targets.calories} kcal · protéines ${day.totals.protein_g} / ${day.targets.protein_g} g`);
       lines.push('');
     }
     return lines.join('\n');
   }, [mealPlan]);
 
+  const visibleShoppingList = useMemo(
+    () => (shoppingList ?? []).filter(item => !(hidePantry && item.pantry)),
+    [shoppingList, hidePantry],
+  );
+
   const shoppingListAsText = useMemo(() => {
     if (!shoppingList) return '';
-    const lines: string[] = [`Liste de courses — genere le ${new Date().toLocaleDateString('fr-FR')}`, ''];
-    for (const item of shoppingList) {
-      lines.push(`[ ] ${item.name} - ${item.entries.map(e => `${e.quantity} ${e.unit}`).join(' + ')}`);
+    const lines: string[] = [`Liste de courses (${people} personne${people > 1 ? 's' : ''}) — générée le ${new Date().toLocaleDateString('fr-FR')}`, ''];
+    for (const aisle of AISLE_ORDER) {
+      const items = visibleShoppingList.filter(i => i.aisle === aisle);
+      if (items.length === 0) continue;
+      lines.push(aisle.toUpperCase());
+      for (const item of items) {
+        lines.push(`[ ] ${item.name} - ${item.entries.map(e => formatQuantity(e.quantity, e.unit)).join(' + ')}`);
+      }
+      lines.push('');
     }
     return lines.join('\n');
-  }, [shoppingList]);
+  }, [shoppingList, visibleShoppingList, people]);
 
   const copyToClipboard = async (text: string, setCopied: (v: boolean) => void) => {
     try {
@@ -918,35 +972,64 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
 
                       {mealPlan.map(day => (
                         <div key={day.day} className="space-y-2">
-                          <p className="text-xs font-bold" style={{ color: '#c0c2d8' }}>Jour {day.day}</p>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <p className="text-xs font-bold" style={{ color: '#c0c2d8' }}>Jour {day.day}</p>
+                            <p className="text-[11px]" style={{ color: Math.abs(day.totals.calories - day.targets.calories) <= day.targets.calories * 0.05 ? '#4de8ff' : '#e0a060' }}>
+                              {day.totals.calories} / {day.targets.calories} kcal · {day.totals.protein_g} / {day.targets.protein_g} g prot.
+                            </p>
+                          </div>
+                          <div className="h-1 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                            <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.round((day.totals.calories / Math.max(1, day.targets.calories)) * 100))}%`, background: '#4de8ff' }} />
+                          </div>
                           {day.meals.map(m => (
-                            <RecipeCard key={`${day.day}-${m.slot}`} recipe={m.recipe} isSaved={savedIds.includes(m.recipe.id)}
+                            <RecipeCard key={`${day.day}-${m.slot}`} recipe={m.recipe} portion={m.portion} isSaved={savedIds.includes(m.recipe.id)}
                               onToggleSave={handleToggleSave} onLog={handleLog} defaultSlot={m.slot}
                               rating={ratings[m.recipe.id]} onRate={handleRate} />
                           ))}
                         </div>
                       ))}
 
+                      <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                        <span className="text-xs font-semibold" style={{ color: '#a0a2b8' }}>Nombre de personnes</span>
+                        <div className="flex items-center gap-2">
+                          <button onClick={() => setPeople(p => Math.max(1, p - 1))} className="icon-btn" aria-label="Moins de personnes"><Minus className="w-3.5 h-3.5" /></button>
+                          <span className="text-sm font-bold w-6 text-center" style={{ color: '#4de8ff' }}>{people}</span>
+                          <button onClick={() => setPeople(p => Math.min(12, p + 1))} className="icon-btn" aria-label="Plus de personnes"><Plus className="w-3.5 h-3.5" /></button>
+                        </div>
+                      </div>
                       <button onClick={generateShoppingList} className="btn-primary w-full justify-center">
                         <ShoppingCart className="w-4 h-4" />Generer la liste de courses
                       </button>
 
                       {shoppingList && (
                         <div className="p-3 rounded-xl space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                          <div className="flex items-center justify-between mb-1">
-                            <p className="stat-label">Liste de courses ({shoppingList.length} ingredients)</p>
-                          </div>
-                          {shoppingList.map(item => (
-                            <label key={item.name} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
-                              <input type="checkbox" checked={checkedItems.has(item.name)} onChange={() => toggleChecked(item.name)} />
-                              <span style={{
-                                color: checkedItems.has(item.name) ? '#40425a' : '#c0c2d8',
-                                textDecoration: checkedItems.has(item.name) ? 'line-through' : 'none',
-                              }}>
-                                {item.name} - {item.entries.map(e => `${e.quantity} ${e.unit}`).join(' + ')}
-                              </span>
+                          <div className="flex items-center justify-between mb-1 gap-2">
+                            <p className="stat-label">Liste de courses ({visibleShoppingList.length} articles, {people} pers.)</p>
+                            <label className="flex items-center gap-1.5 text-[11px] cursor-pointer" style={{ color: '#8083a9' }}>
+                              <input type="checkbox" checked={hidePantry} onChange={e => setHidePantry(e.target.checked)} />
+                              Masquer le placard (sel, huile, épices...)
                             </label>
-                          ))}
+                          </div>
+                          {AISLE_ORDER.map(aisle => {
+                            const items = visibleShoppingList.filter(i => i.aisle === aisle);
+                            if (items.length === 0) return null;
+                            return (
+                              <div key={aisle} className="pt-1.5">
+                                <p className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: '#8083a9' }}>{aisle}</p>
+                                {items.map(item => (
+                                  <label key={item.name} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
+                                    <input type="checkbox" checked={checkedItems.has(item.name)} onChange={() => toggleChecked(item.name)} />
+                                    <span style={{
+                                      color: checkedItems.has(item.name) ? '#40425a' : '#c0c2d8',
+                                      textDecoration: checkedItems.has(item.name) ? 'line-through' : 'none',
+                                    }}>
+                                      {item.name} - {item.entries.map(e => formatQuantity(e.quantity, e.unit)).join(' + ')}
+                                    </span>
+                                  </label>
+                                ))}
+                              </div>
+                            );
+                          })}
                           <div className="flex gap-2 pt-2">
                             <button onClick={() => copyToClipboard(shoppingListAsText, setCopiedList)} className="btn-primary flex-1 justify-center text-xs py-2" style={{ background: 'rgba(255,255,255,0.06)' }}>
                               <Copy className="w-3.5 h-3.5" />{copiedList ? 'Copie !' : 'Copier la liste'}
@@ -956,7 +1039,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                             </button>
                           </div>
                           <p className="text-[11px] pt-1" style={{ color: '#8083a9' }}>
-                            Quantites basees sur les recettes telles quelles (portions de base) : ajustez selon le nombre de personnes.
+                            Quantités calculées pour les portions du planning et le nombre de personnes choisi, arrondies vers le haut.
                           </p>
                         </div>
                       )}
