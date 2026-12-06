@@ -26,6 +26,7 @@ import {
 } from '../lib/mealLog';
 import { checkNutritionAchievements, formatBadgeUnlockedMessage } from '../lib/achievements';
 import NutrientInfoBadge from './NutrientInfoBadge';
+import { getRecipePhoto } from '../lib/recipePhotos';
 
 interface RecipeGeneratorProps {
   dailyCalories: number;
@@ -155,6 +156,32 @@ interface RecipeCardProps {
   onRate?: (recipe: Recipe, rating: 1 | -1) => void;
 }
 
+// Photo of the dish (free licence, Wikimedia Commons) with its credit, as the
+// licences require. Hidden if the image can't load (offline, removed file).
+function RecipePhotoBanner({ recipeId, name }: { recipeId: string; name: string }) {
+  const photo = getRecipePhoto(recipeId);
+  const [failed, setFailed] = useState(false);
+  if (!photo || failed) return null;
+  return (
+    <figure className="relative -mx-6 -mt-6 mb-4 overflow-hidden" style={{ height: 150, borderRadius: '13px 13px 0 0', background: '#0c0e15' }}>
+      <img
+        src={photo.src}
+        alt={`Photo d'illustration : ${name}`}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+      />
+      <figcaption className="absolute right-0 bottom-0 px-2 py-0.5 text-[10px]" style={{ background: 'rgba(8,9,14,0.72)', color: '#a4a7c2', borderTopLeftRadius: 4 }}>
+        <a href={photo.source} target="_blank" rel="noopener noreferrer" style={{ color: '#a4a7c2' }}>
+          Photo : {photo.author} · {photo.license}
+        </a>
+      </figcaption>
+    </figure>
+  );
+}
+
 function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onLog, defaultSlot, rating, onRate }: RecipeCardProps) {
   const recommended = portion ?? recipe.portion;
   const [open, setOpen] = useState(false);
@@ -202,6 +229,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
 
   return (
     <div className="card">
+      <RecipePhotoBanner recipeId={recipe.id} name={recipe.name} />
       <div className="w-full flex items-start justify-between gap-3">
         <button onClick={() => setOpen(o => !o)} className="flex-1 min-w-0 text-left">
           <p className="font-bold text-sm" style={{ color: '#d8daf0' }}>{recipe.name}</p>

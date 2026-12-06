@@ -106,11 +106,33 @@ describe('qualité du générateur (audit déc. 2026)', () => {
     }
   });
 
-  it('3 séances/semaine : Full Body pour débutant/intermédiaire, PPL pour avancé', () => {
-    const fb = creerProgramme('musculation', [], 3, 1, undefined, { sessionDurationMinutes: 60, equipment: GYM, healthIssues: '', fitnessLevel: 'intermediaire' });
-    expect(fb.weeks[0].sessions.every(s => s.session_type.startsWith('Full Body'))).toBe(true);
-    const ppl = creerProgramme('musculation', [], 3, 1, undefined, { sessionDurationMinutes: 60, equipment: GYM, healthIssues: '', fitnessLevel: 'avance' });
-    expect(ppl.weeks[0].sessions.map(s => s.session_type)).toEqual(['Push A (Poussée)', 'Pull A (Tirage)', 'Jambes A']);
+  it('répartition selon les jours : Full Body, Haut/Bas, Haut/Bas + PPL, PPL ×2', () => {
+    const names = (freq: number, level: 'debutant' | 'intermediaire' | 'avance', obj: string[] = []) =>
+      creerProgramme('musculation', obj, freq, 1, undefined, { sessionDurationMinutes: 60, equipment: GYM, healthIssues: '', fitnessLevel: level })
+        .weeks[0].sessions.map(s => s.session_type);
+    expect(names(2, 'intermediaire').every(n => n.startsWith('Full Body'))).toBe(true);
+    expect(names(3, 'intermediaire').every(n => n.startsWith('Full Body'))).toBe(true);
+    expect(names(3, 'avance')).toEqual(['Haut du corps A', 'Bas du corps A', 'Full Body']);
+    expect(names(3, 'avance', ['Force maximale']).every(n => n.startsWith('Full Body'))).toBe(true);
+    expect(names(4, 'debutant')).toEqual(['Haut du corps A', 'Bas du corps A', 'Haut du corps B', 'Bas du corps B']);
+    const five = names(5, 'intermediaire');
+    expect(five.slice(0, 2)).toEqual(['Haut du corps A', 'Bas du corps A']);
+    expect(five.slice(2).map(n => n.split(' ')[0])).toEqual(['Poussée', 'Tirage', 'Jambes']);
+    expect(names(5, 'debutant')).toContain('Full Body');
+    expect(names(6, 'avance').map(n => n.split(' ')[0])).toEqual(['Poussée', 'Tirage', 'Jambes', 'Poussée', 'Tirage', 'Jambes']);
+    expect(names(6, 'debutant').every(n => n.startsWith('Haut') || n.startsWith('Bas'))).toBe(true);
+  });
+
+  it('de 2 à 6 jours, chaque grand groupe musculaire est travaillé au moins 2 fois par semaine', () => {
+    for (const level of ['debutant', 'intermediaire', 'avance'] as const) {
+      for (let freq = 2; freq <= 6; freq++) {
+        const p = creerProgramme('musculation', [], freq, 1, undefined, { sessionDurationMinutes: 60, equipment: GYM, healthIssues: '', fitnessLevel: level });
+        for (const m of ['Pectoraux', 'Dos', 'Quadriceps', 'Ischio-jambiers', 'Fessiers'] as const) {
+          const hits = p.weeks[0].sessions.filter(s => s.exercises.some(e => getExerciseMeta(e.name).primary.includes(m) || getExerciseMeta(e.name).secondary.includes(m))).length;
+          expect(hits, `${level} ${freq}j ${m}`).toBeGreaterThanOrEqual(2);
+        }
+      }
+    }
   });
 
   it("une seule séance par semaine en sport = une séance complète, pas seulement la 1re du template", () => {

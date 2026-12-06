@@ -91,3 +91,18 @@ describe('générateur de recettes', () => {
     for (const x of r) expect(x.portion).toBeDefined();
   });
 });
+
+import { RECIPE_PHOTOS } from '../recipePhotos';
+
+describe('photos des recettes', () => {
+  it('chaque photo correspond à une recette existante, avec auteur, licence et URL Wikimedia à une taille standard', () => {
+    const ids = new Set(RECIPES.map(r => r.id));
+    for (const [id, p] of Object.entries(RECIPE_PHOTOS)) {
+      expect(ids.has(id), id).toBe(true);
+      expect(p.src.startsWith('https://upload.wikimedia.org/'), id).toBe(true);
+      expect(/\/thumb\//.test(p.src) ? /\/(250|330|500|960)px-/.test(p.src) : true, id).toBe(true);
+      expect(p.author.length > 0 && p.license.length > 0, id).toBe(true);
+    }
+    expect(Object.keys(RECIPE_PHOTOS).length).toBeGreaterThanOrEqual(RECIPES.length - 15);
+  });
+});
