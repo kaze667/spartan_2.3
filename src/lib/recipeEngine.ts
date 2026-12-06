@@ -216,6 +216,8 @@ export interface RecipeSubstitution {
 
 export interface RecipeWithSubstitutions extends Recipe {
   substitutions?: RecipeSubstitution[];
+  /** Recommended number of portions for the requested meal (see recommendPortion). */
+  portion?: number;
 }
 
 /**
@@ -265,15 +267,75 @@ function targetForSlot(dailyCalories: number, dailyProteinG: number, split: Meal
   return { calories: dailyCalories * (percent / 100), proteinRatio };
 }
 
-/** Lower score = better macro fit given the daily plan and requested meal slot. */
-function macroScore(recipe: Recipe, dailyCalories: number, dailyProteinG: number, split: MealSplit, slot: MealSlot | null): number {
+// ─────────────────────────────────────────────────────────────────────────────
+// PORTIONS — a recipe is never "one size fits all". Instead of only picking
+// the recipe whose single serving happens to be closest to the target (which
+// pushed everyone towards the same few dishes and ignored that a 3 000 kcal
+// plan needs bigger plates than a 1 600 kcal one), each recipe gets a
+// recommended number of portions (by quarters, 0.5 to 2) that brings it to
+// the meal's calorie target. Scoring then compares recipes at that portion.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const PORTION_MIN = 0.5;
+export const PORTION_MAX = 2;
+
+export function roundPortion(x: number): number {
+  return Math.min(PORTION_MAX, Math.max(PORTION_MIN, Math.round(x * 4) / 4));
+}
+
+export function recommendPortion(recipe: Recipe, targetCalories: number): number {
+  if (!recipe.perServing.calories || targetCalories <= 0) return 1;
+  return roundPortion(targetCalories / recipe.perServing.calories);
+}
+
+export interface ScaledMacros {
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+
+export function scaleMacros(recipe: Recipe, portion: number): ScaledMacros {
+  return {
+    calories: Math.round(recipe.perServing.calories * portion),
+    protein_g: Math.round(recipe.perServing.protein_g * portion),
+    carbs_g: Math.round(recipe.perServing.carbs_g * portion),
+    fat_g: Math.round(recipe.perServing.fat_g * portion),
+  };
+}
+
+function goalAdjustment(recipe: Recipe, goal: string | null | undefined): number {
+  const kcal = recipe.perServing.calories || 1;
+  const fatShare = (recipe.perServing.fat_g * 9) / kcal;
+  const carbShare = (recipe.perServing.carbs_g * 4) / kcal;
+  const protShare = (recipe.perServing.protein_g * 4) / kcal;
+  switch (goal) {
+    case 'perte_de_poids':
+    case 'recomposition_corporelle':
+      // Satiety: favour protein-dense, not-too-fatty plates.
+      return (fatShare > 0.45 ? 0.12 : 0) - Math.min(0.1, Math.max(0, protShare - 0.25) * 0.5);
+    case 'prise_de_masse':
+    case 'force':
+      return protShare < 0.15 ? 0.08 : 0;
+    case 'endurance':
+      return carbShare < 0.4 ? 0.08 : 0;
+    default:
+      return 0;
+  }
+}
+
+/** Lower = better fit for this slot, once the recipe is scaled to its
+ * recommended portion. */
+function macroScore(recipe: Recipe, dailyCalories: number, dailyProteinG: number, split: MealSplit, slot: MealSlot | null, goal?: string | null): number {
   const target = targetForSlot(dailyCalories, dailyProteinG, split, slot);
-  const calDiff = target.calories > 0 ? Math.abs(recipe.perServing.calories - target.calories) / target.calories : 0;
-  const recipeProteinRatio = recipe.perServing.calories > 0
-    ? (recipe.perServing.protein_g * 4) / recipe.perServing.calories
-    : 0;
-  const proteinDiff = Math.abs(recipeProteinRatio - target.proteinRatio);
-  return calDiff * 0.65 + proteinDiff * 2 * 0.35;
+  const portion = recommendPortion(recipe, target.calories);
+  const m = scaleMacros(recipe, portion);
+  const calDiff = target.calories > 0 ? Math.abs(m.calories - target.calories) / target.calories : 0;
+  const proteinTarget = target.calories * target.proteinRatio / 4;
+  const proteinGap = proteinTarget > 0 ? Math.max(0, proteinTarget - m.protein_g) / proteinTarget : 0;
+  const portionPenalty = Math.abs(Math.log(portion)) * 0.15;
+  const proteinWeight = goal === 'perte_de_poids' || goal === 'recomposition_corporelle' ? 0.9 : 0.6;
+  return calDiff * 0.5 + proteinGap * proteinWeight + portionPenalty + goalAdjustment(recipe, goal);
 }
 
 function likesBonus(recipe: Recipe, likes: string[]): number {
@@ -359,14 +421,15 @@ export function suggestPersonalizedRecipes(
   const recent = input.recentRecipeIds || [];
   const scored = eligible.map(recipe => ({
     recipe,
-    score: macroScore(recipe, input.dailyCalories, input.dailyProteinG, prefs.meal_split, input.mealSlot ?? null)
+    score: macroScore(recipe, input.dailyCalories, input.dailyProteinG, prefs.meal_split, input.mealSlot ?? null, input.goal)
       - likesBonus(recipe, prefs.likes)
       + historyPenalty(recipe.id, recent)
       + ratingAdjustment(recipe.id, input.ratings)
       + (recipe.substitutions?.length ? 0.1 : 0), // slight preference for recipes that need no substitution
   }));
   scored.sort((a, b) => a.score - b.score);
-  return scored.slice(0, input.count).map(s => s.recipe);
+  const target = targetForSlot(input.dailyCalories, input.dailyProteinG, prefs.meal_split, input.mealSlot ?? null);
+  return scored.slice(0, input.count).map(s => ({ ...s.recipe, portion: recommendPortion(s.recipe, target.calories) }));
 }
 
 export interface InventoryMatch {
@@ -374,6 +437,16 @@ export interface InventoryMatch {
   matchedIngredients: string[];
   missingIngredients: string[];
   matchRatio: number;
+}
+
+// Basics almost every kitchen has: never counted as "missing" when looking
+// for what can be cooked with what's in the fridge, and optional in the
+// shopping list.
+const PANTRY_RE = /^(?:sel|poivre|sel et poivre|eau|huile|huiles?\b.*|vinaigre.*|sucre|epices?.*|herbes de provence|bouquet garni|laurier|thym|cannelle|cumin.*|paprika.*|curcuma.*|origan|piment.*|levure chimique|bicarbonate|ail|gousses? d ail|farine)$/;
+
+export function isPantryItem(ingredientName: string): boolean {
+  const n = normalize(ingredientName).replace(/['’]/g, ' ').replace(/\([^)]*\)/g, '').trim();
+  return PANTRY_RE.test(n);
 }
 
 /** Sub-tab 2: recipes feasible (fully or mostly) from a list of ingredients the user has on hand. */
@@ -388,13 +461,17 @@ export function suggestFromInventory(
   const matches: InventoryMatch[] = eligible.map(recipe => {
     const matched: string[] = [];
     const missing: string[] = [];
+    let considered = 0;
+    let matchedConsidered = 0;
     for (const ing of recipe.ingredients) {
       const nIng = normalize(ing.name);
       const isMatched = cleanedAvailable.some(a => wordBoundaryIncludes(nIng, a) || wordBoundaryIncludes(a, nIng));
+      const pantry = isPantryItem(ing.name);
       if (isMatched) matched.push(ing.name);
-      else missing.push(ing.name);
+      else if (!pantry) missing.push(ing.name);
+      if (!pantry) { considered++; if (isMatched) matchedConsidered++; }
     }
-    const matchRatio = recipe.ingredients.length > 0 ? matched.length / recipe.ingredients.length : 0;
+    const matchRatio = considered > 0 ? matchedConsidered / considered : 0;
     return { recipe, matchedIngredients: matched, missingIngredients: missing, matchRatio };
   });
 
@@ -405,6 +482,7 @@ export function suggestFromInventory(
 
   feasible.sort((a, b) => {
     if (b.matchRatio !== a.matchRatio) return b.matchRatio - a.matchRatio;
+    if (a.missingIngredients.length !== b.missingIngredients.length) return a.missingIngredients.length - b.missingIngredients.length;
     return b.matchedIngredients.length - a.matchedIngredients.length;
   });
 
@@ -418,14 +496,32 @@ export function suggestFromInventory(
 export interface PlannedMeal {
   slot: MealSlot;
   recipe: Recipe;
+  /** Portions to eat for this meal (0.5 to 2, by quarters). */
+  portion: number;
 }
 
 export interface DayPlan {
   day: number;
   meals: PlannedMeal[];
+  totals: ScaledMacros;
+  targets: { calories: number; protein_g: number };
 }
 
-/** Builds a plan across `days` days, picking one recipe per active meal slot each day. */
+const PLAN_CANDIDATES_PER_SLOT = 6;
+
+function mainTag(recipe: Recipe): string {
+  return recipe.mainIngredientTags[0] ?? recipe.id;
+}
+
+/**
+ * Builds a plan across `days` days. Each day is optimised as a WHOLE (not
+ * slot by slot): the best few candidates of each slot are combined, portions
+ * of lunch and dinner are adjusted so the day lands on the calorie target,
+ * and the combination with the best day-level fit wins — calories within a
+ * few %, protein target reached, variety (no recipe twice in the plan while
+ * there are alternatives, no same cuisine twice in a day, main ingredient
+ * changing from one day to the next).
+ */
 export function generateMealPlan(
   prefs: FoodPreferences,
   dailyCalories: number,
@@ -433,68 +529,200 @@ export function generateMealPlan(
   days: number,
   recentRecipeIds: string[] = [],
   ratings?: Record<string, 1 | -1>,
+  goal?: string | null,
 ): DayPlan[] {
   const activeSlots: MealSlot[] = prefs.meals_per_day === 3
     ? ['petit_dejeuner', 'dejeuner', 'diner']
     : ['petit_dejeuner', 'dejeuner', 'diner', 'collation'];
+  const split = normalizeMealSplit(prefs.meal_split, prefs.meals_per_day);
+  const base = filterByPreferences(RECIPES, prefs);
 
-  const usedInPlan = new Set<string>();
+  const usedInPlan = new Map<string, number>(); // id -> last day used
   const plan: DayPlan[] = [];
+  let previousMainTags = new Set<string>();
 
   for (let day = 1; day <= days; day++) {
-    const meals: PlannedMeal[] = [];
-    for (const slot of activeSlots) {
+    const perSlot = activeSlots.map(slot => {
       const types = slotToRecipeMealTypes(slot);
-      let eligible = filterByPreferences(RECIPES, prefs).filter(r => types.includes(r.mealType));
-
-      // Prefer recipes not already used elsewhere in this plan, for variety
-      const notYetUsed = eligible.filter(r => !usedInPlan.has(r.id));
-      if (notYetUsed.length > 0) eligible = notYetUsed;
-
-      const recent = recentRecipeIds;
-      const scored = eligible.map(recipe => ({
+      const pool = base.filter(r => types.includes(r.mealType));
+      const scored = pool.map(recipe => ({
         recipe,
-        score: macroScore(recipe, dailyCalories, dailyProteinG, prefs.meal_split, slot)
+        score: macroScore(recipe, dailyCalories, dailyProteinG, split, slot, goal)
           - likesBonus(recipe, prefs.likes)
-          + historyPenalty(recipe.id, recent)
-          + ratingAdjustment(recipe.id, ratings),
+          + historyPenalty(recipe.id, recentRecipeIds)
+          + ratingAdjustment(recipe.id, ratings)
+          + (usedInPlan.has(recipe.id) ? 0.6 + 0.2 / Math.max(1, day - (usedInPlan.get(recipe.id) ?? 0)) : 0),
       }));
       scored.sort((a, b) => a.score - b.score);
+      return { slot, candidates: scored.slice(0, PLAN_CANDIDATES_PER_SLOT) };
+    });
 
-      const chosen = scored[0]?.recipe;
-      if (chosen) {
-        meals.push({ slot, recipe: chosen });
-        usedInPlan.add(chosen.id);
-      }
+    if (perSlot.some(p => p.candidates.length === 0)) {
+      // A slot with no eligible recipe at all (very restrictive preferences):
+      // plan what we can.
+      const meals = perSlot.filter(p => p.candidates.length > 0).map(p => {
+        const r = p.candidates[0].recipe;
+        return { slot: p.slot, recipe: r, portion: recommendPortion(r, dailyCalories * (split[p.slot] / 100)) };
+      });
+      meals.forEach(m => usedInPlan.set(m.recipe.id, day));
+      plan.push({ day, meals, totals: sumMacros(meals), targets: { calories: Math.round(dailyCalories), protein_g: Math.round(dailyProteinG) } });
+      continue;
     }
-    plan.push({ day, meals });
+
+    let best: { meals: PlannedMeal[]; cost: number } | null = null;
+    const combo: { recipe: Recipe; score: number }[] = [];
+    const explore = (i: number) => {
+      if (i === perSlot.length) {
+        const meals = evaluateDay(combo.map(c => c.recipe), activeSlots, split, dailyCalories);
+        const totals = sumMacros(meals);
+        const calDev = dailyCalories > 0 ? Math.abs(totals.calories - dailyCalories) / dailyCalories : 0;
+        const protGap = dailyProteinG > 0 ? Math.max(0, dailyProteinG - totals.protein_g) / dailyProteinG : 0;
+        const cuisines = combo.map(c => c.recipe.cuisine);
+        const sameCuisine = cuisines.length - new Set(cuisines).size;
+        const repeatedMain = combo.filter(c => previousMainTags.has(mainTag(c.recipe))).length;
+        const portionPenalty = meals.reduce((sum, m) => sum + Math.abs(Math.log(m.portion)) * 0.08, 0);
+        const cost = calDev * 1.2 + protGap * 1.3 + sameCuisine * 0.06 + repeatedMain * 0.05 + portionPenalty
+          + combo.reduce((sum, c) => sum + c.score * 0.15, 0);
+        if (!best || cost < best.cost) best = { meals, cost };
+        return;
+      }
+      for (const cand of perSlot[i].candidates) {
+        if (combo.some(c => c.recipe.id === cand.recipe.id)) continue;
+        combo.push(cand);
+        explore(i + 1);
+        combo.pop();
+      }
+    };
+    explore(0);
+
+    const chosen = (best as { meals: PlannedMeal[]; cost: number } | null)?.meals ?? [];
+    chosen.forEach(m => usedInPlan.set(m.recipe.id, day));
+    previousMainTags = new Set(chosen.filter(m => m.slot === 'dejeuner' || m.slot === 'diner').map(m => mainTag(m.recipe)));
+    plan.push({
+      day,
+      meals: chosen,
+      totals: sumMacros(chosen),
+      targets: { calories: Math.round(dailyCalories), protein_g: Math.round(dailyProteinG) },
+    });
   }
 
   return plan;
 }
 
+function sumMacros(meals: PlannedMeal[]): ScaledMacros {
+  return meals.reduce((t, m) => {
+    const s = scaleMacros(m.recipe, m.portion);
+    return { calories: t.calories + s.calories, protein_g: t.protein_g + s.protein_g, carbs_g: t.carbs_g + s.carbs_g, fat_g: t.fat_g + s.fat_g };
+  }, { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
+}
+
+// Portions for one candidate day: each meal starts at its slot's target,
+// then lunch and dinner absorb what's left so the day total hits the plan.
+function evaluateDay(recipes: Recipe[], slots: MealSlot[], split: MealSplit, dailyCalories: number): PlannedMeal[] {
+  const meals: PlannedMeal[] = recipes.map((recipe, i) => ({
+    slot: slots[i],
+    recipe,
+    portion: recommendPortion(recipe, dailyCalories * ((split[slots[i]] || 0) / 100)),
+  }));
+  for (let pass = 0; pass < 3; pass++) {
+    const total = sumMacros(meals).calories;
+    const gap = dailyCalories - total;
+    if (Math.abs(gap) < dailyCalories * 0.03) break;
+    const flexible = meals.filter(m => m.slot === 'dejeuner' || m.slot === 'diner');
+    const flexKcal = flexible.reduce((sum, m) => sum + m.recipe.perServing.calories * m.portion, 0);
+    if (flexKcal <= 0) break;
+    const ratio = (flexKcal + gap) / flexKcal;
+    for (const m of flexible) m.portion = roundPortion(m.portion * ratio);
+  }
+  return meals;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SHOPPING LIST
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type Aisle =
+  | 'Fruits et légumes' | 'Viandes et poissons' | 'Crèmerie et œufs' | 'Féculents et céréales'
+  | 'Épicerie' | 'Épices, sauces et condiments' | 'Autres';
+
+export const AISLE_ORDER: Aisle[] = [
+  'Fruits et légumes', 'Viandes et poissons', 'Crèmerie et œufs', 'Féculents et céréales',
+  'Épicerie', 'Épices, sauces et condiments', 'Autres',
+];
+
+const AISLE_RULES: [Aisle, RegExp][] = [
+  ['Épicerie', /tomates? concassees|coulis|conserve|en boite|lait de coco|pois chiches? cuits|haricots? (?:rouges|blancs|noirs) cuits|mais en boite/],
+  ['Viandes et poissons', /poulet|dinde|boeuf|porc|agneau|veau|canard|jambon|lardon|saucisse|merguez|chorizo|bacon|steak|viande|saumon|thon|cabillaud|poisson|crevette|moule|calamar|sardine|maquereau|truite|dorade|sole|morue|palourde|gambas|lieu|colin|anchois/],
+  ['Crèmerie et œufs', /oeuf|lait(?! de coco)|beurre(?! de cacahuete)|creme(?! de coco)|fromage|yaourt|skyr|feta|mozzarella|parmesan|gruyere|emmental|comte|ricotta|mascarpone|cheddar|reblochon|paneer|chevre/],
+  ['Féculents et céréales', /riz|pates|spaghetti|penne|tagliatelle|nouilles|vermicelle|semoule|boulgour|quinoa|couscous|pain|tortilla|flocons|avoine|granola|farine|lentille|pois chiche|haricots (?:rouges|blancs|noirs)|pomme de terre|pommes de terre|patate douce|polenta|gnocchi|wrap|pita|bagel|muesli/],
+  ['Fruits et légumes', /tomate|oignon|echalote|ail|carotte|courgette|aubergine|poivron|concombre|salade|laitue|epinard|brocoli|chou|champignon|avocat|citron|banane|pomme|poire|mangue|ananas|fraise|framboise|myrtille|fruits|cerise|peche|abricot frais|radis|celeri|poireau|fenouil|haricots verts|petits pois|mais|gingembre|persil|coriandre|menthe|basilic|aneth|ciboulette|roquette|patate|papaye|kale|courge|potiron|betterave|asperge|grenade|raisin(?! sec)|orange|kiwi|datte/],
+  ['Épices, sauces et condiments', /sel|poivre|epice|cumin|paprika|curry|curcuma|cannelle|piment|origan|thym|laurier|herbes|muscade|safran|sauce|moutarde|vinaigre|ketchup|mayonnaise|harissa|pate de|miso|bouillon|fond de|cube|tahini|nuoc|wasabi|gingembre moulu|vanille/],
+  ['Épicerie', /huile|sucre|miel|chocolat|cacao|amande|noix|noisette|cacahuete|beurre de cacahuete|graines|raisins secs|abricots secs|conserve|tomates concassees|lait de coco|levure|sirop|confiture|cafe|the|biscuit|olive|capres|pignon|dattes/],
+];
+
+function aisleFor(name: string): Aisle {
+  const n = normalize(name).replace(/['’]/g, ' ');
+  for (const [aisle, re] of AISLE_RULES) if (re.test(n)) return aisle;
+  return 'Autres';
+}
+
+function normalizeUnit(unit: string, quantity: number): { unit: string; quantity: number } {
+  const u = normalize(unit).replace(/\(s\)$/, '').replace(/s$/, '');
+  if (u === 'kg') return { unit: 'g', quantity: quantity * 1000 };
+  if (u === 'g') return { unit: 'g', quantity };
+  if (u === 'l') return { unit: 'ml', quantity: quantity * 1000 };
+  if (u === 'cl') return { unit: 'ml', quantity: quantity * 10 };
+  if (u === 'ml') return { unit: 'ml', quantity };
+  if (u === 'piece') return { unit: 'pièce(s)', quantity };
+  return { unit, quantity };
+}
+
+export function formatQuantity(quantity: number, unit: string): string {
+  if (unit === 'g' && quantity >= 1000) return `${(Math.round(quantity / 100) / 10).toString().replace('.', ',')} kg`;
+  if (unit === 'ml' && quantity >= 1000) return `${(Math.round(quantity / 100) / 10).toString().replace('.', ',')} l`;
+  if (unit === 'pièce(s)') return `${Math.ceil(quantity * 2) / 2} ${quantity > 1 ? 'pièces' : 'pièce'}`.replace('.', ',');
+  if (unit === 'g' || unit === 'ml') return `${Math.ceil(quantity / 5) * 5} ${unit}`;
+  // Countable things (gousses, tranches, bouquets, cuillères...): you buy or
+  // measure them by halves at most — never "0,6 gousse".
+  const rounded = Math.max(0.5, Math.ceil(quantity * 2) / 2);
+  return `${rounded.toString().replace('.', ',')} ${unit}`;
+}
+
 export interface ShoppingListItem {
   name: string;
+  aisle: Aisle;
+  pantry: boolean;
   entries: { quantity: number; unit: string; recipeName: string }[];
 }
 
-/** Aggregates ingredients from every meal in the plan into a simple shopping list. */
-export function buildShoppingList(plan: DayPlan[]): ShoppingListItem[] {
+export interface ShoppingListOptions {
+  /** Number of people eating the planned portions (default 1). */
+  people?: number;
+}
+
+/**
+ * Aggregates ingredients from every meal in the plan into a shopping list,
+ * scaled to what is actually eaten (planned portions × people) rather than
+ * the recipe's base yield — the old list bought for 4 when cooking for 1.
+ */
+export function buildShoppingList(plan: DayPlan[], options: ShoppingListOptions = {}): ShoppingListItem[] {
+  const people = Math.max(1, options.people ?? 1);
   const byName = new Map<string, ShoppingListItem>();
 
   for (const day of plan) {
     for (const meal of day.meals) {
+      const factor = ((meal.portion ?? 1) * people) / (meal.recipe.servings || 1);
       for (const ing of meal.recipe.ingredients as RecipeIngredient[]) {
         const key = normalize(ing.name);
         if (!byName.has(key)) {
-          byName.set(key, { name: ing.name, entries: [] });
+          byName.set(key, { name: ing.name, aisle: aisleFor(ing.name), pantry: isPantryItem(ing.name), entries: [] });
         }
-        byName.get(key)!.entries.push({ quantity: ing.quantity, unit: ing.unit, recipeName: meal.recipe.name });
+        const { unit, quantity } = normalizeUnit(ing.unit, ing.quantity * factor);
+        byName.get(key)!.entries.push({ quantity, unit, recipeName: meal.recipe.name });
       }
     }
   }
 
-  // Merge entries that share the same unit so quantities are summed; keep others separate.
   const list: ShoppingListItem[] = [];
   for (const item of byName.values()) {
     const byUnit = new Map<string, { quantity: number; unit: string; recipeName: string }>();
@@ -507,8 +735,8 @@ export function buildShoppingList(plan: DayPlan[]): ShoppingListItem[] {
         byUnit.set(e.unit, { ...e });
       }
     }
-    list.push({ name: item.name, entries: Array.from(byUnit.values()) });
+    list.push({ ...item, entries: Array.from(byUnit.values()) });
   }
 
-  return list.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  return list.sort((a, b) => AISLE_ORDER.indexOf(a.aisle) - AISLE_ORDER.indexOf(b.aisle) || a.name.localeCompare(b.name, 'fr'));
 }

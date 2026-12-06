@@ -1,3 +1,5 @@
+import { sanitizeRecipeTags } from './foodSafety';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // RECIPE DATABASE
 // A curated set of real, well-known recipes (mix international) with verified
@@ -62,7 +64,7 @@ export interface Recipe {
   mainIngredientTags: string[];
 }
 
-export const RECIPES: Recipe[] = [
+const RAW_RECIPES: Recipe[] = [
   {
     id: 'poulet-roti-legumes',
     name: 'Poulet rôti aux herbes et légumes racines',
@@ -416,7 +418,12 @@ export const RECIPES: Recipe[] = [
       'Laisser mijoter 20 minutes en remuant régulièrement jusqu\'à ce que les lentilles soient fondantes.',
       'Ajouter le lait de coco en fin de cuisson et rectifier l\'assaisonnement.',
     ],
-    perServing: { calories: 235, protein_g: 9.1, carbs_g: 25, fat_g: 12.7 },
+    perServing: {
+      calories: 229,
+      protein_g: 8.9,
+      carbs_g: 24,
+      fat_g: 12.5,
+    },
     mainIngredientTags: ['lentille', 'lait de coco', 'oignon', 'tomate'],
   },
   {
@@ -533,7 +540,12 @@ export const RECIPES: Recipe[] = [
       'Pour le houmous, mixer des pois chiches cuits avec tahini, citron et ail.',
       'Servir les falafels chauds accompagnés du houmous.',
     ],
-    perServing: { calories: 226, protein_g: 9.8, carbs_g: 30.1, fat_g: 8.6 },
+    perServing: {
+      calories: 210,
+      protein_g: 9.3,
+      carbs_g: 27.6,
+      fat_g: 8.1,
+    },
     mainIngredientTags: ['pois chiche', 'oignon', 'ail', 'tahini', 'citron'],
   },
   {
@@ -795,7 +807,12 @@ export const RECIPES: Recipe[] = [
       'Réchauffer les tortillas de maïs.',
       'Garnir les tortillas de viande, ananas, oignon et coriandre ciselée.',
     ],
-    perServing: { calories: 616, protein_g: 32.2, carbs_g: 50.9, fat_g: 32.3 },
+    perServing: {
+      calories: 610,
+      protein_g: 32,
+      carbs_g: 49.9,
+      fat_g: 32.1,
+    },
     mainIngredientTags: ['porc', 'ananas', 'tortilla', 'oignon'],
   },
   {
@@ -824,7 +841,12 @@ export const RECIPES: Recipe[] = [
       'Griller ou réchauffer les tortillas de maïs.',
       'Servir le guacamole avec les tortillas en accompagnement ou pour tremper.',
     ],
-    perServing: { calories: 398, protein_g: 7.5, carbs_g: 44.9, fat_g: 24.3 },
+    perServing: {
+      calories: 386,
+      protein_g: 7.1,
+      carbs_g: 42.8,
+      fat_g: 23.9,
+    },
     mainIngredientTags: ['avocat', 'citron', 'tomate', 'oignon', 'tortilla'],
   },
   {
@@ -881,7 +903,12 @@ export const RECIPES: Recipe[] = [
       'Napper de sauce enchilada et parsemer de fromage râpé.',
       'Cuire au four 20 minutes jusqu\'à ce que le fromage soit fondu et gratiné.',
     ],
-    perServing: { calories: 476, protein_g: 44.4, carbs_g: 36.5, fat_g: 16.7 },
+    perServing: {
+      calories: 470,
+      protein_g: 44.2,
+      carbs_g: 35.5,
+      fat_g: 16.5,
+    },
     mainIngredientTags: ['poulet', 'tortilla', 'tomate', 'fromage'],
   },
   {
@@ -1084,7 +1111,12 @@ export const RECIPES: Recipe[] = [
       'Laisser mijoter 15 minutes jusqu\'à ce que le poulet soit cuit.',
       'Ajouter la sauce poisson et le basilic thaï avant de servir avec du riz.',
     ],
-    perServing: { calories: 486, protein_g: 42.9, carbs_g: 14, fat_g: 30 },
+    perServing: {
+      calories: 474,
+      protein_g: 42.5,
+      carbs_g: 11.8,
+      fat_g: 29.6,
+    },
     mainIngredientTags: ['poulet', 'lait de coco', 'aubergine', 'basilic'],
   },
   {
@@ -1113,7 +1145,12 @@ export const RECIPES: Recipe[] = [
       'Répartir vermicelles, salade, menthe, carotte et concombre dans des bols.',
       'Ajouter le bœuf, arroser de sauce nuoc mam et parsemer de cacahuètes.',
     ],
-    perServing: { calories: 575, protein_g: 31.7, carbs_g: 66.4, fat_g: 18.7 },
+    perServing: {
+      calories: 533,
+      protein_g: 30.5,
+      carbs_g: 59.4,
+      fat_g: 17.3,
+    },
     mainIngredientTags: ['bœuf', 'vermicelle', 'salade', 'carotte', 'concombre'],
   },
   {
@@ -1142,7 +1179,12 @@ export const RECIPES: Recipe[] = [
       'Disposer les fines tranches de bœuf cru sur les nouilles.',
       'Verser le bouillon très chaud dessus (il va cuire le bœuf), garnir d\'oignon, coriandre et germes de soja.',
     ],
-    perServing: { calories: 483, protein_g: 23.5, carbs_g: 67.4, fat_g: 10.8 },
+    perServing: {
+      calories: 477,
+      protein_g: 23.3,
+      carbs_g: 66.4,
+      fat_g: 10.6,
+    },
     mainIngredientTags: ['bœuf', 'nouilles', 'bouillon', 'oignon'],
   },
   {
@@ -1341,7 +1383,12 @@ export const RECIPES: Recipe[] = [
       'Verser dans un bol et ajouter les fruits rouges.',
       'Arroser de miel avant de servir.',
     ],
-    perServing: { calories: 494, protein_g: 18.7, carbs_g: 79.2, fat_g: 12.6 },
+    perServing: {
+      calories: 486,
+      protein_g: 19.1,
+      carbs_g: 76.8,
+      fat_g: 12.7,
+    },
     mainIngredientTags: ['avoine', 'lait', 'fruits rouges', 'miel'],
   },
   {
@@ -1396,7 +1443,12 @@ export const RECIPES: Recipe[] = [
       'Ajouter le granola et les amandes effilées par-dessus.',
       'Servir immédiatement bien frais.',
     ],
-    perServing: { calories: 376, protein_g: 7.5, carbs_g: 61.4, fat_g: 12.7 },
+    perServing: {
+      calories: 366,
+      protein_g: 7.9,
+      carbs_g: 58.4,
+      fat_g: 12.8,
+    },
     mainIngredientTags: ['banane', 'fruits rouges', 'lait d\'amande', 'granola'],
   },
   {
@@ -2278,7 +2330,12 @@ export const RECIPES: Recipe[] = [
       'Ajouter les moules nettoyées, couvrir et cuire 5-6 minutes en secouant la casserole.',
       'Ajouter la crème et le persil ciselé, mélanger. Servir avec les frites.',
     ],
-    perServing: { calories: 671, protein_g: 62, carbs_g: 53.4, fat_g: 19.2 },
+    perServing: {
+      calories: 662,
+      protein_g: 61.8,
+      carbs_g: 51.9,
+      fat_g: 18.9,
+    },
     mainIngredientTags: ['moules', 'pomme de terre', 'crème'],
   },
   {
@@ -2591,7 +2648,12 @@ export const RECIPES: Recipe[] = [
       'Ajouter oignon rouge émincé finement, piment et coriandre ciselée.',
       'Assaisonner et servir bien frais immédiatement.',
     ],
-    perServing: { calories: 188, protein_g: 29.1, carbs_g: 16.3, fat_g: 2.4 },
+    perServing: {
+      calories: 175,
+      protein_g: 28.7,
+      carbs_g: 14.2,
+      fat_g: 2.1,
+    },
     mainIngredientTags: ['poisson', 'citron vert', 'oignon rouge'],
   },
   {
@@ -2792,7 +2854,12 @@ export const RECIPES: Recipe[] = [
       'Mariner le thon quelques minutes avec sauce soja et huile de sésame.',
       'Monter les bols avec riz, thon mariné, mangue et édamame.',
     ],
-    perServing: { calories: 693, protein_g: 43.8, carbs_g: 107.4, fat_g: 10.1 },
+    perServing: {
+      calories: 859,
+      protein_g: 42.5,
+      carbs_g: 106,
+      fat_g: 30.3,
+    },
     mainIngredientTags: ['thon', 'riz', 'mangue', 'édamame'],
   },
   {
@@ -2969,7 +3036,12 @@ export const RECIPES: Recipe[] = [
     'Étaler la pâte à pizza en disques très fins, tartiner de préparation à la viande.',
     'Cuire au four très chaud (250°C) 8-10 minutes jusqu\'à ce que les bords soient croustillants.',
     'Arroser de jus de citron et rouler avant de déguster.',
-  ], perServing: { calories: 487, protein_g: 29, carbs_g: 59.4, fat_g: 14.3 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 479,
+      protein_g: 28.7,
+      carbs_g: 57.9,
+      fat_g: 14,
+    }, mainIngredientTags: [
     'bœuf',
     'pâte à pizza',
     'tomate',
@@ -3108,7 +3180,12 @@ export const RECIPES: Recipe[] = [
     'Écraser les pommes de terre cuites avec le fromage pour la farce.',
     'Étaler la pâte, découper des disques, garnir et refermer en chaussons.',
     'Cuire à l\'eau bouillante 3-4 minutes puis faire dorer au beurre avec l\'oignon.',
-  ], perServing: { calories: 663, protein_g: 23.4, carbs_g: 97.2, fat_g: 20.2 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 551,
+      protein_g: 16.1,
+      carbs_g: 98.2,
+      fat_g: 10.2,
+    }, mainIngredientTags: [
     'farine',
     'pomme de terre',
     'fromage',
@@ -3129,7 +3206,12 @@ export const RECIPES: Recipe[] = [
     'Enrober généreusement le saumon de ce mélange, envelopper dans un film.',
     'Réfrigérer 24 à 48h en retournant le poisson à mi-parcours.',
     'Rincer, sécher, trancher finement et servir sur pain complet.',
-  ], perServing: { calories: 364, protein_g: 25.5, carbs_g: 29.4, fat_g: 15.3 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 358,
+      protein_g: 25.3,
+      carbs_g: 28.5,
+      fat_g: 15.1,
+    }, mainIngredientTags: [
     'saumon',
     'aneth',
     'pain complet',
@@ -3208,7 +3290,12 @@ export const RECIPES: Recipe[] = [
     'Mélanger farine, œuf, levure et un peu d\'eau pour obtenir une pâte épaisse.',
     'Incorporer la morue, le piment, le persil et l\'ail.',
     'Former des petites boules et frire dans l\'huile chaude jusqu\'à coloration dorée.',
-  ], perServing: { calories: 153, protein_g: 12.9, carbs_g: 21, fat_g: 1.5 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 147,
+      protein_g: 12.7,
+      carbs_g: 19.6,
+      fat_g: 1.6,
+    }, mainIngredientTags: [
     'morue',
     'farine',
   ] },
@@ -3248,7 +3335,12 @@ export const RECIPES: Recipe[] = [
     'Faire revenir oignon, poivron et tomate 8 minutes.',
     'Ajouter le lait de coco, porter à ébullition, ajouter le poisson.',
     'Mijoter 12-15 minutes, garnir de coriandre. Servir avec le riz.',
-  ], perServing: { calories: 634, protein_g: 38.2, carbs_g: 66, fat_g: 26.3 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 626,
+      protein_g: 38.7,
+      carbs_g: 63.4,
+      fat_g: 26.5,
+    }, mainIngredientTags: [
     'poisson',
     'lait de coco',
     'riz',
@@ -3401,7 +3493,12 @@ export const RECIPES: Recipe[] = [
     'Ajouter pommes de terre et chou-fleur coupés en morceaux, mélanger.',
     'Ajouter les tomates concassées, couvrir et mijoter 20-25 minutes.',
     'Servir avec le riz ou du pain naan.',
-  ], perServing: { calories: 324, protein_g: 7.2, carbs_g: 74.5, fat_g: 1.4 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 306,
+      protein_g: 6.6,
+      carbs_g: 71.4,
+      fat_g: 0.9,
+    }, mainIngredientTags: [
     'pomme de terre',
     'chou-fleur',
     'épices',
@@ -3526,7 +3623,12 @@ export const RECIPES: Recipe[] = [
     'Couper tomates et concombre en morceaux.',
     'Mélanger avec le pain, l\'oignon émincé, l\'huile et le vinaigre.',
     'Laisser reposer 15 minutes, parsemer de basilic avant de servir.',
-  ], perServing: { calories: 210, protein_g: 7.5, carbs_g: 39.4, fat_g: 2.6 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 318,
+      protein_g: 7.2,
+      carbs_g: 37.8,
+      fat_g: 15.8,
+    }, mainIngredientTags: [
     'pain',
     'tomate',
     'concombre',
@@ -3802,7 +3904,12 @@ export const RECIPES: Recipe[] = [
     'Griller le porc jusqu\'à belle coloration.',
     'Couper la baguette en deux, garnir de porc, carotte-radis marinés et coriandre.',
     'Arroser d\'un filet de sauce avant de refermer.',
-  ], perServing: { calories: 490, protein_g: 28, carbs_g: 34.9, fat_g: 25.2 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 465,
+      protein_g: 27.2,
+      carbs_g: 30.8,
+      fat_g: 24.4,
+    }, mainIngredientTags: [
     'pain',
     'porc',
     'carotte',
@@ -4024,7 +4131,12 @@ export const RECIPES: Recipe[] = [
     'Faire fondre le beurre dans une poêle chaude.',
     'Verser les œufs, laisser prendre 1-2 minutes puis parsemer de fromage.',
     'Replier l\'omelette en deux et servir immédiatement.',
-  ], perServing: { calories: 459, protein_g: 29.5, carbs_g: 8.8, fat_g: 34.5 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 423,
+      protein_g: 28.4,
+      carbs_g: 2.7,
+      fat_g: 33.4,
+    }, mainIngredientTags: [
     'œufs',
     'emmental',
     'herbes',
@@ -4148,7 +4260,12 @@ export const RECIPES: Recipe[] = [
     'Verser dans un contenant adapté au congélateur.',
     'Congeler au moins 4h, en remuant une fois à mi-parcours pour une texture plus onctueuse.',
     'Sortir 10 minutes avant de servir pour faciliter le service.',
-  ], perServing: { calories: 140, protein_g: 4.3, carbs_g: 24.4, fat_g: 3.6 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 185,
+      protein_g: 6.5,
+      carbs_g: 21.9,
+      fat_g: 9.2,
+    }, mainIngredientTags: [
     'yaourt',
     'fruits rouges',
     'miel',
@@ -4315,7 +4432,12 @@ export const RECIPES: Recipe[] = [
     'Ajouter les tomates concassées et de l\'eau, mijoter 35-40 minutes.',
     'Ajouter les pois chiches et le vermicelle, cuire 10 minutes de plus.',
     'Garnir de coriandre fraîche avant de servir.',
-  ], perServing: { calories: 528, protein_g: 33.3, carbs_g: 45.4, fat_g: 23.3 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 519,
+      protein_g: 33.8,
+      carbs_g: 42.8,
+      fat_g: 23.5,
+    }, mainIngredientTags: [
     'agneau',
     'pois chiches',
     'tomate',
@@ -4334,7 +4456,12 @@ export const RECIPES: Recipe[] = [
     'Mélanger le bœuf haché cru avec le beurre tiède et le berbéré.',
     'Bien assaisonner, mélanger jusqu\'à homogénéité.',
     'Servir avec le fromage frais et du pain injera si possible.',
-  ], perServing: { calories: 548, protein_g: 30.6, carbs_g: 2.9, fat_g: 45.5 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 524,
+      protein_g: 25.3,
+      carbs_g: 3.3,
+      fat_g: 45.2,
+    }, mainIngredientTags: [
     'bœuf',
     'beurre épicé',
     'fromage',
@@ -4412,7 +4539,12 @@ export const RECIPES: Recipe[] = [
     'Faire revenir longuement les herbes hachées finement dans l\'huile.',
     'Ajouter la viande, les haricots, le citron, couvrir d\'eau.',
     'Mijoter à couvert 1h-1h15 à feu doux. Servir avec le riz.',
-  ], perServing: { calories: 788, protein_g: 45.1, carbs_g: 84.1, fat_g: 31 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 668,
+      protein_g: 41.6,
+      carbs_g: 63.6,
+      fat_g: 27.3,
+    }, mainIngredientTags: [
     'agneau',
     'herbes',
     'riz',
@@ -4526,7 +4658,12 @@ export const RECIPES: Recipe[] = [
     'Mélanger viande hachée, oignon, gingembre, ail et coriandre pour la farce.',
     'Garnir chaque disque, plisser et refermer en petits sacs.',
     'Cuire à la vapeur 12-15 minutes.',
-  ], perServing: { calories: 525, protein_g: 23.4, carbs_g: 65.4, fat_g: 18 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 516,
+      protein_g: 23.1,
+      carbs_g: 63.9,
+      fat_g: 17.7,
+    }, mainIngredientTags: [
     'farine',
     'porc',
     'gingembre',
@@ -4781,7 +4918,12 @@ export const RECIPES: Recipe[] = [
     'Tartiner de fromage blanc.',
     'Répartir lardons et oignon émincé.',
     'Cuire 10-12 minutes jusqu\'à ce que les bords soient bien dorés.',
-  ], perServing: { calories: 670, protein_g: 29.6, carbs_g: 55.2, fat_g: 36.4 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 520,
+      protein_g: 19.9,
+      carbs_g: 56.6,
+      fat_g: 23,
+    }, mainIngredientTags: [
     'pâte',
     'fromage blanc',
     'lardons',
@@ -4843,7 +4985,12 @@ export const RECIPES: Recipe[] = [
     'Faire mijoter les tomates concassées 15 minutes avec un peu d\'ail.',
     'Cuire les pâtes al dente, mélanger avec la sauce tomate et l\'aubergine.',
     'Parsemer de ricotta salée râpée et de basilic frais.',
-  ], perServing: { calories: 404, protein_g: 15.9, carbs_g: 76.9, fat_g: 4.7 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 395,
+      protein_g: 15.6,
+      carbs_g: 75.3,
+      fat_g: 4.4,
+    }, mainIngredientTags: [
     'pâtes',
     'aubergine',
     'tomate',
@@ -4944,7 +5091,12 @@ export const RECIPES: Recipe[] = [
     'Faire dorer dans le beurre chaud 2-3 minutes par côté.',
     'Réserver le poisson, faire noisette le reste du beurre avec un filet de citron.',
     'Napper le poisson de ce beurre et de persil ciselé.',
-  ], perServing: { calories: 435, protein_g: 36.2, carbs_g: 17.6, fat_g: 24.1 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 417,
+      protein_g: 35.7,
+      carbs_g: 14.7,
+      fat_g: 23.5,
+    }, mainIngredientTags: [
     'poisson',
     'beurre',
     'citron',
@@ -5047,7 +5199,12 @@ export const RECIPES: Recipe[] = [
     'Tartiner de fromage frais.',
     'Garnir de saumon fumé.',
     'Parsemer de câpres et d\'aneth avant de refermer.',
-  ], perServing: { calories: 498, protein_g: 31.2, carbs_g: 49.5, fat_g: 18.6 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 470,
+      protein_g: 24.8,
+      carbs_g: 49.9,
+      fat_g: 18.2,
+    }, mainIngredientTags: [
     'pain',
     'saumon fumé',
     'fromage frais',
@@ -5175,7 +5332,12 @@ export const RECIPES: Recipe[] = [
     'Battre le fromage frais avec le sucre, incorporer les œufs un à un.',
     'Verser sur le fond biscuité.',
     'Cuire au four 50-55 minutes à 160°C, laisser refroidir puis réfrigérer plusieurs heures.',
-  ], perServing: { calories: 465, protein_g: 20.3, carbs_g: 33.2, fat_g: 28.6 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 412,
+      protein_g: 8.3,
+      carbs_g: 34,
+      fat_g: 27.8,
+    }, mainIngredientTags: [
     'fromage frais',
     'biscuits',
     'œufs',
@@ -5324,7 +5486,12 @@ export const RECIPES: Recipe[] = [
     'Émietter la feta par-dessus.',
     'Assaisonner d\'huile d\'olive et de jus de citron.',
     'Mélanger délicatement et servir frais.',
-  ], perServing: { calories: 240, protein_g: 15.9, carbs_g: 29.1, fat_g: 7.6 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 355,
+      protein_g: 15.8,
+      carbs_g: 27.7,
+      fat_g: 21.1,
+    }, mainIngredientTags: [
     'lentilles',
     'feta',
     'tomate',
@@ -5347,7 +5514,12 @@ export const RECIPES: Recipe[] = [
     'Cuire le riz, laisser tiédir.',
     'Poêler légèrement le tofu mariné.',
     'Monter les bols avec riz, tofu, légumes, parsemer de graines de sésame.',
-  ], perServing: { calories: 652, protein_g: 33.5, carbs_g: 95.7, fat_g: 16.7 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 817,
+      protein_g: 32.1,
+      carbs_g: 94.4,
+      fat_g: 37,
+    }, mainIngredientTags: [
     'tofu',
     'riz',
     'avocat',
@@ -5493,7 +5665,12 @@ export const RECIPES: Recipe[] = [
     'Égoutter le thon, couper les légumes.',
     'Mélanger pâtes, thon et légumes.',
     'Assaisonner d\'huile d\'olive et de vinaigre.',
-  ], perServing: { calories: 490, protein_g: 29.3, carbs_g: 78.1, fat_g: 5.6 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 606,
+      protein_g: 29.3,
+      carbs_g: 78,
+      fat_g: 19.1,
+    }, mainIngredientTags: [
     'pâtes',
     'thon',
     'légumes',
@@ -5514,7 +5691,12 @@ export const RECIPES: Recipe[] = [
     'Battre les œufs, saler, poivrer, ajouter le persil.',
     'Verser sur les champignons, laisser prendre à feu doux.',
     'Replier et servir chaud.',
-  ], perServing: { calories: 414, protein_g: 24.1, carbs_g: 11.7, fat_g: 31.5 }, mainIngredientTags: [
+  ], perServing: {
+      calories: 379,
+      protein_g: 23.1,
+      carbs_g: 5.9,
+      fat_g: 30.4,
+    }, mainIngredientTags: [
     'œufs',
     'champignon',
   ] },
@@ -6920,7 +7102,12 @@ export const RECIPES: Recipe[] = [
       'Ajouter les tortillas croustillantes dans la salsa et mélanger rapidement sans les détremper.',
       'Répartir dans les assiettes, garnir de poulet effiloché, crème, fromage émietté, oignon rouge et coriandre.'
     ],
-    perServing: { calories: 480, protein_g: 32, carbs_g: 42, fat_g: 20 },
+    perServing: {
+      calories: 580,
+      protein_g: 40,
+      carbs_g: 55,
+      fat_g: 22,
+    },
     mainIngredientTags: ['tortilla de maïs', 'poulet', 'salsa verte'],
   },
   {
@@ -7088,7 +7275,12 @@ export const RECIPES: Recipe[] = [
       'Incorporer les blancs d\'œufs légèrement battus puis le beurre noisette.',
       'Verser dans des moules à financiers, cuire 15 à 18 minutes jusqu\'à ce qu\'ils soient dorés.'
     ],
-    perServing: { calories: 260, protein_g: 5, carbs_g: 20, fat_g: 18 },
+    perServing: {
+      calories: 318,
+      protein_g: 6.5,
+      carbs_g: 23,
+      fat_g: 22,
+    },
     mainIngredientTags: ['amande', 'beurre', 'œuf'],
   },
   {
@@ -7115,7 +7307,17 @@ export const RECIPES: Recipe[] = [
       'Mélanger la majeure partie du lait de coco sucré au riz chaud, laisser reposer 15 minutes.',
       'Servir avec des tranches de mangue et napper du reste de lait de coco.'
     ],
-    perServing: { calories: 340, protein_g: 4, carbs_g: 58, fat_g: 11 },
+    perServing: {
+      calories: 490,
+      protein_g: 6,
+      carbs_g: 80,
+      fat_g: 18,
+    },
     mainIngredientTags: ['riz gluant', 'mangue', 'lait de coco'],
   },
 ];
+
+// Tags are made safe against the ingredient list at load time (see
+// foodSafety.ts): an allergen present in the ingredients is always listed,
+// and a diet tag an ingredient contradicts is always removed.
+export const RECIPES: Recipe[] = RAW_RECIPES.map(sanitizeRecipeTags);

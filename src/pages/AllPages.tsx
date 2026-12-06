@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { Dumbbell, CircleAlert as AlertCircle, Activity } from 'lucide-react';
@@ -242,10 +242,8 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
   const hasRedFlags = useMemo(() => detectRedFlags(form.health_notes).length > 0, [form.health_notes]);
   const mobiliteReduiteActive = useMemo(() => detectHealthCategories(form.health_notes).includes('mobilite_reduite'), [form.health_notes]);
 
-  // Any edit to the health text invalidates a previous confirmation.
-  useEffect(() => {
-    setClearanceConfirmee(false);
-  }, [form.health_notes]);
+  // Any edit to the health text invalidates a previous confirmation (done in
+  // the textarea's change handler).
 
   const ETAPES = ['Profil', 'Sport', 'Objectifs', 'Activité', 'Mobilité', 'Récap'];
   const progres = (etape / (ETAPES.length - 1)) * 100;
@@ -596,7 +594,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
                   </p>
                 </div>
                 <label htmlFor="onboarding_health_notes" className="sr-only">Blessures ou limitations physiques</label>
-                <textarea id="onboarding_health_notes" value={form.health_notes} onChange={e => setForm(f => ({ ...f, health_notes: e.target.value }))} placeholder="Blessures ou limitations physiques (optionnel)" rows={3} maxLength={500} className="input resize-none" />
+                <textarea id="onboarding_health_notes" value={form.health_notes} onChange={e => { setClearanceConfirmee(false); setForm(f => ({ ...f, health_notes: e.target.value })); }} placeholder="Blessures ou limitations physiques (optionnel)" rows={3} maxLength={500} className="input resize-none" />
                 <div className="mt-2">
                   <HealthNotesFeedback
                     healthIssues={form.health_notes}

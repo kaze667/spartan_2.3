@@ -121,7 +121,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
   const [flash, setFlash] = useState<'work' | 'rest' | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const soundOnRef = useRef(soundOn);
-  soundOnRef.current = soundOn;
+  useEffect(() => { soundOnRef.current = soundOn; }, [soundOn]);
 
   useEffect(() => {
     if (!user) return;
@@ -485,6 +485,9 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
               <p className="text-4xl font-black" style={{ color: '#4de8ff' }}>{currentExercise.reps}</p>
             )}
 
+            {currentExercise.intensite && (
+              <p className="text-xs font-semibold" style={{ color: '#4de8ff' }}>Effort : {currentExercise.intensite}</p>
+            )}
             {instructions && (
               <p className="text-xs leading-relaxed max-w-md mx-auto" style={{ color: '#a07840' }}>{instructions}</p>
             )}
