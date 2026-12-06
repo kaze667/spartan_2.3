@@ -1,94 +1,177 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { TrendingUp, Zap, Clock, Flame, Target, Activity, Apple, ArrowRight, Waves, CircleCheck, PlayCircle } from 'lucide-react';
-import { DISCIPLINES_SPORT } from '../lib/programTemplates';
+import { Play, Flame, Waves, CircleCheck, ArrowRight } from 'lucide-react';
+import type { Semaine, Seance } from '../lib/programTemplates';
+import { findTodaysSession, getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
+import { getExerciseMeta, type VolumeMuscle } from '../lib/exerciseMeta';
 import type { RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
+import { Meander, ShieldRing } from '../components/Hud';
 
-interface Stats {
-  totalSeances: number;
-  exercicesDistincts: number;
-  cetteSeamaine: number;
-}
+// ─────────────────────────────────────────────────────────────────────────────
+// TABLEAU DE BORD "COCKPIT" (maquette validée, décembre 2026)
+// Toutes les valeurs affichées viennent des données réelles : programme
+// actif, journal d'entraînement, plan et journal nutritionnels. Rien n'est
+// inventé : un bloc sans données affiche un état vide qui dit quoi faire.
+// ─────────────────────────────────────────────────────────────────────────────
 
 interface Profile {
   full_name: string;
   physical_goal: string;
-  sport_discipline: string;
-  sport_objectives: string[];
   weight_kg: number | null;
   target_weight_kg: number | null;
 }
 
-interface ExercisePerformance {
-  exercise_name: string;
+interface Programme {
+  weeks: Semaine[];
+  duration_weeks: number;
+  created_at: string;
 }
 
-interface NutritionToday {
-  targetCalories: number | null;
-  consumedCalories: number;
+interface Plan {
+  daily_calories: number;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
 }
 
-interface MobiliteAujourdhui {
-  enabled: boolean;
-  faitAujourdhui: boolean;
-  routine: RoutineMobilite | null;
-}
+interface Totaux { calories: number; protein_g: number; carbs_g: number; fat_g: number }
+
+interface Journal { exercise_name: string; training_date: string }
+
+interface StreakRow { current_streak: number; longest_streak: number; last_workout_date: string }
+
+const GOAL_LABELS: Record<string, string> = {
+  perte_de_poids: 'Perte de poids',
+  prise_de_masse: 'Prise de muscle',
+  recomposition_corporelle: 'Recomposition',
+  endurance: 'Endurance',
+  force: 'Force',
+  sante_generale: 'Santé générale',
+};
+
+const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+// Muscles suivis dans le bloc volume, avec la zone cible hebdomadaire.
+// 10 à 20 séries par muscle et par semaine : fourchette où l'hypertrophie
+// est la plus nette dans les méta-analyses (Schoenfeld, Ogborn et Krieger
+// 2017 ; Baz-Valle 2022). Les petits muscles déjà très sollicités par les
+// mouvements composés ont une cible plus basse.
+const MUSCLES_SUIVIS: { nom: string; muscles: VolumeMuscle[]; cible: [number, number] }[] = [
+  { nom: 'Pectoraux', muscles: ['Pectoraux'], cible: [10, 20] },
+  { nom: 'Dos', muscles: ['Dos'], cible: [10, 20] },
+  { nom: 'Quadriceps', muscles: ['Quadriceps'], cible: [10, 20] },
+  { nom: 'Ischios', muscles: ['Ischio-jambiers'], cible: [10, 20] },
+  { nom: 'Fessiers', muscles: ['Fessiers'], cible: [8, 16] },
+  { nom: 'Épaules', muscles: ['Épaules'], cible: [8, 16] },
+  { nom: 'Bras', muscles: ['Biceps', 'Triceps'], cible: [6, 14] },
+];
+const ECHELLE_SERIES = 25;
 
 function suggestedMealSlotLabel(): string {
   const hour = new Date().getHours();
-  if (hour < 10) return 'Petit-déjeuner';
-  if (hour < 14) return 'Déjeuner';
-  if (hour < 18) return 'Collation';
-  return 'Dîner';
+  if (hour < 10) return 'petit-déjeuner';
+  if (hour < 14) return 'déjeuner';
+  if (hour < 18) return 'collation';
+  return 'dîner';
 }
 
-function StatSkeleton() {
-  return (
-    <div className="card animate-pulse">
-      <div className="w-8 h-8 rounded-lg mb-3" style={{ background: 'rgba(255,255,255,0.04)' }} />
-      <div className="h-3 w-24 rounded mb-2" style={{ background: 'rgba(255,255,255,0.04)' }} />
-      <div className="h-8 w-16 rounded" style={{ background: 'rgba(255,255,255,0.04)' }} />
-    </div>
-  );
+function isoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
 }
 
-const CONSEILS_PAR_DISCIPLINE: Record<string, string[]> = {
-  musculation: [
-    'Enregistrez vos charges après chaque séance pour tracker la progression',
-    'La surcharge progressive est la clé : augmentez de 2,5 kg dès que vous atteignez la fourchette haute',
-    'Dormez 7-9 h : 80 % de la croissance musculaire se fait la nuit',
-  ],
-  football: [
-    'Travaillez l\'explosivité en début de séance, quand le système nerveux est frais',
-    'La prévention des ischio-jambiers est prioritaire — intégrez les Nordic Hamstrings',
-    'Hydratez-vous avant, pendant et après — même un déficit de 2 % impacte la performance',
-  ],
-  running: [
-    'Respectez la règle 80/20 : 80 % de vos courses en zone 2 (facile), 20 % en intensité',
-    'Le renforcement musculaire 2×/sem réduit les blessures de 30 % chez les coureurs',
-    'Progressez graduellement : +10 % de volume max par semaine',
-  ],
-  arts_martiaux: [
-    'La force fonctionnelle prime sur la masse — choisissez les exercices polyarticulaires',
-    'Priorisez la récupération : votre pratique technique doit rester au top',
-    'Travaillez la mobilité des hanches pour améliorer vos techniques de jambe',
-  ],
-  default: [
-    'Maintenez la régularité dans vos entraînements',
-    'Enregistrez vos performances après chaque séance',
-    'Progressez graduellement, semaine après semaine',
-  ],
-};
+function debutSemaine(d: Date): Date {
+  const x = new Date(d);
+  const jour = (x.getDay() + 6) % 7; // lundi = 0
+  x.setDate(x.getDate() - jour);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
 
-export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided }: { onNavigateNutrition?: () => void; onNavigateMobility?: () => void; onNavigateGuided?: () => void }) {
+function formatReps(reps: string): string {
+  return reps.replace(/(\d)\s*-\s*(\d)/, '$1 à $2');
+}
+
+function totalSeries(s: Seance): number {
+  return s.exercises.reduce((n, e) => n + Math.max(1, e.sets), 0);
+}
+
+function effortCible(s: Seance): string | null {
+  for (const e of s.exercises) {
+    const m = e.intensite?.match(/RIR\s*\d+(\s*[-à]\s*\d+)?/i);
+    if (m) return m[0].replace(/\s+/g, ' ');
+  }
+  return null;
+}
+
+// Séries hebdomadaires par muscle : une série compte pleinement pour les
+// muscles principaux de l'exercice et pour moitié pour les secondaires.
+function volumeParMuscle(semaine: Semaine | undefined): Map<VolumeMuscle, number> {
+  const v = new Map<VolumeMuscle, number>();
+  if (!semaine) return v;
+  for (const s of semaine.sessions) {
+    for (const e of s.exercises) {
+      const meta = getExerciseMeta(e.name);
+      const n = Math.max(1, e.sets);
+      for (const m of meta.primary) v.set(m, (v.get(m) ?? 0) + n);
+      for (const m of meta.secondary) v.set(m, (v.get(m) ?? 0) + n * 0.5);
+    }
+  }
+  return v;
+}
+
+function prochaineSeance(semaines: Semaine[], semaineCourante: number, today: Date): { jour: string; seance: Seance } | null {
+  const idxAujourdhui = JOURS.indexOf(getFrenchDayName(today));
+  const cette = semaines.find(w => w.week_number === semaineCourante);
+  const suivante = semaines.find(w => w.week_number === semaineCourante + 1) ?? cette;
+  const apres = (cette?.sessions ?? [])
+    .filter(s => JOURS.indexOf(s.day) > idxAujourdhui)
+    .sort((a, b) => JOURS.indexOf(a.day) - JOURS.indexOf(b.day))[0];
+  if (apres) return { jour: apres.day, seance: apres };
+  const premiere = [...(suivante?.sessions ?? [])].sort((a, b) => JOURS.indexOf(a.day) - JOURS.indexOf(b.day))[0];
+  return premiere ? { jour: premiere.day, seance: premiere } : null;
+}
+
+function regrouperPhases(semaines: Semaine[]): { theme: string; debut: number; fin: number }[] {
+  const phases: { theme: string; debut: number; fin: number }[] = [];
+  for (const w of [...semaines].sort((a, b) => a.week_number - b.week_number)) {
+    const derniere = phases[phases.length - 1];
+    if (derniere && derniere.theme === w.theme) derniere.fin = w.week_number;
+    else phases.push({ theme: w.theme, debut: w.week_number, fin: w.week_number });
+  }
+  return phases;
+}
+
+function semainesTexte(debut: number, fin: number): string {
+  if (debut === fin) return `semaine ${debut}`;
+  if (fin === debut + 1) return `semaines ${debut} et ${fin}`;
+  return `semaines ${debut} à ${fin}`;
+}
+
+const NF = new Intl.NumberFormat('fr-FR');
+
+function Skeleton({ h }: { h: number }) {
+  return <div className="hud animate-pulse" style={{ height: h }} />;
+}
+
+interface DashboardProps {
+  onNavigateNutrition?: () => void;
+  onNavigateMobility?: () => void;
+  onNavigateGuided?: () => void;
+  onNavigateProgram?: () => void;
+  onNavigateBuilder?: () => void;
+}
+
+export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateProgram, onNavigateBuilder }: DashboardProps) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [poidsDepart, setPoidsDepart] = useState<number | null>(null);
-  const [stats, setStats] = useState<Stats>({ totalSeances: 0, exercicesDistincts: 0, cetteSeamaine: 0 });
-  const [nutritionToday, setNutritionToday] = useState<NutritionToday>({ targetCalories: null, consumedCalories: 0 });
-  const [mobilite, setMobilite] = useState<MobiliteAujourdhui | null>(null);
+  const [programme, setProgramme] = useState<Programme | null>(null);
+  const [journal, setJournal] = useState<Journal[]>([]);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [mange, setMange] = useState<Totaux>({ calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
+  const [mobilite, setMobilite] = useState<{ faitAujourdhui: boolean; routine: RoutineMobilite | null } | null>(null);
+  const [streak, setStreak] = useState<StreakRow | null>(null);
   const [encouragement, setEncouragement] = useState('');
   const [loading, setLoading] = useState(true);
   const [erreur, setErreur] = useState('');
@@ -97,38 +180,34 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
     if (!user) return;
     setErreur('');
     try {
-      const today = new Date().toISOString().slice(0, 10);
-      const [{ data: prof }, { data: toutes }, semaineRes, { data: premierLog }, { data: plan }, { data: repasJour }, { data: routineMobilite }, { data: streak }] = await Promise.all([
-        supabase.from('profiles').select('full_name, physical_goal, sport_discipline, sport_objectives, weight_kg, target_weight_kg').eq('id', user.id).maybeSingle(),
-        supabase.from('exercise_performances').select('exercise_name', { count: 'exact' }).eq('user_id', user.id),
-        supabase.from('exercise_performances').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte('training_date', (() => { const d = new Date(); d.setDate(d.getDate() - 7); return d.toISOString().split('T')[0]; })()),
-        supabase.from('progress_logs').select('weight_kg').eq('user_id', user.id).not('weight_kg', 'is', null).order('logged_at', { ascending: true }).limit(1).maybeSingle(),
-        supabase.from('calorie_plans').select('daily_calories').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-        supabase.from('meal_log_entries').select('calories').eq('user_id', user.id).eq('log_date', today),
+      const today = isoDate(new Date());
+      const [{ data: prof }, { data: perfs }, { data: prog }, { data: planRow }, { data: repas }, { data: routine }, { data: streakRow }] = await Promise.all([
+        supabase.from('profiles').select('full_name, physical_goal, weight_kg, target_weight_kg').eq('id', user.id).maybeSingle(),
+        supabase.from('exercise_performances').select('exercise_name, training_date').eq('user_id', user.id),
+        supabase.from('training_programs').select('program_data, duration_weeks, created_at').eq('user_id', user.id).eq('is_active', true).maybeSingle(),
+        supabase.from('calorie_plans').select('daily_calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('meal_log_entries').select('calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).eq('log_date', today),
         supabase.from('mobility_routines').select('enabled, routine_data, last_completed_at').eq('user_id', user.id).maybeSingle(),
         supabase.from('workout_streaks').select('current_streak, longest_streak, last_workout_date').eq('user_id', user.id).maybeSingle(),
       ]);
 
       setProfile(prof);
-      setPoidsDepart(premierLog?.weight_kg ?? prof?.weight_kg ?? null);
-      const nomDistincts = new Set((toutes ?? []).map((p: ExercisePerformance) => p.exercise_name)).size;
-      setStats({
-        totalSeances: toutes?.length ?? 0,
-        exercicesDistincts: nomDistincts,
-        cetteSeamaine: semaineRes.count ?? 0,
-      });
-      setNutritionToday({
-        targetCalories: plan?.daily_calories ?? null,
-        consumedCalories: (repasJour ?? []).reduce((sum: number, r: { calories: number }) => sum + Number(r.calories), 0),
-      });
-      setMobilite(routineMobilite?.enabled ? {
-        enabled: true,
-        faitAujourdhui: routineMobilite.last_completed_at === today,
-        routine: routineMobilite.routine_data,
-      } : null);
-      setEncouragement(pickEncouragement(contextFromStreak(streak, today), user.id));
+      setJournal(perfs ?? []);
+      setProgramme(prog?.program_data?.weeks?.length
+        ? { weeks: prog.program_data.weeks, duration_weeks: prog.duration_weeks, created_at: prog.created_at }
+        : null);
+      setPlan(planRow ?? null);
+      setMange((repas ?? []).reduce((acc: Totaux, r: Partial<Totaux>) => ({
+        calories: acc.calories + Number(r.calories ?? 0),
+        protein_g: acc.protein_g + Number(r.protein_g ?? 0),
+        carbs_g: acc.carbs_g + Number(r.carbs_g ?? 0),
+        fat_g: acc.fat_g + Number(r.fat_g ?? 0),
+      }), { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }));
+      setMobilite(routine?.enabled ? { faitAujourdhui: routine.last_completed_at === today, routine: routine.routine_data } : null);
+      setStreak(streakRow ?? null);
+      setEncouragement(pickEncouragement(contextFromStreak(streakRow, today), user.id));
     } catch {
-      setErreur('Impossible de charger les données. Vérifiez votre connexion.');
+      setErreur('Impossible de charger les données. Vérifie ta connexion.');
     } finally {
       setLoading(false);
     }
@@ -137,231 +216,320 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional fetch-on-mount; the lint rule flags this call site even when no setState happens synchronously before the first await
   useEffect(() => { chargerDonnees(); }, [chargerDonnees]);
 
-  const disciplineLabel = DISCIPLINES_SPORT.find(d => d.value === profile?.sport_discipline)?.label;
-  const conseils = CONSEILS_PAR_DISCIPLINE[profile?.sport_discipline ?? ''] ?? CONSEILS_PAR_DISCIPLINE.default;
+  const now = useMemo(() => new Date(), []);
 
-  const STATS = [
-    { icone: <TrendingUp className="w-5 h-5" />, label: 'Total séances', valeur: stats.totalSeances, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.10)' },
-    { icone: <Zap className="w-5 h-5" />, label: 'Cette semaine', valeur: stats.cetteSeamaine, couleur: '#c8a060', bg: 'rgba(160,120,64,0.12)' },
-    { icone: <Clock className="w-5 h-5" />, label: 'Exercices pratiqués', valeur: stats.exercicesDistincts, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.08)' },
-  ];
+  // Une "séance" = un jour d'entraînement enregistré, pas une ligne
+  // d'exercice (l'ancien compteur additionnait chaque exercice).
+  const stats = useMemo(() => {
+    const jours = new Set(journal.map(j => j.training_date));
+    const lundi = isoDate(debutSemaine(now));
+    const ilYa30 = isoDate(new Date(now.getTime() - 30 * 86_400_000));
+    const premiereFois = new Map<string, string>();
+    for (const j of journal) {
+      const d = premiereFois.get(j.exercise_name);
+      if (!d || j.training_date < d) premiereFois.set(j.exercise_name, j.training_date);
+    }
+    const dates = [...jours].sort();
+    return {
+      totalSeances: jours.size,
+      depuis: dates[0] ?? null,
+      cetteSemaine: [...jours].filter(d => d >= lundi).length,
+      exercices: premiereFois.size,
+      nouveaux: [...premiereFois.values()].filter(d => d >= ilYa30).length,
+    };
+  }, [journal, now]);
+
+  const semaineCourante = programme ? getCurrentWeekNumber(programme.created_at, programme.duration_weeks, now) : null;
+  const semaine = programme?.weeks.find(w => w.week_number === semaineCourante);
+  const duJour = programme ? findTodaysSession(programme.weeks, programme.duration_weeks, programme.created_at, now) : null;
+  const prochaine = programme && semaineCourante ? prochaineSeance(programme.weeks, semaineCourante, now) : null;
+  const seancesParSemaine = semaine?.sessions.length ?? 0;
+  const jourProgramme = programme ? Math.max(1, Math.floor((now.getTime() - new Date(programme.created_at).getTime()) / 86_400_000) + 1) : null;
+  const phases = programme ? regrouperPhases(programme.weeks) : [];
+  const volume = useMemo(() => volumeParMuscle(semaine), [semaine]);
+
+  const hier = isoDate(new Date(now.getTime() - 86_400_000));
+  const serieJours = streak && (streak.last_workout_date === isoDate(now) || streak.last_workout_date === hier) ? streak.current_streak : 0;
+
+  const seanceAffichee = duJour?.session ?? prochaine?.seance ?? null;
+  const effort = seanceAffichee ? effortCible(seanceAffichee) : null;
+
+  const volumeLignes = MUSCLES_SUIVIS.map(m => ({
+    ...m,
+    series: Math.round(m.muscles.reduce((n, mu) => n + (volume.get(mu) ?? 0), 0)),
+  })).filter(m => m.series > 0);
+  const enRetrait = volumeLignes.filter(m => m.series < m.cible[0]);
+
+  const dateFr = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const finCycle = programme ? new Date(new Date(programme.created_at).getTime() + programme.duration_weeks * 7 * 86_400_000) : null;
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div>
-        <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>
-          Bienvenue, {profile?.full_name || 'Guerrier'}
-        </h1>
-        {encouragement && (
-          <p className="text-sm mt-1.5" style={{ color: '#8083a9' }}>{encouragement}</p>
-        )}
-        <div className="flex flex-wrap items-center gap-3 mt-2">
-          {disciplineLabel && (
-            <span className="badge">
-              <Activity className="w-3 h-3" />
-              {disciplineLabel}
-            </span>
-          )}
+    <div className="flex flex-col gap-5 animate-fade-in">
+      <header className="flex flex-wrap justify-between items-end gap-4">
+        <div>
+          <p className="hud-lbl" style={{ color: '#a07840' }}>
+            {jourProgramme && semaineCourante && programme
+              ? `Programme en cours, jour ${jourProgramme} · semaine ${semaineCourante} sur ${programme.duration_weeks}`
+              : now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+          </p>
+          <h1 className="font-display mt-2 mb-1.5" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>
+            Bienvenue, {profile?.full_name || 'Guerrier'}
+          </h1>
+          {encouragement && <p className="text-sm m-0" style={{ color: '#a4a7c2' }}>{encouragement}</p>}
+        </div>
+        <div className="flex gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded" style={{ border: '1px solid #6a4c20', background: '#0c0e15' }}>
+            <Flame className="w-[18px] h-[18px]" style={{ color: '#e0c080' }} aria-hidden="true" />
+            <div>
+              <p className="hud-lbl">Série</p>
+              <p className="hud-num m-0 mt-1" style={{ fontSize: 22, color: '#e0c080' }}>{serieJours} jour{serieJours > 1 ? 's' : ''}</p>
+            </div>
+          </div>
           {profile?.physical_goal && (
-            <span className="badge-steel">
-              <Target className="w-3 h-3" />
-              {profile.physical_goal.replace(/_/g, ' ')}
-            </span>
+            <div className="px-3.5 py-2.5 rounded" style={{ border: '1px solid #1f2535', background: '#0c0e15' }}>
+              <p className="hud-lbl">Objectif</p>
+              <p className="m-0 mt-1.5 text-sm font-semibold" style={{ color: '#f0f2fa' }}>{GOAL_LABELS[profile.physical_goal] ?? profile.physical_goal.replace(/_/g, ' ')}</p>
+            </div>
           )}
         </div>
-      </div>
+      </header>
 
       {erreur && (
-        <div role="alert" className="p-4 rounded-xl text-sm font-medium" style={{ background: 'rgba(200,100,0,0.10)', border: '1px solid rgba(200,100,0,0.25)', color: '#e0a060' }}>
+        <div role="alert" className="p-4 rounded text-sm font-medium flex items-center justify-between gap-3" style={{ background: 'rgba(200,100,0,0.10)', border: '1px solid rgba(200,100,0,0.25)', color: '#e0a060' }}>
           {erreur}
+          <button onClick={chargerDonnees} className="underline text-xs font-semibold">Réessayer</button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {loading
-          ? [1, 2, 3].map(k => <StatSkeleton key={k} />)
-          : STATS.map(s => (
-              <div key={s.label} className="card">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="p-2 rounded-lg" style={{ background: s.bg, color: s.couleur }}>
-                    {s.icone}
-                  </div>
+      <Meander />
+
+      {/* Séance du jour */}
+      {loading ? <Skeleton h={300} /> : !programme ? (
+        <section className="hud flex flex-col gap-4" aria-label="Séance du jour">
+          <p className="hud-lbl" style={{ color: '#4de8ff' }}>Séance du jour</p>
+          <h2 className="font-display m-0" style={{ fontSize: 26, color: '#f0f2fa' }}>Aucun programme actif</h2>
+          <p className="text-sm m-0" style={{ color: '#a4a7c2' }}>Génère un programme adapté à tes jours, ton niveau et ton objectif : la séance du jour apparaîtra ici.</p>
+          {onNavigateBuilder && <div><button onClick={onNavigateBuilder} className="hud-btn-bronze">Créer mon programme</button></div>}
+        </section>
+      ) : (
+        <section className="hud grid overflow-hidden" style={{ padding: 0, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }} aria-label="Séance du jour">
+          <div className="flex flex-col gap-4" style={{ padding: '26px 28px', borderRight: '1px solid #1a1f2d' }}>
+            <div className="flex justify-between items-center gap-3 flex-wrap">
+              <p className="hud-lbl" style={{ color: '#4de8ff' }}>{duJour ? 'Séance du jour' : 'Repos aujourd\'hui'}</p>
+              {semaine && <p className="m-0 text-xs font-semibold" style={{ color: '#a4a7c2' }}>Semaine {semaineCourante} sur {programme.duration_weeks}, phase {semaine.theme}</p>}
+            </div>
+            {seanceAffichee ? (
+              <>
+                <div>
+                  {!duJour && prochaine && <p className="m-0 mb-1 text-sm" style={{ color: '#8d90ad' }}>Prochaine séance : {prochaine.jour.toLowerCase()}</p>}
+                  <h2 className="font-display m-0" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.15, color: '#f0f2fa' }}>{seanceAffichee.session_type}</h2>
                 </div>
-                <p className="stat-label">{s.label}</p>
-                <p className="stat-value mt-1" style={{ color: s.couleur }}>{s.valeur}</p>
-              </div>
-            ))}
-      </div>
-
-      <button onClick={onNavigateGuided} className="card w-full text-left transition-all hover:opacity-90" style={{ cursor: onNavigateGuided ? 'pointer' : 'default', borderColor: 'rgba(0,200,255,0.25)' }}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg" style={{ background: 'rgba(0,200,255,0.10)', color: '#4de8ff' }}>
-              <PlayCircle className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="font-bold" style={{ color: '#f0f2fa' }}>Démarrer une séance guidée</p>
-              <p className="text-xs mt-0.5" style={{ color: '#8083a9' }}>Exercice par exercice, avec minuteur de repos</p>
-            </div>
+                <div className="flex gap-7 flex-wrap">
+                  <div><p className="hud-lbl">Exercices</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 30, color: '#f0f2fa' }}>{seanceAffichee.exercises.length}</p></div>
+                  <div><p className="hud-lbl">Durée</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 30, color: '#f0f2fa' }}>{seanceAffichee.duration_minutes} min</p></div>
+                  <div><p className="hud-lbl">Séries</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 30, color: '#f0f2fa' }}>{totalSeries(seanceAffichee)}</p></div>
+                  {effort && <div><p className="hud-lbl">Effort</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 30, color: '#4de8ff' }}>{effort}</p></div>}
+                </div>
+                <div className="flex gap-2.5 flex-wrap mt-1">
+                  {duJour && onNavigateGuided && (
+                    <button onClick={onNavigateGuided} className="hud-btn-bronze">
+                      <Play className="w-4 h-4" fill="#140e04" aria-hidden="true" />
+                      Entrer dans l'arène
+                    </button>
+                  )}
+                  {onNavigateProgram && <button onClick={onNavigateProgram} className="hud-btn-ghost" style={{ padding: '14px 18px', fontSize: 14 }}>Voir le programme</button>}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm m-0" style={{ color: '#a4a7c2' }}>Pas de séance prévue cette semaine dans le programme.</p>
+            )}
           </div>
-          {onNavigateGuided && <ArrowRight className="w-4 h-4 flex-shrink-0" style={{ color: '#8083a9' }} />}
-        </div>
-      </button>
+          {seanceAffichee && (
+            <ol className="list-none m-0 flex flex-col" style={{ padding: '18px 26px', background: '#0c0e15' }}>
+              {seanceAffichee.exercises.map((ex, i) => (
+                <li key={i} className="flex justify-between gap-3 py-2.5" style={{ borderBottom: i < seanceAffichee.exercises.length - 1 ? '1px solid #161b27' : 'none' }}>
+                  <span className="text-sm font-medium" style={{ color: '#f0f2fa' }}>
+                    <span className="hud-num mr-3" style={{ color: '#a07840' }}>{String(i + 1).padStart(2, '0')}</span>
+                    {ex.name}
+                  </span>
+                  <span className="hud-num flex-shrink-0" style={{ fontSize: 16, color: '#a4a7c2' }}>{Math.max(1, ex.sets)} × {formatReps(ex.reps)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
 
-      {!loading && nutritionToday.targetCalories !== null && (() => {
-        const restantes = Math.round(nutritionToday.targetCalories - nutritionToday.consumedCalories);
-        const pct = Math.min(100, Math.max(0, (nutritionToday.consumedCalories / nutritionToday.targetCalories) * 100));
-        return (
-          <button onClick={onNavigateNutrition} className="card w-full text-left transition-all hover:opacity-90" style={{ cursor: onNavigateNutrition ? 'pointer' : 'default' }}>
-            <div className="flex items-center justify-between mb-3">
-              <p className="stat-label">
-                <Apple className="w-3.5 h-3.5 inline mr-1.5" style={{ color: '#4de8ff' }} />
-                Aujourd'hui — Nutrition
-              </p>
-              {onNavigateNutrition && <ArrowRight className="w-4 h-4" style={{ color: '#8083a9' }} />}
+      {/* Compteurs */}
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+        {loading ? [1, 2, 3].map(k => <Skeleton key={k} h={130} />) : (
+          <>
+            <div className="hud">
+              <p className="hud-lbl">Total séances</p>
+              <p className="hud-num m-0 mt-3" style={{ fontSize: 44, color: '#f0f2fa' }}>{stats.totalSeances}</p>
+              <p className="m-0 mt-2 text-xs" style={{ color: '#8d90ad' }}>{stats.depuis ? `depuis le ${dateFr(stats.depuis)}` : 'aucune séance enregistrée'}</p>
             </div>
-            <div className="flex items-center gap-4 mb-3">
+            <div className="hud flex items-center justify-between gap-3">
               <div>
-                <p className="stat-label">Consomme</p>
-                <p className="text-lg font-bold" style={{ color: '#f0f2fa' }}>{Math.round(nutritionToday.consumedCalories)} kcal</p>
+                <p className="hud-lbl">Cette semaine</p>
+                <p className="hud-num m-0 mt-3" style={{ fontSize: 44, color: '#4de8ff' }}>
+                  {stats.cetteSemaine}
+                  {seancesParSemaine > 0 && <span style={{ fontSize: 24, color: '#8d90ad' }}> / {seancesParSemaine}</span>}
+                </p>
+                <p className="m-0 mt-2 text-xs" style={{ color: '#8d90ad' }}>
+                  {duJour ? 'séance prévue aujourd\'hui' : prochaine ? `prochaine : ${prochaine.jour.toLowerCase()}` : 'depuis lundi'}
+                </p>
               </div>
-              <div className="flex-1 h-2 rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                <div className="h-full rounded-full" style={{ background: 'linear-gradient(90deg, #00c8ff, #c8a060)', width: `${pct}%` }} />
-              </div>
-              <div className="text-right">
-                <p className="stat-label">{restantes >= 0 ? 'Restant' : 'Depasse'}</p>
-                <p className="text-lg font-bold" style={{ color: restantes >= 0 ? '#4de8ff' : '#e0a060' }}>{Math.abs(restantes)} kcal</p>
-              </div>
-            </div>
-            <p className="text-xs" style={{ color: '#8083a9' }}>
-              Prochain repas suggere : <span style={{ color: '#a0a2b8', fontWeight: 600 }}>{suggestedMealSlotLabel()}</span> — retrouvez des idees dans le generateur de recettes.
-            </p>
-          </button>
-        );
-      })()}
-
-      {!loading && nutritionToday.targetCalories !== null && (() => {
-        const restantes = Math.max(0, nutritionToday.targetCalories - nutritionToday.consumedCalories);
-        const pct = Math.min(100, Math.round((nutritionToday.consumedCalories / nutritionToday.targetCalories) * 100));
-        return (
-          <div className="card-volt">
-            <div className="flex items-center justify-between mb-3">
-              <p className="stat-label">
-                <Apple className="w-3.5 h-3.5 inline mr-1.5" style={{ color: '#4de8ff' }} />
-                Aujourd'hui
-              </p>
-              {onNavigateNutrition && (
-                <button onClick={onNavigateNutrition} className="text-xs font-semibold flex items-center gap-1" style={{ color: '#4de8ff' }}>
-                  Journal <ArrowRight className="w-3 h-3" />
-                </button>
+              {seancesParSemaine > 0 && (
+                <ShieldRing value={stats.cetteSemaine} max={seancesParSemaine} label={`Bouclier de la semaine : ${stats.cetteSemaine} séance${stats.cetteSemaine > 1 ? 's' : ''} sur ${seancesParSemaine}`} />
               )}
             </div>
-            <div className="flex items-center gap-4">
-              <div>
-                <p className="stat-label">Consommees</p>
-                <p className="text-lg font-bold" style={{ color: '#f0f2fa' }}>{Math.round(nutritionToday.consumedCalories)} kcal</p>
-              </div>
-              <div className="flex-1 h-2 rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                <div className="h-full rounded-full" style={{ background: 'linear-gradient(90deg, #00c8ff, #c8a060)', width: `${pct}%` }} />
-              </div>
-              <div className="text-right">
-                <p className="stat-label">Restantes</p>
-                <p className="text-lg font-bold" style={{ color: '#4de8ff' }}>{restantes} kcal</p>
-              </div>
+            <div className="hud">
+              <p className="hud-lbl">Exercices pratiqués</p>
+              <p className="hud-num m-0 mt-3" style={{ fontSize: 44, color: '#f0f2fa' }}>{stats.exercices}</p>
+              <p className="m-0 mt-2 text-xs" style={{ color: '#8d90ad' }}>
+                {stats.nouveaux > 0 ? `dont ${stats.nouveaux} nouveau${stats.nouveaux > 1 ? 'x' : ''} ce mois` : 'aucun nouveau ce mois'}
+              </p>
             </div>
-            <p className="text-xs mt-3" style={{ color: '#8083a9' }}>
-              Prochain repas suggere : <span className="font-semibold" style={{ color: '#a0a2b8' }}>{suggestedMealSlotLabel()}</span>
-            </p>
-          </div>
-        );
-      })()}
+          </>
+        )}
+      </div>
 
-      {profile?.sport_objectives && profile.sport_objectives.length > 0 && (
-        <div className="card-steel">
-          <p className="stat-label mb-3">
-            <Target className="w-3.5 h-3.5 inline mr-1.5" style={{ color: '#c8a060' }} />
-            Objectifs {disciplineLabel}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {profile.sport_objectives.map(obj => (
-              <span key={obj} className="badge-steel text-xs">{obj}</span>
-            ))}
-          </div>
+      {/* Volume et nutrition */}
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
+        {!loading && volumeLignes.length > 0 && (
+          <section className="hud" aria-label="Volume de la semaine par muscle">
+            <div className="flex justify-between items-baseline gap-3 mb-4 flex-wrap">
+              <p className="hud-lbl" style={{ color: '#e0c080' }}>Volume de la semaine</p>
+              <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>séries prévues par muscle, zone cible en bronze</p>
+            </div>
+            <div className="flex flex-col gap-3">
+              {volumeLignes.map(m => {
+                const bas = m.series < m.cible[0];
+                return (
+                  <div key={m.nom} className="grid items-center gap-3" style={{ gridTemplateColumns: '84px 1fr 32px' }}>
+                    <span className="text-[13px]" style={{ color: '#c0c2d8' }}>{m.nom}</span>
+                    <div className="relative rounded-sm" style={{ height: 10, background: '#161b27' }}
+                      role="img" aria-label={`${m.nom} : ${m.series} séries, cible ${m.cible[0]} à ${m.cible[1]}`}>
+                      <div className="absolute rounded-sm" style={{ left: `${(m.cible[0] / ECHELLE_SERIES) * 100}%`, width: `${((m.cible[1] - m.cible[0]) / ECHELLE_SERIES) * 100}%`, top: -3, bottom: -3, border: '1px solid #a07840' }} />
+                      <div className="h-full rounded-sm" style={{ width: `${Math.min(100, (m.series / ECHELLE_SERIES) * 100)}%`, background: bas ? '#e0a060' : '#00c8ff' }} />
+                    </div>
+                    <span className="hud-num text-right" style={{ fontSize: 16, color: bas ? '#e0a060' : '#f0f2fa' }}>{m.series}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {enRetrait.length > 0 && (
+              <p className="m-0 mt-4 text-xs" style={{ color: '#e0a060' }}>
+                {enRetrait.map(m => m.nom).join(', ')} sous la zone cible cette semaine.
+              </p>
+            )}
+          </section>
+        )}
+
+        {!loading && (
+          <section className="hud flex flex-col gap-4" aria-label="Nutrition du jour">
+            <div className="flex justify-between items-baseline gap-3">
+              <p className="hud-lbl" style={{ color: '#e0c080' }}>Nutrition du jour</p>
+              {onNavigateNutrition && <button onClick={onNavigateNutrition} className="text-xs font-semibold" style={{ color: '#4de8ff' }}>Journal</button>}
+            </div>
+            {plan ? (
+              <>
+                <div className="flex items-end gap-2.5 flex-wrap">
+                  <p className="hud-num m-0" style={{ fontSize: 44, color: '#f0f2fa' }}>{NF.format(Math.round(mange.calories))}</p>
+                  <p className="hud-num m-0 mb-1" style={{ fontSize: 20, color: '#8d90ad' }}>/ {NF.format(plan.daily_calories)} kcal</p>
+                </div>
+                <div className="rounded-sm" style={{ height: 10, background: '#161b27' }}>
+                  <div className="h-full rounded-sm" style={{ width: `${Math.min(100, (mange.calories / plan.daily_calories) * 100)}%`, background: mange.calories > plan.daily_calories * 1.05 ? '#e0a060' : '#00c8ff' }} />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  {([['Protéines', mange.protein_g, plan.protein_g], ['Glucides', mange.carbs_g, plan.carbs_g], ['Lipides', mange.fat_g, plan.fat_g]] as const).map(([lbl, val, cible]) => (
+                    <div key={lbl}>
+                      <p className="hud-lbl">{lbl}</p>
+                      <p className="hud-num m-0 mt-1.5" style={{ fontSize: 22, color: '#f0f2fa' }}>
+                        {Math.round(val)}
+                        {cible ? <span style={{ fontSize: 14, color: '#8d90ad' }}> / {cible} g</span> : <span style={{ fontSize: 14, color: '#8d90ad' }}> g</span>}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <p className="m-0 text-[13px] pt-3.5" style={{ color: '#a4a7c2', borderTop: '1px solid #1a1f2d' }}>
+                  Prochain repas : {suggestedMealSlotLabel()}.{' '}
+                  {onNavigateNutrition && <button onClick={onNavigateNutrition} style={{ color: '#4de8ff' }}>Des idées dans le générateur de recettes</button>}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm m-0" style={{ color: '#a4a7c2' }}>Pas encore de plan nutritionnel. Calcule tes besoins pour suivre tes calories et tes macros ici.</p>
+                {onNavigateNutrition && <div><button onClick={onNavigateNutrition} className="hud-btn-ghost">Calculer mes besoins</button></div>}
+              </>
+            )}
+          </section>
+        )}
+      </div>
+
+      {/* Mobilité et poids, seulement s'ils sont suivis */}
+      {!loading && (mobilite || (profile?.weight_kg && profile?.target_weight_kg && profile.weight_kg !== profile.target_weight_kg)) && (
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+          {mobilite && (
+            <button onClick={onNavigateMobility} className="hud flex items-center justify-between gap-3 text-left" style={{ cursor: onNavigateMobility ? 'pointer' : 'default' }}>
+              <div className="flex items-center gap-3">
+                <Waves className="w-5 h-5 flex-shrink-0" style={{ color: mobilite.faitAujourdhui ? '#4de8ff' : '#c8a060' }} aria-hidden="true" />
+                <div>
+                  <p className="hud-lbl" style={{ color: '#e0c080' }}>Mobilité</p>
+                  <p className="m-0 mt-1.5 text-sm font-semibold" style={{ color: '#f0f2fa' }}>{mobilite.routine?.title ?? 'Routine de mobilité'}</p>
+                  <p className="m-0 mt-1 text-xs flex items-center gap-1.5" style={{ color: '#8d90ad' }}>
+                    {mobilite.faitAujourdhui
+                      ? <><CircleCheck className="w-3 h-3" style={{ color: '#4de8ff' }} /> faite aujourd'hui</>
+                      : `${mobilite.routine?.duration_minutes ?? ''} min, pas encore faite aujourd'hui`}
+                  </p>
+                </div>
+              </div>
+              {onNavigateMobility && <ArrowRight className="w-4 h-4 flex-shrink-0" style={{ color: '#8d90ad' }} />}
+            </button>
+          )}
+          {profile?.weight_kg && profile?.target_weight_kg && profile.weight_kg !== profile.target_weight_kg && (
+            <div className="hud">
+              <p className="hud-lbl" style={{ color: '#e0c080' }}>Poids</p>
+              <div className="flex items-end gap-2.5 mt-3">
+                <p className="hud-num m-0" style={{ fontSize: 36, color: '#f0f2fa' }}>{profile.weight_kg} kg</p>
+                <p className="hud-num m-0 mb-1" style={{ fontSize: 18, color: '#8d90ad' }}>objectif {profile.target_weight_kg} kg</p>
+              </div>
+              <p className="m-0 mt-2 text-xs" style={{ color: '#8d90ad' }}>
+                encore {Math.abs(Math.round((profile.target_weight_kg - profile.weight_kg) * 10) / 10)} kg à {profile.target_weight_kg > profile.weight_kg ? 'prendre' : 'perdre'}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
-      {profile?.weight_kg && profile?.target_weight_kg && profile.weight_kg !== profile.target_weight_kg && (() => {
-        const depart = poidsDepart ?? profile.weight_kg;
-        const totalAFaire = depart - profile.target_weight_kg;
-        const dejaFait = depart - profile.weight_kg;
-        const pctProgres = totalAFaire !== 0
-          ? Math.min(100, Math.max(0, (dejaFait / totalAFaire) * 100))
-          : 100;
-        return (
-          <div className="card">
-            <p className="stat-label mb-3">
-              <Flame className="w-3.5 h-3.5 inline mr-1.5" style={{ color: '#4de8ff' }} />
-              Progression poids
-            </p>
-            <div className="flex items-center gap-4">
-              <div>
-                <p className="stat-label">Actuel</p>
-                <p className="text-lg font-bold" style={{ color: '#f0f2fa' }}>{profile.weight_kg} kg</p>
-              </div>
-              <div className="flex-1 h-2 rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                <div className="h-full rounded-full"
-                  style={{
-                    background: 'linear-gradient(90deg, #00c8ff, #c8a060)',
-                    width: `${pctProgres}%`,
-                  }}
-                />
-              </div>
-              <div className="text-right">
-                <p className="stat-label">Objectif</p>
-                <p className="text-lg font-bold" style={{ color: '#c8a060' }}>{profile.target_weight_kg} kg</p>
-              </div>
-            </div>
+      {/* Cycle */}
+      {!loading && programme && phases.length > 0 && semaineCourante && (
+        <section className="hud" aria-label="Cycle en cours">
+          <div className="flex justify-between items-baseline gap-3 flex-wrap mb-4">
+            <p className="hud-lbl" style={{ color: '#e0c080' }}>Le cycle de {programme.duration_weeks} semaines</p>
+            {finCycle && <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>fin prévue le {finCycle.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</p>}
           </div>
-        );
-      })()}
-
-      {!loading && mobilite && (
-        <button onClick={onNavigateMobility} className="card w-full text-left transition-all hover:opacity-90" style={{ cursor: onNavigateMobility ? 'pointer' : 'default', borderColor: mobilite.faitAujourdhui ? 'rgba(0,200,255,0.25)' : 'rgba(200,160,96,0.25)' }}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl flex-shrink-0" style={{ background: mobilite.faitAujourdhui ? 'rgba(0,200,255,0.10)' : 'rgba(200,160,96,0.10)' }}>
-                <Waves className="w-5 h-5" style={{ color: mobilite.faitAujourdhui ? '#4de8ff' : '#c8a060' }} />
-              </div>
-              <div>
-                <p className="text-sm font-bold" style={{ color: '#f0f2fa' }}>
-                  {mobilite.routine?.title ?? 'Routine de mobilité'}
-                </p>
-                <p className="text-xs flex items-center gap-1.5" style={{ color: '#8083a9' }}>
-                  {mobilite.faitAujourdhui
-                    ? <><CircleCheck className="w-3 h-3" style={{ color: '#4de8ff' }} /> Faite aujourd'hui</>
-                    : `${mobilite.routine?.duration_minutes ?? ''} min — pas encore faite aujourd'hui`}
-                </p>
-              </div>
-            </div>
-            {onNavigateMobility && <ArrowRight className="w-4 h-4 flex-shrink-0" style={{ color: '#8083a9' }} />}
+          <div className="grid gap-2" style={{ gridTemplateColumns: phases.map(p => `${p.fin - p.debut + 1}fr`).join(' ') }}>
+            {phases.map(p => {
+              const fini = semaineCourante > p.fin;
+              const enCours = semaineCourante >= p.debut && semaineCourante <= p.fin;
+              const pct = enCours ? ((semaineCourante - p.debut + 1) / (p.fin - p.debut + 1)) * 100 : 0;
+              return (
+                <div key={`${p.theme}-${p.debut}`} className="min-w-0">
+                  <div style={{ height: 8, background: fini ? '#6a4c20' : enCours ? `linear-gradient(90deg, #00c8ff ${pct}%, #1c2233 ${pct}%)` : '#1c2233' }} />
+                  <p className="m-0 mt-2.5 text-[13px] truncate" style={{ fontWeight: enCours ? 700 : 600, color: enCours ? '#f0f2fa' : '#a4a7c2' }}>{p.theme}</p>
+                  <p className="m-0 mt-1 text-xs truncate" style={{ color: enCours ? '#4de8ff' : '#8d90ad' }}>
+                    {enCours ? `semaine ${semaineCourante}, en cours` : semainesTexte(p.debut, p.fin)}
+                  </p>
+                </div>
+              );
+            })}
           </div>
-        </button>
+        </section>
       )}
 
-      <div className="card-volt">
-        <p className="stat-label mb-3">
-          <Zap className="w-3.5 h-3.5 inline mr-1.5" style={{ color: '#4de8ff' }} />
-          Conseils du jour
-        </p>
-        <ul className="space-y-2">
-          {conseils.map((c, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm" style={{ color: '#a0a2b8' }}>
-              <span className="flex-shrink-0 w-1.5 h-1.5 rounded-full" style={{ background: '#00c8ff', marginTop: '7px' }} />
-              {c}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <Meander />
     </div>
   );
 }

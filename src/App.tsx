@@ -168,15 +168,15 @@ function App() {
       <Sidebar activeView={activeView} onViewChange={setActiveView} />
       <main className="flex-1 overflow-auto pt-14 md:pt-0">
         <OfflineBanner />
-        <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
+        <div className="p-4 sm:p-6 lg:px-9 lg:py-8 max-w-6xl mx-auto">
           <ErrorBoundary
             key={activeView}
             section={VIEW_LABELS[activeView]}
             onReset={() => setActiveView('dashboard')}
           >
             <Suspense fallback={<PageLoader />}>
-              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => setActiveView('guided')} />}
-              {activeView === 'program'      && <ProgramPage />}
+              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => setActiveView('guided')} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} />}
+              {activeView === 'program'      && <ProgramPage onNavigateGuided={() => setActiveView('guided')} onNavigateExport={() => setActiveView('export')} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'workout'      && <WorkoutPage />}
               {activeView === 'guided'       && <GuidedWorkoutPage onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'mobility'     && <MobilityPage onNavigateGuided={() => setActiveView('guided')} />}
