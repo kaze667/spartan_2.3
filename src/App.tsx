@@ -53,6 +53,8 @@ function App() {
   const { user, loading } = useAuth();
   const [onboarded, setOnboarded] = useState(true);
   const [activeView, setActiveView] = useState<View>('dashboard');
+  const [guidedLight, setGuidedLight] = useState(false);
+  const changerVue = (v: View) => { setGuidedLight(false); setActiveView(v); };
 
   const checkOnboarding = useCallback(async () => {
     if (!user) return;
@@ -165,7 +167,7 @@ function App() {
 
   return (
     <div className="flex min-h-screen">
-      <Sidebar activeView={activeView} onViewChange={setActiveView} />
+      <Sidebar activeView={activeView} onViewChange={changerVue} />
       <main className="flex-1 overflow-auto pt-14 md:pt-0">
         <OfflineBanner />
         <div className="p-4 sm:p-6 lg:px-9 lg:py-8 max-w-6xl mx-auto">
@@ -175,10 +177,10 @@ function App() {
             onReset={() => setActiveView('dashboard')}
           >
             <Suspense fallback={<PageLoader />}>
-              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => setActiveView('guided')} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} />}
+              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => changerVue('guided')} onNavigateGuidedLight={() => { setActiveView('guided'); setGuidedLight(true); }} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'program'      && <ProgramPage onNavigateGuided={() => setActiveView('guided')} onNavigateExport={() => setActiveView('export')} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'workout'      && <WorkoutPage />}
-              {activeView === 'guided'       && <GuidedWorkoutPage onNavigateBuilder={() => setActiveView('builder')} />}
+              {activeView === 'guided'       && <GuidedWorkoutPage key={guidedLight ? 'light' : 'full'} initialLight={guidedLight} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'mobility'     && <MobilityPage onNavigateGuided={() => setActiveView('guided')} />}
               {activeView === 'nutrition'    && <NutritionPage />}
               {activeView === 'progress'     && <ProgressPage />}
