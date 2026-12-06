@@ -4,11 +4,11 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import {
   Play, Pause, SkipForward, SkipBack, RotateCcw, X, Minus, Plus,
-  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save,
+  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather,
 } from 'lucide-react';
 import type { Semaine, Exercice } from '../lib/programTemplates';
 import { getExerciseTimerPlan, type ExerciseTimerPlan } from '../lib/programTemplates';
-import { findTodaysSession, suggestNextWeight, type TodaysSession } from '../lib/workoutIntegration';
+import { findTodaysSession, suggestNextWeight, alleger, type TodaysSession } from '../lib/workoutIntegration';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { getExerciseMeta } from '../lib/exerciseMeta';
 import type { RoutineMobilite } from '../lib/mobilityTemplates';
@@ -133,9 +133,11 @@ interface DernierLog { weight: number | null; rpe: number | null; best: number |
 
 interface GuidedWorkoutPageProps {
   onNavigateBuilder?: () => void;
+  /** Ouvre directement la version allégée (bouton de l'accueil). */
+  initialLight?: boolean;
 }
 
-export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPageProps) {
+export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = false }: GuidedWorkoutPageProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -153,7 +155,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
   const [soundOn, setSoundOn] = useState(true);
   const [flash, setFlash] = useState(false);
   const [derniers, setDerniers] = useState<Record<string, DernierLog>>({});
-  const [charges, setCharges] = useState<Record<number, number | null>>({});
+  const [charges, setCharges] = useState<Record<string, number | null>>({});
+  const [allegee, setAllegee] = useState(initialLight);
   const [setsFaits, setSetsFaits] = useState<SetFait[]>([]);
   const [enregistrement, setEnregistrement] = useState<'idle' | 'saving' | 'done'>('idle');
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -215,11 +218,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
             }
           }
           setDerniers(map);
-          const init: Record<number, number | null> = {};
-          session!.session.exercises.forEach((ex, i) => {
+          const init: Record<string, number | null> = {};
+          session!.session.exercises.forEach(ex => {
             if (!porteCharge(ex.name)) return;
             const d = map[ex.name];
-            init[i] = d ? (suggestNextWeight(d.weight, d.rpe).suggestedKg ?? d.weight) : null;
+            init[ex.name] = d ? (suggestNextWeight(d.weight, d.rpe).suggestedKg ?? d.weight) : null;
           });
           setCharges(init);
         }
@@ -233,15 +236,21 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
     return () => { cancelled = true; };
   }, [user]);
 
+  const versionAllegee = useMemo(
+    () => (todaysSession ? alleger(todaysSession.session.exercises) : null),
+    [todaysSession]
+  );
+
   const activeContent = useMemo(() => {
     if (selectedKind === 'training' && todaysSession) {
-      return { title: todaysSession.session.session_type, subtitle: `Semaine ${todaysSession.weekNumber}`, exercises: todaysSession.session.exercises };
+      const exs = allegee && versionAllegee ? versionAllegee.exercises : todaysSession.session.exercises;
+      return { title: todaysSession.session.session_type, subtitle: `Semaine ${todaysSession.weekNumber}${allegee ? ' · séance allégée' : ''}`, exercises: exs };
     }
     if (selectedKind === 'mobility' && mobilityRoutine) {
       return { title: mobilityRoutine.title, subtitle: `${mobilityRoutine.duration_minutes} min`, exercises: mobilityRoutine.exercises };
     }
     return null;
-  }, [selectedKind, todaysSession, mobilityRoutine]);
+  }, [selectedKind, todaysSession, mobilityRoutine, allegee, versionAllegee]);
 
   const exercises = useMemo(() => activeContent?.exercises ?? [], [activeContent]);
   const phases = useMemo(() => buildPhases(exercises), [exercises]);
@@ -312,11 +321,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
     const isEnteringRest = phase?.kind === 'work';
     if (phase?.kind === 'work' && valider && phase.side !== 1) {
       const idx = phase.exerciseIndex;
-      setSetsFaits(prev => [...prev, { exerciseIndex: idx, weight: charges[idx] ?? null }]);
+      setSetsFaits(prev => [...prev, { exerciseIndex: idx, weight: charges[exercises[idx]?.name] ?? null }]);
     }
     alert(isEnteringRest ? 'work-end' : 'rest-end');
     goToPhase(phaseIndex + 1);
-  }, [phase, phaseIndex, goToPhase, alert, charges]);
+  }, [phase, phaseIndex, goToPhase, alert, charges, exercises]);
 
   const markSetDone = () => {
     if (!phase || phase.kind !== 'work' || phase.timer.kind !== 'reps') return;
@@ -352,16 +361,16 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
     setSecondsLeft(s => s + 30);
     setRestTotal(t => t + 30);
   };
-  const changerCharge = (idx: number, delta: number) => {
+  const changerCharge = (nom: string, delta: number) => {
     setCharges(prev => {
-      const actuelle = prev[idx] ?? 0;
+      const actuelle = prev[nom] ?? 0;
       const nouvelle = Math.max(0, Math.round((actuelle + delta) * 4) / 4);
-      return { ...prev, [idx]: nouvelle };
+      return { ...prev, [nom]: nouvelle };
     });
   };
-  const saisirCharge = (idx: number, texte: string) => {
+  const saisirCharge = (nom: string, texte: string) => {
     const v = parseFloat(texte.replace(',', '.'));
-    setCharges(prev => ({ ...prev, [idx]: Number.isFinite(v) && v >= 0 ? Math.min(v, 500) : null }));
+    setCharges(prev => ({ ...prev, [nom]: Number.isFinite(v) && v >= 0 ? Math.min(v, 500) : null }));
   };
 
   const enregistrerSeance = async () => {
@@ -384,13 +393,13 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
           weight_kg: poids.length ? Math.max(...poids) : null,
           sets_reps: `${sets.length}×${ex.reps}`.slice(0, 100),
           training_date: date,
-          notes: null,
+          notes: allegee ? 'Séance allégée' : null,
           program_id: programmeId,
           week_number: todaysSession.weekNumber,
           session_day: todaysSession.session.day,
           target_sets: ex.sets,
           target_reps: ex.reps,
-          sets_data: { rpe: null, completed: sets.length >= ex.sets },
+          sets_data: { rpe: null, completed: sets.length >= ex.sets, allegee },
         };
       });
       const { error } = await supabase.from('exercise_performances').insert(lignes);
@@ -519,6 +528,31 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
         </div>
         <Meander />
         <section className="hud flex flex-col gap-4">
+          {isTraining && versionAllegee && (
+            <div className="flex items-start justify-between gap-3 p-3 rounded" style={{ border: `1px solid ${allegee ? '#6a4c20' : '#1f2535'}`, background: allegee ? '#12100b' : '#0c0e15' }}>
+              <div className="flex items-start gap-3 min-w-0">
+                <Feather className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: allegee ? '#e0c080' : '#8d90ad' }} aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="m-0 text-sm font-semibold" style={{ color: '#f0f2fa' }}>Séance allégée</p>
+                  <p className="m-0 mt-1 text-xs" style={{ color: '#a4a7c2' }}>
+                    Pour les jours sans énergie : moins de séries, une répétition de plus en réserve, les exercices de base gardés.
+                    {allegee && ` ${versionAllegee.seriesAvant} séries ramenées à ${versionAllegee.seriesApres}.`}
+                    {allegee && versionAllegee.retires.length > 0 && ` Retiré${versionAllegee.retires.length > 1 ? 's' : ''} : ${versionAllegee.retires.join(', ')}.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                role="switch"
+                aria-checked={allegee}
+                aria-label="Séance allégée"
+                onClick={() => setAllegee(a => !a)}
+                className="flex-shrink-0 relative rounded-full transition-colors"
+                style={{ width: 44, height: 24, background: allegee ? '#c8a060' : '#1c2233', border: '1px solid #2a3145' }}
+              >
+                <span className="absolute rounded-full transition-all" style={{ top: 2, left: allegee ? 22 : 2, width: 18, height: 18, background: allegee ? '#140e04' : '#8d90ad' }} />
+              </button>
+            </div>
+          )}
           <div className="flex gap-7 flex-wrap">
             <div><p className="hud-lbl">Exercices</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 28, color: '#f0f2fa' }}>{exercises.length}</p></div>
             <div><p className="hud-lbl">Séries</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 28, color: '#f0f2fa' }}>{seriesTotal}</p></div>
@@ -599,7 +633,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
     const c = 2 * Math.PI * r;
     const pct = restTotal > 0 ? secondsLeft / restTotal : 0;
     const prochainIdx = nextWork?.exerciseIndex ?? phase.exerciseIndex;
-    const chargeProchaine = charges[prochainIdx];
+    const chargeProchaine = charges[exercises[prochainIdx]?.name];
     return (
       <div className="max-w-md mx-auto flex flex-col gap-4 animate-fade-in" style={{ background: flash ? 'rgba(200,160,96,0.04)' : undefined }}>
         {topBar}
@@ -708,17 +742,17 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => changerCharge(phase.exerciseIndex, -2.5)} className="hud-icon-btn" aria-label="Retirer 2,5 kg"><Minus className="w-4 h-4" /></button>
+            <button onClick={() => changerCharge(currentExercise.name, -2.5)} className="hud-icon-btn" aria-label="Retirer 2,5 kg"><Minus className="w-4 h-4" /></button>
             <input
-              value={formatKg(charges[phase.exerciseIndex] ?? null)}
-              onChange={e => saisirCharge(phase.exerciseIndex, e.target.value)}
+              value={formatKg(charges[currentExercise.name] ?? null)}
+              onChange={e => saisirCharge(currentExercise.name, e.target.value)}
               inputMode="decimal"
               placeholder="0"
               aria-label="Charge en kilos"
               className="hud-num text-center bg-transparent outline-none"
               style={{ width: 70, fontSize: 26, color: '#f0f2fa' }}
             />
-            <button onClick={() => changerCharge(phase.exerciseIndex, 2.5)} className="hud-icon-btn" aria-label="Ajouter 2,5 kg"><Plus className="w-4 h-4" /></button>
+            <button onClick={() => changerCharge(currentExercise.name, 2.5)} className="hud-icon-btn" aria-label="Ajouter 2,5 kg"><Plus className="w-4 h-4" /></button>
           </div>
         </div>
       )}
