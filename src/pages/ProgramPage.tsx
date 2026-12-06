@@ -15,6 +15,7 @@ interface Exercice {
   reps: string;
   rest_seconds: number;
   instructions?: string;
+  intensite?: string;
 }
 
 interface Seance {
@@ -519,6 +520,11 @@ export default function ProgramPage() {
                                         </div>
                                       ))}
                                     </div>
+                                    {ex.intensite && (
+                                      <p className="text-xs mt-2 font-semibold" style={{ color: '#4de8ff' }}>
+                                        Effort : {ex.intensite}
+                                      </p>
+                                    )}
                                     {instructionsAffichees && (
                                       <p className="text-xs mt-2 leading-relaxed" style={{ color: '#a07840' }}>
                                         {instructionsAffichees}
