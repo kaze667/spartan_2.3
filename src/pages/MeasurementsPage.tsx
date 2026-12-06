@@ -84,6 +84,7 @@ export default function MeasurementsPage() {
     if (!user) return;
     const draft = readDraft(user.id);
     if (draft && hasDraftContent(draft)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time draft restore from localStorage on mount
       setForm(draft);
       setAfficherForm(true);
     }

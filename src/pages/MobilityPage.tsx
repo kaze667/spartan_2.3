@@ -60,6 +60,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
     setLoading(false);
   }, [user]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional fetch-on-mount
   useEffect(() => { charger(); }, [charger]);
 
   const toggleEquipement = (value: string) => setEquipement(prev => prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value]);

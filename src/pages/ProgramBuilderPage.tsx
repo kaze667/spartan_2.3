@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { Zap, Plus, Trash2, CircleCheck as Check, Activity, Lightbulb, Clock, Dumbbell, Heart, TriangleAlert as AlertTriangle } from 'lucide-react';
-import { creerProgramme, DISCIPLINES_SPORT, OBJECTIFS_PAR_DISCIPLINE, calculateExerciseTimeSeconds, detectHealthCategories, detectRedFlags, HIGH_RISK_HEALTH_CATEGORIES, type ProgramConstraints } from '../lib/programTemplates';
+import { creerProgramme, customWeekPhase, DISCIPLINES_SPORT, OBJECTIFS_PAR_DISCIPLINE, calculateExerciseTimeSeconds, detectHealthCategories, detectRedFlags, HIGH_RISK_HEALTH_CATEGORIES, type ProgramConstraints } from '../lib/programTemplates';
 import type { Seance, Exercice } from '../lib/programTemplates';
 import { DEFAULT_EQUIPMENT, type EquipmentItem } from '../lib/equipment';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
@@ -161,10 +161,8 @@ export default function ProgramBuilderPage() {
   const hasRedFlags = useMemo(() => detectRedFlags(contraintes.problemeSante).length > 0, [contraintes.problemeSante]);
 
   // Any edit to the health text invalidates a previous confirmation — the
-  // user must re-confirm against whatever the text now actually says.
-  useEffect(() => {
-    setClearanceConfirmee(false);
-  }, [contraintes.problemeSante]);
+  // user must re-confirm against whatever the text now actually says. Done
+  // in the change handler (not an effect) so it can't lag one render behind.
 
   // Pre-fill the health-issues field from the profile's saved health notes,
   // so filling that out on the profile page actually has an effect here
@@ -270,13 +268,16 @@ export default function ProgramBuilderPage() {
         );
       } else {
         // Mode custom : utiliser les séances configurées
+        // Phases proportional to the chosen length (the old hardcoded 8-week
+        // split left a 12-week custom plan with 6 weeks of "Décharge").
         const semaines = Array.from({ length: dureeCustom }, (_, i) => ({
           week_number: i + 1,
-          theme: i < 2 ? 'Adaptation' : i < 4 ? 'Hypertrophie' : i < 6 ? 'Force' : 'Décharge',
+          theme: customWeekPhase(i, dureeCustom).theme,
           sessions: seances.map(s => {
+            const { setsDelta } = customWeekPhase(i, dureeCustom);
             const exercises = s.exercises.map(ex => ({
               ...ex,
-              sets: i < 2 ? Math.max(2, ex.sets - 1) : i < 4 ? ex.sets : i < 6 ? ex.sets + 1 : Math.max(2, ex.sets - 1),
+              sets: /\d+\s*min\b/i.test(ex.reps) ? ex.sets : Math.max(2, ex.sets + setsDelta),
             }));
             // Recompute the real session duration from the actual exercises
             // (sets/reps/rest), instead of the static default set when the
@@ -352,8 +353,12 @@ export default function ProgramBuilderPage() {
         analyserProgression();
         setEtape(0);
       }, 3000);
-    } catch {
-      setErreur('Erreur lors de la génération. Réessayez.');
+    } catch (err) {
+      // The generator throws a readable French message for medical red
+      // flags — show it instead of a generic error.
+      setErreur(err instanceof Error && err.message && !/fetch|network|supabase/i.test(err.message)
+        ? err.message
+        : 'Erreur lors de la génération. Réessayez.');
     } finally {
       setSauvegarde(false);
     }
@@ -536,7 +541,7 @@ export default function ProgramBuilderPage() {
                 <Heart className="w-3.5 h-3.5" /> Problèmes de santé ou limitations
               </label>
               <p className="text-xs mb-1" style={{ color: '#8083a9' }}>Pré-rempli depuis votre profil si renseigné — modifiable ici.</p>
-              <textarea id="probleme_sante" value={contraintes.problemeSante} onChange={e => setContraintes(c => ({ ...c, problemeSante: e.target.value.slice(0, 500) }))}
+              <textarea id="probleme_sante" value={contraintes.problemeSante} onChange={e => { setClearanceConfirmee(false); setContraintes(c => ({ ...c, problemeSante: e.target.value.slice(0, 500) })); }}
                 placeholder="Ex: mal au dos, blessure épaule, genou fragile..."
                 rows={2} maxLength={500} className="input resize-none text-sm" />
               <div className="mt-2">
