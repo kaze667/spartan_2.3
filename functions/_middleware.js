@@ -105,7 +105,10 @@ export async function onRequest(context) {
     return next();
   }
 
-  const expectedToken = await sha256Hex(env.SITE_PASSWORD);
+  // Salted (not the bare password hash): a leaked cookie can't be looked up
+  // in a precomputed table to recover the password. Changing this salt logs
+  // everyone out once, which is harmless.
+  const expectedToken = await sha256Hex(`spartan-site-gate:v2:${env.SITE_PASSWORD}`);
   const cookieToken = getCookie(request, COOKIE_NAME);
 
   if (cookieToken === expectedToken) {
@@ -115,7 +118,10 @@ export async function onRequest(context) {
   if (request.method === 'POST') {
     const formData = await request.formData();
     const password = formData.get('password');
-    const redirectTo = (formData.get('redirect') || '/').toString();
+    const requested = (formData.get('redirect') || '/').toString();
+    // Only same-site paths: "/programme" yes, "//evil.com" or "https://..." no
+    // (open redirect).
+    const redirectTo = /^\/(?!\/)/.test(requested) ? requested : '/';
 
     if (password === env.SITE_PASSWORD) {
       const headers = new Headers();
