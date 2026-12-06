@@ -1,0 +1,298 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// PROGRAM COACHING — the "coach's brain" layered on top of the templates:
+//   • rep/rest/effort prescriptions by exercise ROLE (a heavy squat and a
+//     lateral raise never get the same reps any more),
+//   • phase-by-phase intensity progression (reps + RIR), not only sets,
+//   • weekly volume per muscle group, with targets by level/objective and a
+//     time-neutral balancer that moves sets from over-served muscles to
+//     under-served ones inside the same session.
+// Kept separate from programTemplates.ts so the logic can be tested alone.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { getExerciseMeta, type ExerciseRole, type VolumeMuscle } from './exerciseMeta';
+
+export type Archetype = 'force' | 'hypertrophie' | 'endurance' | 'explosivite' | 'prevention' | 'definition' | 'mobilite' | 'general';
+export type Level = 'debutant' | 'intermediaire' | 'avance';
+export type Phase = 0 | 1 | 2 | 3;
+
+export interface RepScheme {
+  low: number;
+  high: number;
+  restMin: number;
+  restMax: number;
+}
+
+type RoleKey = 'principal' | 'secondaire' | 'isolation';
+
+const SCHEMES: Record<Archetype, Record<RoleKey, RepScheme>> = {
+  force: {
+    principal: { low: 3, high: 5, restMin: 150, restMax: 240 },
+    secondaire: { low: 6, high: 8, restMin: 105, restMax: 150 },
+    isolation: { low: 10, high: 12, restMin: 60, restMax: 90 },
+  },
+  hypertrophie: {
+    principal: { low: 6, high: 8, restMin: 120, restMax: 180 },
+    secondaire: { low: 8, high: 12, restMin: 90, restMax: 120 },
+    isolation: { low: 10, high: 15, restMin: 60, restMax: 75 },
+  },
+  general: {
+    principal: { low: 6, high: 8, restMin: 120, restMax: 150 },
+    secondaire: { low: 8, high: 12, restMin: 75, restMax: 105 },
+    isolation: { low: 12, high: 15, restMin: 60, restMax: 75 },
+  },
+  mobilite: {
+    principal: { low: 8, high: 10, restMin: 90, restMax: 120 },
+    secondaire: { low: 10, high: 12, restMin: 60, restMax: 90 },
+    isolation: { low: 12, high: 15, restMin: 45, restMax: 60 },
+  },
+  definition: {
+    principal: { low: 8, high: 10, restMin: 90, restMax: 120 },
+    secondaire: { low: 10, high: 12, restMin: 60, restMax: 90 },
+    isolation: { low: 12, high: 15, restMin: 45, restMax: 60 },
+  },
+  endurance: {
+    principal: { low: 12, high: 15, restMin: 60, restMax: 75 },
+    secondaire: { low: 15, high: 20, restMin: 45, restMax: 60 },
+    isolation: { low: 15, high: 20, restMin: 30, restMax: 45 },
+  },
+  explosivite: {
+    principal: { low: 3, high: 5, restMin: 150, restMax: 180 },
+    secondaire: { low: 6, high: 8, restMin: 90, restMax: 120 },
+    isolation: { low: 10, high: 12, restMin: 60, restMax: 75 },
+  },
+  prevention: {
+    principal: { low: 8, high: 10, restMin: 90, restMax: 120 },
+    secondaire: { low: 10, high: 12, restMin: 75, restMax: 90 },
+    isolation: { low: 12, high: 15, restMin: 60, restMax: 75 },
+  },
+};
+
+const PHASED_ARCHETYPES: Archetype[] = ['force', 'hypertrophie', 'general', 'explosivite', 'definition', 'prevention', 'mobilite'];
+
+function roleKey(role: ExerciseRole): RoleKey | null {
+  if (role === 'principal' || role === 'secondaire' || role === 'isolation') return role;
+  return null;
+}
+
+/** Rep scheme for an exercise, given objective, level and (optional) phase. */
+export function getRepScheme(name: string, archetype: Archetype, level: Level, phase?: Phase): RepScheme | null {
+  const key = roleKey(getExerciseMeta(name).role);
+  if (!key) return null;
+  const base = { ...SCHEMES[archetype][key] };
+  // Beginners: no very low-rep work on big lifts — technique first.
+  if (level === 'debutant' && base.low < 6 && key !== 'isolation') {
+    base.low = Math.max(base.low + 2, 5);
+    base.high = Math.max(base.high + 2, base.low + 2);
+  }
+  if (phase !== undefined && PHASED_ARCHETYPES.includes(archetype) && key !== 'isolation') {
+    // Linear periodisation: lighter/higher reps when adapting, heavier/lower
+    // reps at the peak. Deload keeps the base reps (fewer sets elsewhere).
+    const shift = phase === 0 ? 2 : phase === 2 ? -2 : 0;
+    const floor = level === 'debutant' ? 5 : 2;
+    base.low = Math.max(floor, base.low + shift);
+    base.high = Math.max(base.low + 1, base.high + shift);
+  }
+  return base;
+}
+
+function formatReps(low: number, high: number): string {
+  return low === high ? `${low}` : `${low}-${high}`;
+}
+
+const PER_SIDE_RE = /^(\d+)(?:-(\d+))?\s+(par (?:bras|jambe|côté))$/i;
+
+/**
+ * Applies a rep scheme to an exercise's reps string, only when it is a plain
+ * rep count ("8-10", "12") or a per-side rep count ("10 par jambe"). Holds,
+ * durations, distances and steps are left untouched on purpose.
+ */
+export function applySchemeToReps(reps: string, scheme: RepScheme): string {
+  const trimmed = reps.trim();
+  if (/^\d+(-\d+)?$/.test(trimmed)) return formatReps(scheme.low, scheme.high);
+  const perSide = trimmed.match(PER_SIDE_RE);
+  if (perSide) {
+    // Unilateral work stays a little higher in reps (balance, control).
+    const low = Math.max(scheme.low, 6);
+    const high = Math.max(scheme.high, low + 2);
+    return `${formatReps(low, high)} ${perSide[3]}`;
+  }
+  return reps;
+}
+
+export function clampRest(rest: number, scheme: RepScheme): number {
+  return Math.min(scheme.restMax, Math.max(scheme.restMin, rest));
+}
+
+// ── Effort (RIR) cues ──────────────────────────────────────────────────────
+
+const RIR_BY_PHASE: Record<RoleKey, [number, number, number, number]> = {
+  principal: [3, 2, 1, 4],
+  secondaire: [3, 2, 1, 4],
+  isolation: [2, 1, 0, 3],
+};
+
+/** Human-readable effort target for this exercise in this phase, or undefined. */
+export function getIntensityCue(name: string, phase: Phase, level: Level, archetype: Archetype): string | undefined {
+  const role = getExerciseMeta(name).role;
+  if (role === 'plio') return 'Explosif : arrête la série dès que la vitesse ou la hauteur baisse';
+  if (role === 'technique' || role === 'cardio' || role === 'mobilite' || role === 'core' || role === 'prehension') return undefined;
+  const key = roleKey(role);
+  if (!key) return undefined;
+  let rir = RIR_BY_PHASE[key][phase];
+  if (level === 'debutant') rir = Math.max(2, rir);
+  if (archetype === 'endurance' && phase !== 3) rir = Math.max(1, rir);
+  if (phase === 3) return `RIR ${rir} · semaine allégée : charges réduites d'environ 10 %`;
+  if (rir === 0) return 'RIR 0-1 · dernière série proche de l\'échec, technique propre';
+  const reserve = rir === 1 ? '1 répétition' : `${rir} répétitions`;
+  return `RIR ${rir} · garde environ ${reserve} en réserve`;
+}
+
+// ── Sets limits by role ────────────────────────────────────────────────────
+
+export const MAX_SETS_BY_ROLE: Record<ExerciseRole, number> = {
+  principal: 5, secondaire: 4, isolation: 4, core: 4, plio: 5,
+  cardio: 8, mobilite: 3, technique: 8, prehension: 4,
+};
+
+export const MIN_SETS_BY_ROLE: Record<ExerciseRole, number> = {
+  principal: 3, secondaire: 2, isolation: 2, core: 2, plio: 2,
+  cardio: 1, mobilite: 1, technique: 1, prehension: 2,
+};
+
+/** Lower = more important to keep when a session must be shortened. */
+export const ROLE_PRIORITY: Record<ExerciseRole, number> = {
+  principal: 0, plio: 1, technique: 1, secondaire: 2, cardio: 3, prehension: 4,
+  isolation: 5, core: 5, mobilite: 6,
+};
+
+export const REST_FLOOR_BY_ROLE: Record<ExerciseRole, number> = {
+  principal: 90, secondaire: 60, plio: 60, isolation: 45, core: 30,
+  prehension: 45, cardio: 20, technique: 30, mobilite: 15,
+};
+
+// ── Weekly volume ──────────────────────────────────────────────────────────
+
+export const VOLUME_MUSCLES: VolumeMuscle[] = [
+  'Pectoraux', 'Dos', 'Épaules', 'Biceps', 'Triceps', 'Quadriceps',
+  'Ischio-jambiers', 'Fessiers', 'Mollets', 'Abdominaux', 'Trapèzes', 'Avant-bras',
+];
+
+interface ExLike { name: string; sets: number; reps: string }
+interface SessionLike<E extends ExLike = ExLike> { exercises: E[] }
+
+/** Hard sets per muscle for one week (primary = 1 set, secondary = 0.5). */
+export function computeWeeklyVolume(sessions: SessionLike[]): Record<VolumeMuscle, number> {
+  const vol = Object.fromEntries(VOLUME_MUSCLES.map(m => [m, 0])) as Record<VolumeMuscle, number>;
+  for (const s of sessions) {
+    for (const ex of s.exercises) {
+      if (/\d+\s*min\b/i.test(ex.reps)) continue;
+      const meta = getExerciseMeta(ex.name);
+      for (const m of meta.primary) vol[m] += ex.sets;
+      for (const m of meta.secondary) vol[m] += ex.sets * 0.5;
+    }
+  }
+  return vol;
+}
+
+/** Muscles the balancer actively manages (big + arm muscles). */
+const MANAGED: VolumeMuscle[] = ['Pectoraux', 'Dos', 'Épaules', 'Biceps', 'Triceps', 'Quadriceps', 'Ischio-jambiers', 'Fessiers', 'Mollets'];
+const SMALL: VolumeMuscle[] = ['Biceps', 'Triceps', 'Épaules', 'Mollets'];
+
+/**
+ * Weekly set targets per muscle. Based on the usual evidence-based ranges
+ * (≈10-20 hard sets/muscle/week for hypertrophy, less for beginners, less
+ * direct work for small muscles that already get indirect volume).
+ */
+export function getVolumeTargets(level: Level, archetype: Archetype): Partial<Record<VolumeMuscle, [number, number]>> {
+  const base: Record<Level, [number, number]> = {
+    debutant: [8, 12],
+    intermediaire: [10, 16],
+    avance: [12, 20],
+  };
+  let [lo, hi] = base[level];
+  if (archetype === 'force' || archetype === 'explosivite') { lo = Math.round(lo * 0.8); hi = Math.round(hi * 0.8); }
+  if (archetype === 'endurance') { hi = Math.round(hi * 0.85); }
+  const targets: Partial<Record<VolumeMuscle, [number, number]>> = {};
+  for (const m of MANAGED) {
+    targets[m] = SMALL.includes(m) ? [Math.round(lo * 0.6), Math.round(hi * 0.8)] : [lo, hi];
+  }
+  return targets;
+}
+
+/**
+ * Time-neutral balancing: inside one session, moves one set from an
+ * exercise whose muscles are above target to an exercise working a muscle
+ * below target. Sets stay within role limits; total session time changes
+ * by a few seconds at most (rest/set lengths are similar), and the program
+ * builder refits every week to the requested duration afterwards anyway.
+ */
+export function balanceWeeklyVolume<E extends ExLike, S extends SessionLike<E>>(sessions: S[], targets: Partial<Record<VolumeMuscle, [number, number]>>): S[] {
+  const out = sessions.map(s => ({ ...s, exercises: s.exercises.map(e => ({ ...e })) }));
+  const isAdjustable = (e: ExLike) => !/\d+\s*(min|s)\b/i.test(e.reps) && !!roleKey(getExerciseMeta(e.name).role);
+
+  for (let iter = 0; iter < 60; iter++) {
+    const vol = computeWeeklyVolume(out);
+    const deficits = MANAGED
+      .filter(m => targets[m] && vol[m] < targets[m]![0])
+      .sort((a, b) => (vol[a] - targets[a]![0]) - (vol[b] - targets[b]![0]));
+    const excess = (m: VolumeMuscle) => (targets[m] ? vol[m] - targets[m]![1] : 0);
+    const roomAbove = (m: VolumeMuscle) => (targets[m] ? vol[m] - targets[m]![0] : 99);
+
+    let moved = false;
+    // 1) Fill deficits, taking a set from a muscle that can spare one.
+    for (const muscle of deficits) {
+      for (const s of out) {
+        const receiver = s.exercises
+          .filter(e => isAdjustable(e) && getExerciseMeta(e.name).primary.includes(muscle) && e.sets < MAX_SETS_BY_ROLE[getExerciseMeta(e.name).role])
+          .sort((a, b) => a.sets - b.sets)[0];
+        if (!receiver) continue;
+        const donor = s.exercises
+          .filter(e => e !== receiver && isAdjustable(e) && e.sets > MIN_SETS_BY_ROLE[getExerciseMeta(e.name).role])
+          .filter(e => {
+            const prim = getExerciseMeta(e.name).primary;
+            return prim.length > 0 && prim.every(m => !getExerciseMeta(receiver.name).primary.includes(m) && roomAbove(m) >= 1.5);
+          })
+          .sort((a, b) => Math.min(...getExerciseMeta(b.name).primary.map(roomAbove)) - Math.min(...getExerciseMeta(a.name).primary.map(roomAbove)))[0];
+        if (!donor) continue;
+        donor.sets -= 1;
+        receiver.sets += 1;
+        moved = true;
+        break;
+      }
+      if (moved) break;
+    }
+    if (moved) continue;
+
+    // 2) Trim clear excesses towards muscles still below the middle of range.
+    const over = MANAGED.filter(m => excess(m) > 0).sort((a, b) => excess(b) - excess(a));
+    for (const muscle of over) {
+      for (const s of out) {
+        const donor = s.exercises
+          .filter(e => isAdjustable(e) && getExerciseMeta(e.name).primary.includes(muscle) && e.sets > MIN_SETS_BY_ROLE[getExerciseMeta(e.name).role])
+          .sort((a, b) => b.sets - a.sets)[0];
+        if (!donor) continue;
+        const receiver = s.exercises
+          .filter(e => e !== donor && isAdjustable(e) && e.sets < MAX_SETS_BY_ROLE[getExerciseMeta(e.name).role])
+          .filter(e => {
+            const prim = getExerciseMeta(e.name).primary;
+            return prim.length > 0 && prim.every(m => targets[m] && vol[m] + 1 <= (targets[m]![0] + targets[m]![1]) / 2);
+          })[0];
+        donor.sets -= 1;
+        if (receiver) receiver.sets += 1; // otherwise the set is simply dropped (junk volume)
+        moved = true;
+        break;
+      }
+      if (moved) break;
+    }
+    if (!moved) break;
+  }
+  return out;
+}
+
+/** "Pectoraux 12 · Dos 14 · ..." for the program notes. */
+export function formatWeeklyVolume(vol: Record<VolumeMuscle, number>): string {
+  return VOLUME_MUSCLES
+    .filter(m => vol[m] >= 1)
+    .map(m => `${m} ${Math.round(vol[m])}`)
+    .join(' · ');
+}
