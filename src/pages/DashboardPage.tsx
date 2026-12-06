@@ -159,11 +159,12 @@ interface DashboardProps {
   onNavigateNutrition?: () => void;
   onNavigateMobility?: () => void;
   onNavigateGuided?: () => void;
+  onNavigateGuidedLight?: () => void;
   onNavigateProgram?: () => void;
   onNavigateBuilder?: () => void;
 }
 
-export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateProgram, onNavigateBuilder }: DashboardProps) {
+export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder }: DashboardProps) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [programme, setProgramme] = useState<Programme | null>(null);
@@ -339,6 +340,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                   )}
                   {onNavigateProgram && <button onClick={onNavigateProgram} className="hud-btn-ghost" style={{ padding: '14px 18px', fontSize: 14 }}>Voir le programme</button>}
                 </div>
+                {duJour && onNavigateGuidedLight && (
+                  <button onClick={onNavigateGuidedLight} className="self-start text-[13px]" style={{ color: '#e0c080' }}>
+                    Peu d'énergie aujourd'hui ? Lancer la version allégée
+                  </button>
+                )}
               </>
             ) : (
               <p className="text-sm m-0" style={{ color: '#a4a7c2' }}>Pas de séance prévue cette semaine dans le programme.</p>

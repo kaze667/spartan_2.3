@@ -175,3 +175,28 @@ describe('base d’exercices', () => {
     }
   });
 });
+
+describe('séance allégée', () => {
+  it('garde les exercices principaux, réduit le volume et ajoute de la réserve', async () => {
+    const { alleger } = await import('../workoutIntegration');
+    for (const freq of [2, 3, 4, 5, 6]) {
+      const p = creerProgramme('musculation', ['Hypertrophie'], freq, 8, undefined, {
+        sessionDurationMinutes: 75, equipment: GYM, healthIssues: '', fitnessLevel: 'avance', excludedExercises: [],
+      });
+      for (const s of p.weeks[2].sessions) {
+        const v = alleger(s.exercises);
+        const principaux = s.exercises.filter(e => getExerciseMeta(e.name).role === 'principal').map(e => e.name);
+        for (const n of principaux) expect(v.exercises.map(e => e.name), `${n} retiré`).toContain(n);
+        expect(v.exercises.length).toBeLessThanOrEqual(Math.max(6, s.exercises.filter(e => !['isolation', 'core'].includes(getExerciseMeta(e.name).role)).length));
+        expect(v.seriesApres).toBeLessThan(v.seriesAvant);
+        expect(v.seriesApres / v.seriesAvant).toBeGreaterThanOrEqual(1 / 3 - 1e-9); // au moins un tiers du volume (seuil de maintien)
+        for (const e of v.exercises) {
+          const avant = s.exercises.find(x => x.name === e.name)!;
+          const r0 = avant.intensite?.match(/RIR\s*(\d+)/)?.[1];
+          const r1 = e.intensite?.match(/RIR\s*(\d+)/)?.[1];
+          if (r0) expect(Number(r1)).toBe(Math.min(4, Math.max(1, Number(r0)) + 1));
+        }
+      }
+    }
+  });
+});

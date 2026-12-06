@@ -1,4 +1,5 @@
-import type { Seance, Semaine } from './programTemplates';
+import type { Seance, Semaine, Exercice } from './programTemplates';
+import { getExerciseMeta } from './exerciseMeta';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WORKOUT INTEGRATION — closes the loop between the generated program
@@ -117,4 +118,62 @@ export function detectStagnation(logs: PerformanceLog[]): boolean {
   }
   // Flat or declining across all 3 most recent logs.
   return recent[recent.length - 1].weight_kg <= recent[0].weight_kg;
+}
+// ─────────────────────────────────────────────────────────────────────────────
+// SÉANCE ALLÉGÉE — version courte de la séance du jour pour les jours où
+// l'énergie manque (mauvaise nuit, stress, fin de journée chargée).
+//
+// Le principe vient des études sur le maintien des acquis : tant que
+// l'intensité reste correcte, environ un tiers à la moitié du volume
+// habituel suffit à conserver force et masse musculaire sur plusieurs
+// semaines (Bickel et al. 2011 ; Spiering et al. 2021). On garde donc les
+// exercices de base, on retire des séries plutôt que des exercices clés, et
+// on laisse une répétition de plus en réserve pour ne pas creuser la fatigue.
+//   - Séries : 4 et plus → moins 2 ; 2 ou 3 → moins 1 ; 1 reste 1.
+//   - Exercices : au-delà de 6, on retire les isolations et le gainage en
+//     partant de la fin. Les exercices principaux ne sont jamais retirés.
+//   - Effort : RIR + 1 (plafonné à 4), même charge ou un peu moins.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface SeanceAllegee {
+  exercises: Exercice[];
+  retires: string[];
+  seriesAvant: number;
+  seriesApres: number;
+}
+
+function seriesAllegees(sets: number): number {
+  if (sets >= 4) return sets - 2;
+  if (sets >= 2) return sets - 1;
+  return 1;
+}
+
+function effortAllege(intensite?: string): string | undefined {
+  if (!intensite) return intensite;
+  const m = intensite.match(/RIR\s*(\d+)/i);
+  if (!m) return intensite; // consignes explosives ou autres : inchangées
+  const rir = Math.min(4, Math.max(1, parseInt(m[1], 10)) + 1);
+  return `RIR ${rir} · séance allégée : garde ${rir} répétitions en réserve, même charge ou un peu moins`;
+}
+
+export function alleger(exercises: Exercice[], maxExercices = 6): SeanceAllegee {
+  const retirables = (e: Exercice) => {
+    const role = getExerciseMeta(e.name).role;
+    return role === 'isolation' || role === 'core';
+  };
+  const gardes = [...exercises];
+  const retires: string[] = [];
+  for (let i = gardes.length - 1; i >= 0 && gardes.length > maxExercices; i--) {
+    if (retirables(gardes[i])) {
+      retires.unshift(gardes[i].name);
+      gardes.splice(i, 1);
+    }
+  }
+  const result = gardes.map(e => ({
+    ...e,
+    sets: seriesAllegees(Math.max(1, e.sets)),
+    intensite: effortAllege(e.intensite),
+  }));
+  const total = (list: Exercice[]) => list.reduce((n, e) => n + Math.max(1, e.sets), 0);
+  return { exercises: result, retires, seriesAvant: total(exercises), seriesApres: total(result) };
 }
