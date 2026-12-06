@@ -130,7 +130,7 @@ function fitRoutineToDuration(compatible: PoolEntry[], targetMinutes: number): E
   // exercises appended after — so trimming from the end favors keeping the
   // core full-body sequence intact.
   const ordered = [...compatible.filter(e => !e.bonus), ...compatible.filter(e => e.bonus)];
-  let exercises = ordered.map(toExercice);
+  const exercises = ordered.map(toExercice);
 
   // Too long: drop bonus/prop exercises first (from the end), then shrink
   // the core sequence itself if still needed, but never below MIN_EXERCISES.
