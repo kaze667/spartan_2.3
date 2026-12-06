@@ -4,7 +4,8 @@
 // recap: side view facing right, 0° = right, 90° = down, -90° = up.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { Clip, Pose, Pin, Keyframe } from './exerciseRig';
+import type { Clip, Pose, Pin, Keyframe, Ease } from './exerciseRig';
+import { ik2, balancePose, BONES } from './exerciseRig';
 import { getMovementPatternName } from './exerciseDatabase';
 
 const FEET: Pin = { joint: 'ankleN', at: [48, 105] };
@@ -151,7 +152,8 @@ export const CLIPS: Record<string, Clip> = {
     props: [{ kind: 'plate', at: 'wristN' }],
     keys: swing(
       stand({ aN: [92, 92], aF: [94, 94], lN: [86, 96, 0] }),
-      { t: -22, aN: [98, 98], aF: [100, 100], lN: [62, 98, 0] },
+      // hips pushed back, arms vertical: the bar stays close to the legs
+      { t: -30, h: -24, aN: [102, 102], aF: [104, 104], lN: [48, 98, 0] },
       1.0, 1.2, 0.2, 0.15,
     ),
   },
@@ -160,7 +162,8 @@ export const CLIPS: Record<string, Clip> = {
     props: [{ kind: 'dumbbell', at: 'wristN', both: true }],
     keys: swing(
       stand({ aN: [92, 92], aF: [94, 94], lN: [86, 96, 0] }),
-      { t: -22, aN: [98, 98], aF: [100, 100], lN: [62, 98, 0] },
+      // hips pushed back, arms vertical: the bar stays close to the legs
+      { t: -30, h: -24, aN: [102, 102], aF: [104, 104], lN: [48, 98, 0] },
       1.0, 1.2, 0.2, 0.15,
     ),
   },
@@ -1091,6 +1094,235 @@ export const CLIPS: Record<string, Clip> = {
     ),
   },
 };
+
+
+// ── Physics pass ────────────────────────────────────────────────────────────
+// Applied once at load on top of the authored clips:
+//   • a bar is held with both hands: the far hand follows the near one;
+//   • standing lifts are balanced: the trunk leans until the centre of mass
+//     (body + load) is over the feet, as it must be in reality;
+//   • jumps follow a ballistic curve (decelerate up, accelerate down);
+//   • gaits are generated procedurally: the stance foot stays planted on a
+//     ground that scrolls under it, the swing foot follows a lifted arc,
+//     the hips bob, the arms swing in opposition.
+
+const LOAD_MASS: Partial<Record<string, number>> = {
+  plate: 0.6, bar_back: 0.7, bar_front: 0.55, disc_small: 0.25, dumbbell: 0.15, kettlebell: 0.2,
+  bell_chest: 0.25, medball: 0.08, sandbag: 0.3,
+};
+const TWO_HANDED = new Set(['plate', 'bar_front', 'bar_back', 'disc_small', 'bell_chest', 'medball', 'sandbag']);
+
+for (const clip of Object.values(CLIPS)) {
+  const props = clip.props ?? [];
+  if (props.some(p => TWO_HANDED.has(p.kind) && (p.at === 'wristN' || p.kind === 'bar_back'))) {
+    clip.keys = clip.keys.map(key => ({ ...key, pose: { ...key.pose, aF: [key.pose.aN[0], key.pose.aN[1]] } }));
+  }
+  const standing = clip.ground !== false && (clip.view ?? 'side') === 'side' && clip.pin.joint === 'ankleN' && clip.pin.at[1] >= 104;
+  if (!standing) continue;
+  const load = props.find(p => LOAD_MASS[p.kind]);
+  const loadSpec = load ? { at: load.at as 'wristN', mass: (LOAD_MASS[load.kind] ?? 0) * (load.both ? 2 : 1), dx: load.offset?.[0] } : undefined;
+  clip.keys = clip.keys.map(key => {
+    const pose = key.pose;
+    const lF = pose.lF ?? pose.lN;
+    const feetTogether = Math.abs(lF[0] - pose.lN[0]) < 12 && Math.abs(lF[1] - pose.lN[1]) < 12 && !key.pin;
+    if (!feetTogether || (pose.dy ?? 0) < 0) return key;
+    return { ...key, pose: balancePose(pose, loadSpec) };
+  });
+}
+
+function setEase(name: string, eases: (Ease | undefined)[]) {
+  const clip = CLIPS[name];
+  if (!clip) return;
+  clip.keys = clip.keys.map((key, i) => (eases[i] ? { ...key, ease: eases[i] } : key));
+}
+setEase('squat_jump', [undefined, undefined, 'rise', 'fall']);
+setEase('box_jump', [undefined, undefined, 'rise', 'fall']);
+setEase('lunge_jump', [undefined, 'rise', 'fall', 'rise']);
+setEase('burpee', ['fall', undefined, undefined, undefined, undefined, undefined, 'rise']);
+setEase('jump_rope', ['rise', 'fall']);
+
+interface GaitSpec {
+  T: number; duty: number; stride: number; lift: number; bob: number; bobUp: boolean;
+  torso: number; hipY: number; footX?: number; travel: boolean; n?: number;
+  arms: (p: number) => { aN: [number, number]; aF: [number, number] };
+  swingPath?: (s: number) => [number, number];
+}
+
+const minJerk = (t: number) => t * t * t * (10 - 15 * t + 6 * t * t);
+
+function gait(base: Clip, g: GaitSpec): Clip {
+  const n = g.n ?? 16;
+  const keys: Keyframe[] = [];
+  const foot = (q: number): { x: number; y: number; flat: boolean; s: number } => {
+    if (q < g.duty) {
+      const s = q / g.duty;
+      return { x: g.stride / 2 - g.stride * s, y: 0, flat: true, s };
+    }
+    const s = (q - g.duty) / (1 - g.duty);
+    if (g.swingPath) { const [x, y] = g.swingPath(s); return { x, y, flat: false, s }; }
+    return { x: -g.stride / 2 + g.stride * minJerk(s), y: -g.lift * Math.sin(Math.PI * s), flat: false, s };
+  };
+  for (let i = 0; i < n; i++) {
+    const p = i / n;
+    const bob = g.bob * Math.cos(4 * Math.PI * (p - g.duty / 2)) * (g.bobUp ? -1 : 1);
+    const hip: [number, number] = [50, g.hipY + bob];
+    const leg = (ph: number): [number, number, number] => {
+      const f = foot((p + ph) % 1);
+      const ankle: [number, number] = [hip[0] + (g.footX ?? 0) + f.x, 105 + f.y];
+      const [th, sh] = ik2(hip, ankle, BONES.thigh, BONES.shin, 1);
+      const toe = f.flat ? 0 : 25 + 35 * Math.sin(Math.PI * f.s);
+      return [th, sh, toe];
+    };
+    const { aN, aF } = g.arms(p);
+    keys.push({
+      pose: { t: g.torso, aN, aF, lN: leg(0), lF: leg(0.5) },
+      dur: g.T / n, hold: 0, ease: 'linear', pin: { joint: 'hip', at: hip },
+    });
+  }
+  return { ...base, keys, pin: keys[0].pin!, travel: g.travel ? g.stride / g.duty : undefined };
+}
+
+const swingArms = (amp: number, bend: number, rest = 90) => (p: number) => {
+  const a = rest + amp * Math.sin(2 * Math.PI * p);
+  const b = rest - amp * Math.sin(2 * Math.PI * p);
+  return { aN: [a, a - bend] as [number, number], aF: [b, b - bend] as [number, number] };
+};
+
+CLIPS.running = gait(CLIPS.running, {
+  T: 0.72, duty: 0.38, stride: 28, lift: 15, bob: 1.4, bobUp: false, torso: -82, hipY: 70, travel: true,
+  arms: swingArms(-42, 85),
+  swingPath: s => [-15 + 30 * minJerk(s), -15 * Math.sin(Math.PI * Math.min(1, s * 1.15))],
+});
+CLIPS.carry = gait(CLIPS.carry, {
+  T: 1.15, duty: 0.62, stride: 17, lift: 4, bob: 0.8, bobUp: true, torso: -90, hipY: 68.5, travel: true,
+  arms: p => ({ aN: [92 + 2 * Math.sin(2 * Math.PI * p), 92] as [number, number], aF: [92 - 2 * Math.sin(2 * Math.PI * p), 92] as [number, number] }),
+});
+CLIPS.sled_push = gait(CLIPS.sled_push, {
+  T: 0.95, duty: 0.62, stride: 24, lift: 6, bob: 0.7, bobUp: true, torso: -38, hipY: 76, footX: -11, travel: true,
+  arms: () => ({ aN: [-12, -12], aF: [-10, -10] }),
+});
+CLIPS.high_knees = gait(CLIPS.high_knees, {
+  T: 0.56, duty: 0.42, stride: 0, lift: 0, bob: 1.0, bobUp: false, torso: -88, hipY: 68, travel: false,
+  arms: swingArms(-40, 85),
+  swingPath: s => [5 * Math.sin(Math.PI * s), -27 * Math.sin(Math.PI * s)],
+});
+
+// Bear crawl: diagonal pairs (near hand with far foot), hands under shoulders.
+{
+  const n = 16, T = 1.0, duty = 0.72, stride = 10, lift = 5;
+  const keys: Keyframe[] = [];
+  const step = (q: number) => q < duty ? { x: stride / 2 - stride * (q / duty), y: 0 } : { x: -stride / 2 + stride * minJerk((q - duty) / (1 - duty)), y: -lift * Math.sin(Math.PI * (q - duty) / (1 - duty)) };
+  for (let i = 0; i < n; i++) {
+    const p = i / n;
+    const hip: [number, number] = [36, 76 + 0.5 * Math.cos(4 * Math.PI * p)];
+    const sh: [number, number] = [hip[0] + BONES.torso * Math.cos(0.14), hip[1] + BONES.torso * Math.sin(0.14)];
+    const hand = (ph: number) => { const f = step((p + ph) % 1); return ik2(sh, [sh[0] + 2 + f.x, 107 + f.y], BONES.upperArm, BONES.foreArm, -1); };
+    const legA = (ph: number): [number, number, number] => { const f = step((p + ph) % 1); const [a, b] = ik2(hip, [hip[0] + 4 + f.x, 105 + f.y], BONES.thigh, BONES.shin, 1); return [a, b, 20]; };
+    keys.push({ pose: { t: 8, h: 0, aN: hand(0), aF: hand(0.5), lN: legA(0.5), lF: legA(0) }, dur: T / n, hold: 0, ease: 'linear', pin: { joint: 'hip', at: hip } });
+  }
+  CLIPS.bear_crawl = { ...CLIPS.bear_crawl, keys, pin: keys[0].pin!, travel: stride / duty };
+}
+
+// Cycling: the feet follow the pedals around the crank (IK on a circle).
+{
+  const n = 12, T = 0.9, crank: [number, number] = [54, 92], r = 5.5, hip: [number, number] = [40, 62];
+  const keys: Keyframe[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (2 * Math.PI * i) / n;
+    const pedal = (off: number): [number, number, number] => {
+      const q: [number, number] = [crank[0] + r * Math.cos(a + off), crank[1] + r * Math.sin(a + off)];
+      const [th, sh] = ik2(hip, q, BONES.thigh, BONES.shin, 1);
+      return [th, sh, 8 + 10 * Math.sin(a + off)];
+    };
+    keys.push({ pose: { t: -55, aN: [-2, 30], aF: [0, 32], lN: pedal(0), lF: pedal(Math.PI) }, dur: T / n, hold: 0, ease: 'linear', pin: { joint: 'hip', at: hip } });
+  }
+  CLIPS.cycling = {
+    ...CLIPS.cycling, keys, pin: keys[0].pin!,
+    statics: [...(CLIPS.cycling.statics ?? []), { kind: 'wheel', at: crank, r }],
+  };
+}
+
+// ── Tempo and coaching cues ─────────────────────────────────────────────────
+// Strength movements are retimed to a realistic tempo: a controlled 2 s
+// lowering, a 1 s drive, a short pause at each end. `conc` is the key the
+// concentric (effort) phase moves INTO; [concCue, eccCue] are the words shown
+// in the guided workout, in step with the figure.
+type Tempo = { conc: 0 | 1; cues: [string, string]; ecc?: number; con?: number; holdTop?: number; holdBottom?: number };
+
+const PUSH: [string, string] = ['Pousse', 'Descends'];
+const TEMPO: Record<string, Tempo> = {
+  squat: { conc: 0, cues: PUSH }, squat_back: { conc: 0, cues: PUSH }, squat_front: { conc: 0, cues: PUSH },
+  squat_goblet: { conc: 0, cues: PUSH }, squat_overhead: { conc: 0, cues: PUSH }, squat_machine: { conc: 0, cues: PUSH },
+  leg_press: { conc: 1, cues: PUSH }, pistol: { conc: 0, cues: PUSH, ecc: 2.4, con: 1.3 },
+  lunge: { conc: 0, cues: PUSH }, lunge_db: { conc: 0, cues: PUSH }, step_up: { conc: 1, cues: ['Monte', 'Redescends'] },
+  deadlift: { conc: 1, cues: ['Tire', 'Repose'], con: 1.3, holdBottom: 0.6 },
+  rdl: { conc: 0, cues: ['Remonte', 'Hanches en arrière'] }, rdl_db: { conc: 0, cues: ['Remonte', 'Hanches en arrière'] },
+  single_leg_rdl: { conc: 0, cues: ['Remonte', 'Hanche en arrière'] }, good_morning: { conc: 0, cues: ['Remonte', 'Hanches en arrière'] },
+  hip_thrust: { conc: 1, cues: ['Hanches en haut', 'Redescends'], holdTop: 0.8 }, glute_bridge: { conc: 1, cues: ['Hanches en haut', 'Redescends'], holdTop: 0.8 },
+  back_extension: { conc: 1, cues: ['Remonte', 'Descends'] },
+  bench_press: { conc: 0, cues: PUSH }, bench_press_db: { conc: 0, cues: PUSH }, incline_press: { conc: 0, cues: PUSH },
+  chest_fly: { conc: 0, cues: ['Rapproche', 'Ouvre'] },
+  pushup: { conc: 0, cues: PUSH }, pushup_knees: { conc: 0, cues: PUSH }, pushup_incline: { conc: 0, cues: PUSH },
+  pushup_decline: { conc: 0, cues: PUSH }, pike_pushup: { conc: 0, cues: PUSH }, dip: { conc: 0, cues: PUSH },
+  overhead_press: { conc: 1, cues: ['Pousse', 'Redescends'] }, overhead_press_db: { conc: 1, cues: ['Pousse', 'Redescends'] },
+  seated_press: { conc: 1, cues: ['Pousse', 'Redescends'] }, landmine_press: { conc: 1, cues: ['Pousse', 'Redescends'] },
+  lateral_raise: { conc: 1, cues: ['Monte', 'Redescends'] }, front_raise: { conc: 1, cues: ['Monte', 'Redescends'] },
+  shrug: { conc: 1, cues: ['Hausse', 'Relâche'], holdTop: 0.8 },
+  row_bent: { conc: 1, cues: ['Tire', 'Tends les bras'] }, row_bent_db: { conc: 1, cues: ['Tire', 'Tends les bras'] },
+  row_one_arm: { conc: 1, cues: ['Tire', 'Tends le bras'] }, seated_row: { conc: 1, cues: ['Tire', 'Reviens'] },
+  face_pull: { conc: 1, cues: ['Tire', 'Reviens'] }, inverted_row: { conc: 1, cues: ['Tire', 'Redescends'] },
+  pullup: { conc: 1, cues: ['Tire', 'Redescends'], con: 1.2 }, pullup_weighted: { conc: 1, cues: ['Tire', 'Redescends'], con: 1.3 },
+  pullup_band: { conc: 1, cues: ['Tire', 'Redescends'], con: 1.2 }, lat_pulldown: { conc: 1, cues: ['Tire', 'Remonte'] },
+  straight_arm_pulldown: { conc: 1, cues: ['Abaisse', 'Remonte'] },
+  curl: { conc: 1, cues: ['Monte', 'Redescends'] }, curl_bar: { conc: 1, cues: ['Monte', 'Redescends'] },
+  curl_preacher: { conc: 1, cues: ['Monte', 'Redescends'] }, curl_concentration: { conc: 1, cues: ['Monte', 'Redescends'] },
+  triceps_pushdown: { conc: 1, cues: ['Pousse', 'Remonte'] }, triceps_overhead: { conc: 1, cues: ['Tends', 'Plie'] },
+  triceps_kickback: { conc: 1, cues: ['Tends', 'Plie'] }, wrist_curl: { conc: 1, cues: ['Enroule', 'Relâche'], ecc: 1.6, con: 0.9 },
+  calf_raise: { conc: 1, cues: ['Monte', 'Redescends'], holdTop: 0.8 },
+  leg_curl_seated: { conc: 1, cues: ['Plie', 'Tends'] }, leg_extension: { conc: 1, cues: ['Tends', 'Plie'] },
+  leg_curl_lying: { conc: 1, cues: ['Plie', 'Tends'] },
+  nordic: { conc: 0, cues: ['Remonte', 'Freine la descente'], ecc: 3, con: 1.4 },
+  ab_wheel: { conc: 0, cues: ['Reviens', 'Déroule'], ecc: 2, con: 1.4 }, v_up: { conc: 1, cues: ['Ferme', 'Allonge'] },
+  ghd_situp: { conc: 1, cues: ['Remonte', 'Descends'] }, dragon_flag: { conc: 0, cues: ['Monte', 'Descends lentement'], ecc: 2.6, con: 1.3 },
+  rower: { conc: 1, cues: ['Tire', 'Reviens'], ecc: 1.3, con: 0.9, holdTop: 0.1, holdBottom: 0.1 },
+};
+
+// Held positions: the figure only breathes, the muscles stay lit.
+const HOLD_CUE: Record<string, string> = {
+  plank: 'Tiens, gainé', side_plank: 'Tiens, gainé', hollow_hold: 'Tiens, dos plaqué', l_sit: 'Tiens',
+  deadhang: 'Tiens, épaules actives', equilibre: 'Tiens l\'équilibre', superman: 'Tiens',
+  hamstring_stretch: 'Respire, relâche', hip_flexor_stretch: 'Respire, relâche', chest_stretch: 'Respire, relâche',
+  warrior: 'Respire', downward_dog: 'Respire, talons au sol', breathing: 'Inspire… expire',
+};
+
+const FRONT_VIEW = ['squat', 'squat_back', 'squat_front', 'squat_goblet', 'squat_overhead', 'squat_jump', 'pistol', 'lunge', 'lunge_db',
+  'step_up', 'deadlift', 'rdl', 'rdl_db', 'good_morning', 'overhead_press', 'overhead_press_db', 'front_raise', 'curl', 'curl_bar',
+  'triceps_overhead', 'calf_raise', 'thruster', 'carry', 'wall_ball', 'kb_swing'];
+for (const name of FRONT_VIEW) if (CLIPS[name]) CLIPS[name].front = true;
+
+for (const [name, t] of Object.entries(TEMPO)) {
+  const clip = CLIPS[name];
+  if (!clip || clip.keys.length !== 2) continue;
+  const ecc = t.ecc ?? 2, con = t.con ?? 1;
+  clip.keys = clip.keys.map((key, i) => {
+    const isConc = i === t.conc;
+    return {
+      ...key,
+      dur: isConc ? con : ecc,
+      hold: isConc ? (t.holdTop ?? 0.45) : (t.holdBottom ?? 0.3),
+      ease: isConc ? 'inOut' : 'inOut',
+      phase: isConc ? 'conc' : 'ecc',
+      label: isConc ? t.cues[0] : t.cues[1],
+    };
+  });
+}
+for (const [name, cue] of Object.entries(HOLD_CUE)) {
+  const clip = CLIPS[name];
+  if (!clip) continue;
+  clip.isometric = true;
+  clip.keys = clip.keys.map(key => ({ ...key, phase: 'iso', label: cue }));
+}
+
 
 // Exact exercise name → clip (explicit, so a name never silently gets the
 // wrong animation as the catalogue grows).
