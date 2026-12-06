@@ -538,9 +538,9 @@ const MOVEMENT_PATTERNS: MovementPattern[] = [
   },
   {
     pattern: 'poussee_horizontale_isolation',
-    keywords: ['écarté'],
+    keywords: ['écarté', 'butterfly', 'pec deck', 'crossover'],
     exercises: [
-      'Écartés Haltères',
+      'Écartés Haltères', 'Butterfly', 'Pec Deck', 'Cable Crossover',
     ],
     instructions:
       "Isolation poitrine (écarté) : bras légèrement fléchis et fixes, ouvrez en grand arc jusqu'à sentir l'étirement de la poitrine, puis refermez en contractant sans que les coudes ne fassent le travail.",
@@ -568,19 +568,31 @@ const MOVEMENT_PATTERNS: MovementPattern[] = [
   },
   {
     pattern: 'tirage_horizontal',
-    keywords: ['tirage horizontal', 'rowing', 'face pull', 'tirage élastique', 'tirage poulie bas', 'traction australienne', 'traction australe'],
+    keywords: ['tirage horizontal', 'rowing', 'tirage élastique', 'tirage poulie bas', 'traction australienne', 'traction australe', 'renegade row'],
     exercises: [
-      'Tirage Horizontal', 'Tirage Horizontal Barre', 'Rowing Haltère Un Bras', 'Face Pull', 'Tirage Élastique Horizontal', 'Traction Australienne',
+      'Tirage Horizontal', 'Tirage Horizontal Barre', 'Rowing Haltères Buste Penché', 'Rowing Haltère Un Bras', 'Rowing Kettlebell', 'Rowing Landmine', 'Rowing Barre Hexagonale', 'Rowing Sac de Sable', 'Renegade Row', 'Tirage Élastique Horizontal', 'Traction Australienne',
     ],
     instructions:
       "Mouvement de tirage horizontal (dos) : tirez en amenant les coudes vers l'arrière, serrez les omoplates en fin de mouvement, puis contrôlez le retour sans laisser tomber la charge.",
     muscles: ['Dos', 'Biceps'],
   },
   {
+    // Face Pull / Y-T-W used to sit in 'tirage_horizontal', so the weekly
+    // rotation could turn a heavy barbell row into a light face pull (or the
+    // reverse). They train the rear delts and the rotator cuff, not the lats:
+    // they get their own pattern.
+    pattern: 'arriere_epaule',
+    keywords: ['face pull', 'y-t-w', 'oiseau'],
+    exercises: ['Face Pull', 'Y-T-W Raises (dos nageur)'],
+    instructions:
+      "Arrière d'épaule et coiffe des rotateurs : tirez vers le visage (ou montez les bras en Y, T puis W) en ouvrant les coudes et en rapprochant les omoplates, sans hausser les épaules. Charge légère, contraction d'une seconde en fin de mouvement.",
+    muscles: ['Épaules', 'Trapèzes'],
+  },
+  {
     pattern: 'tirage_vertical',
-    keywords: ['traction', 'lat pulldown', 'tirage nuque', 'pull-down', 'deadhang', 'pull-up', 'élastique de traction'],
+    keywords: ['traction', 'lat pulldown', 'tirage nuque', 'tirage poulie haute', 'pull-down', 'deadhang', 'pull-up', 'élastique de traction'],
     exercises: [
-      'Traction Pronation', 'Traction Supination', 'Traction Pronation Lestée', 'Lat Pulldown', 'Tirage Nuque Poulie', 'Pull-down', 'Deadhang', 'Pull-up Ladder', 'Traction Assistée Élastique', 'Muscle-up',
+      'Traction Pronation', 'Traction Supination', 'Traction Assistée Élastique', 'Lat Pulldown', 'Tirage Poulie Haute', 'Pull-up Ladder', 'Traction Pronation Lestée', 'Pull-down', 'Tirage Nuque Poulie', 'Muscle-up', 'Deadhang',
     ],
     instructions:
       "Mouvement de tirage vertical (dos/biceps) : initiez en abaissant les omoplates avant de plier les bras, montez la poitrine vers la barre plutôt que le menton, contrôlez la descente.",
@@ -598,9 +610,9 @@ const MOVEMENT_PATTERNS: MovementPattern[] = [
   },
   {
     pattern: 'hinge',
-    keywords: ['soulevé de terre', 'good morning', 'hip thrust', 'rdl', 'hip hinge', 'kettlebell swing', 'trap bar', 'extension lombaire'],
+    keywords: ['soulevé de terre', 'good morning', 'hip thrust', 'rdl', 'hip hinge', 'kettlebell swing', 'kettlebell clean', 'kettlebell snatch', 'trap bar', 'extension lombaire'],
     exercises: [
-      'Soulevé de Terre', 'Soulevé de Terre Roumain', 'Good Morning', 'Hip Thrust', 'Ischio Hip Thrust', 'Single Leg RDL', 'Hip Hinge Kettlebell', 'Kettlebell Swing', 'Soulevé de Terre Trap Bar', 'Extension Lombaire',
+      'Soulevé de Terre', 'Soulevé de Terre Roumain', 'Soulevé de Terre Trap Bar', 'Good Morning', 'Hip Thrust', 'Ischio Hip Thrust', 'Single Leg RDL', 'Hip Hinge Kettlebell', 'Kettlebell Swing', 'Kettlebell Clean', 'Kettlebell Snatch', 'Extension Lombaire',
     ],
     instructions:
       "Mouvement de charnière de hanche (fessiers/ischios) : gardez le dos neutre, poussez les hanches vers l'arrière en gardant les tibias quasi verticaux, puis remontez en contractant fort les fessiers (pas en cambrant le dos).",
@@ -689,7 +701,7 @@ const MOVEMENT_PATTERNS: MovementPattern[] = [
     pattern: 'core',
     keywords: ['gainage', 'planche', 'russian twist', 'dead bug', 'bird-dog', 'hollow', 'v-up', 'dragon flag', 'l-sit', 'plank', 'superman', 'ghd', 'landmine rotation'],
     exercises: [
-      'Gainage Planche', 'Gainage Latéral', 'Gainage Dynamique', 'Superman', 'Bird-Dog', 'Dead Bug', 'Russian Twist', 'Russian Twist Lesté', 'Russian Twist Médecine Ball', 'Hollow Body Hold', 'V-Up', 'Dragon Flag', 'L-Sit', 'Plank Up-Down', 'Plank Shoulder Tap', 'Ab Wheel Rollout', 'GHD Sit-up', 'Landmine Rotation', 'Rotation Assise (Buste)',
+      'Gainage Planche', 'Gainage Latéral', 'Gainage Dynamique', 'Superman', 'Bird-Dog', 'Dead Bug', 'Russian Twist', 'Russian Twist Lesté', 'Russian Twist Médecine Ball', 'Hollow Body Hold', 'V-Up', 'Dragon Flag', 'L-Sit', 'Plank Up-Down', 'Plank Shoulder Tap', 'Ab Wheel Rollout', 'GHD Sit-up', 'Landmine Rotation', 'Rotation Assise (Buste)', 'Pilates Hundred', 'Pilates Roll Up', 'Élévation Jambe Lestée',
     ],
     instructions:
       "Gainage : gardez le bassin neutre (ni cambré ni arrondi), respirez normalement sans bloquer, contractez la sangle abdominale tout au long de l'exercice plutôt que de la relâcher entre les répétitions.",
@@ -850,6 +862,32 @@ const LIBRARY_MUSCLES: Record<string, string[]> = {
   'Étirements Poitrine': ['Mobilité', 'Poitrine'],
   'Étirements Poitrine (mains derrière dos)': ['Mobilité', 'Poitrine'],
   'Étirements Psoas': ['Mobilité', 'Hanches'],
+  // Entrées ajoutées (audit déc. 2026) : ces exercices pouvaient apparaître
+  // (remplacement manuel, substitution matériel) sans groupe musculaire.
+  'Assault Bike Continu': ['Cardio', 'Full Body'],
+  'Cercles de Chevilles': ['Mobilité', 'Chevilles'],
+  'Chaturanga': ['Triceps', 'Poitrine', 'Core'],
+  'Corde à Sauter': ['Cardio', 'Mollets'],
+  'Defense Slip': ['Cardio', 'Core'],
+  'Donkey Kicks Lestés': ['Glutes'],
+  'Downward Dog': ['Mobilité', 'Ischio-jambiers', 'Épaules'],
+  'Échelle Agilité In-Out': ['Agilité', 'Jambes'],
+  'Jumping Jacks': ['Cardio'],
+  'Kick Drill': ['Cardio', 'Jambes'],
+  'Pas Chassés (Shuffle)': ['Agilité', 'Cardio'],
+  'Pont Fessier Unilatéral': ['Glutes', 'Ischio-jambiers'],
+  'Prowler Push': ['Full Body', 'Puissance'],
+  'Running': ['Cardio', 'Jambes'],
+  'Sled Pull': ['Full Body', 'Ischio-jambiers', 'Dos'],
+  'Step Touch Cardio': ['Cardio'],
+  'Tree Pose': ['Équilibre', 'Mobilité'],
+  'Turkish Get Up': ['Full Body', 'Épaules', 'Core'],
+  'Tyre Flip': ['Full Body', 'Puissance'],
+  'Warrior I': ['Mobilité', 'Jambes'],
+  'Warrior II': ['Mobilité', 'Jambes'],
+  'Butterfly': ['Poitrine'],
+  'Pec Deck': ['Poitrine'],
+  'Cable Crossover': ['Poitrine'],
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1298,6 +1336,49 @@ const EXERCISE_SPECIFIC_INSTRUCTIONS: Record<string, InstructionsSource> = {
   'System Board':
     "System board : suspension sur des prises fixes et symétriques, similaire au hangboard mais pensé pour travailler des positions de doigts spécifiques de façon répétable. Bras tendus, épaules engagées, respectez des temps de repos complets entre séries — c'est un travail tendineux exigeant.",
 
+  // ── Ajouts audit déc. 2026 ───────────────────────────────────────────
+  'Assault Bike Continu':
+    "Assault bike à allure régulière : bras et jambes poussent et tirent ensemble, respiration contrôlée. Vous devez pouvoir parler par phrases courtes pendant tout le bloc.",
+  'Cercles de Chevilles':
+    "Cercles de chevilles : assis ou en appui sur une jambe, dessinez de grands cercles lents avec la pointe du pied, dans un sens puis dans l'autre, sans bouger le genou.",
+  'Chaturanga':
+    "Chaturanga : depuis la planche, descendez lentement coudes serrés le long du corps jusqu'à ce que les bras forment un angle droit, corps gainé et aligné. Genoux au sol pour alléger si besoin.",
+  'Corde à Sauter':
+    "Corde à sauter en continu : petits sauts sur l'avant du pied, genoux souples, poignets qui font tourner la corde (pas les bras). Gardez un rythme que vous tenez sans vous arrêter.",
+  'Defense Slip':
+    "Esquive rotative (slip) : en garde, fléchissez légèrement les genoux et pivotez le buste pour sortir la tête de la ligne d'un direct imaginaire, à gauche puis à droite, en revenant aussitôt en garde.",
+  'Donkey Kicks Lestés':
+    "Donkey kicks : à quatre pattes, dos plat, poussez un talon vers le plafond genou plié à 90°, en serrant le fessier en haut. Le bas du dos ne doit pas se creuser.",
+  'Downward Dog':
+    "Chien tête en bas : mains et pieds au sol, poussez les hanches vers le haut et l'arrière pour former un V inversé. Talons vers le sol, dos long, respirez lentement.",
+  'Échelle Agilité In-Out':
+    "Échelle in-out : deux appuis dans la case, deux appuis à l'extérieur, en avançant d'une case à chaque cycle. Appuis rapides et légers sur l'avant du pied.",
+  'Jumping Jacks':
+    "Jumping jacks : sautez en écartant pieds et bras au-dessus de la tête, puis revenez pieds joints bras le long du corps. Réception souple sur l'avant du pied.",
+  'Kick Drill':
+    "Coups de pied en série : en garde, armez le genou, frappez en pivotant sur le pied d'appui, ramenez la jambe et reprenez la garde avant le coup suivant.",
+  'Pas Chassés (Shuffle)':
+    "Pas chassés latéraux : position basse, genoux fléchis, déplacez-vous de côté sans croiser les pieds ni les coller. Restez sur l'avant du pied et gardez le buste droit.",
+  'Pont Fessier Unilatéral':
+    "Pont fessier sur une jambe : allongé, un pied au sol, l'autre jambe tendue en l'air. Poussez dans le talon pour monter le bassin jusqu'à l'alignement épaule-hanche-genou, sans laisser le bassin pencher.",
+  'Prowler Push':
+    "Poussée de prowler : bras tendus sur les montants, corps incliné à 45°, poussez avec de petits pas rapides et puissants en gardant le dos neutre.",
+  'Running':
+    "Course à allure régulière : foulée courte, pied qui se pose sous le bassin, buste légèrement penché vers l'avant. Respiration aisée pour un footing, plus soutenue pour un fractionné.",
+  'Sled Pull':
+    "Traîneau tiré : face au traîneau, reculez à petits pas en tirant la sangle, hanches basses et dos droit. Les jambes font le travail, pas le bas du dos.",
+  'Step Touch Cardio':
+    "Step touch : pas de côté puis ramenez l'autre pied, en rythme, avec les bras qui accompagnent. Mouvement doux, sans impact, à garder en continu.",
+  'Tree Pose':
+    "Posture de l'arbre : en appui sur une jambe, posez l'autre pied sur l'intérieur du mollet ou de la cuisse (jamais sur le genou), mains jointes, regard fixe, respiration lente.",
+  'Turkish Get Up':
+    "Turkish get-up : allongé, kettlebell tenue bras tendu à la verticale, relevez-vous jusqu'à la position debout étape par étape (coude, main, pont de hanche, genou, debout) sans jamais quitter la charge des yeux, puis redescendez dans l'ordre inverse.",
+  'Tyre Flip':
+    "Retournement de pneu : accroupi, doigts sous le pneu, poitrine contre lui, poussez avec les jambes et les hanches, puis passez les mains en poussée pour le faire basculer. Dos neutre tout du long.",
+  'Warrior I':
+    "Guerrier I : grande fente, pied arrière à 45°, hanches tournées vers l'avant, bras tendus au-dessus de la tête. Genou avant au-dessus de la cheville, tenez en respirant calmement.",
+  'Warrior II':
+    "Guerrier II : jambes très écartées, pied avant vers l'avant et pied arrière perpendiculaire, genou avant fléchi au-dessus de la cheville, bras tendus à l'horizontale, regard sur la main avant.",
   // ── complexe_full_body ───────────────────────────────────────────────
   'Thruster':
     "Thruster : depuis un squat avant (barre ou haltères sur les épaules), remontez en poussant explosivement les charges au-dessus de la tête dans la continuité du mouvement des jambes — squat et développé militaire enchaînés en un seul geste fluide.",

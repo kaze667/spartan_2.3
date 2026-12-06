@@ -458,7 +458,17 @@ export const EXERCISE_EQUIPMENT_REQUIREMENTS: Record<string, string[][]> = {
 
 // Get equipment needed for an exercise: returns a list of alternative
 // "option sets" (see comment above EXERCISE_EQUIPMENT_REQUIREMENTS).
+const EQUIPMENT_LOOKUP_CACHE = new Map<string, string[][]>();
+
 export function getEquipmentForExercise(exerciseName: string): string[][] {
+  const cached = EQUIPMENT_LOOKUP_CACHE.get(exerciseName);
+  if (cached) return cached;
+  const result = resolveEquipmentForExercise(exerciseName);
+  EQUIPMENT_LOOKUP_CACHE.set(exerciseName, result);
+  return result;
+}
+
+function resolveEquipmentForExercise(exerciseName: string): string[][] {
   const normalizedName = exerciseName.trim();
 
   // 1) Exact match — always preferred, this is the reliable path.

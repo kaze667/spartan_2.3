@@ -67,7 +67,7 @@ describe('creerProgramme — respect des contraintes utilisateur', () => {
       }
     }
     expect(violations).toEqual([]);
-  });
+  }, 60_000); // exhaustive scenario sweep (~3 500 programs)
 
   it(`respecte la durée de séance demandée à ±${TOLERANCE_MINUTES} min près`, () => {
     const violations: string[] = [];
@@ -86,7 +86,7 @@ describe('creerProgramme — respect des contraintes utilisateur', () => {
       }
     }
     expect(violations).toEqual([]);
-  });
+  }, 60_000); // exhaustive scenario sweep (~3 500 programs)
 
   it("ne génère jamais deux fois le même exercice dans une même séance", () => {
     const violations: string[] = [];
@@ -105,7 +105,7 @@ describe('creerProgramme — respect des contraintes utilisateur', () => {
       }
     }
     expect(violations).toEqual([]);
-  });
+  }, 60_000); // exhaustive scenario sweep (~3 500 programs)
 
   it('respecte la fréquence hebdomadaire demandée (nombre de séances)', () => {
     for (const freq of [1, 2, 3, 4, 5, 6]) {
