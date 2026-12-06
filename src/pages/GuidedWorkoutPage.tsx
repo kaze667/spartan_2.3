@@ -11,7 +11,7 @@ import { findTodaysSession, type TodaysSession } from '../lib/workoutIntegration
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import type { RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement } from '../lib/encouragement';
-import ExercisePictogram from '../components/ExercisePictogram';
+import ExercisePictogram, { ExerciseCoach } from '../components/ExercisePictogram';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GUIDED WORKOUT PLAYER
@@ -472,7 +472,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder }: GuidedWorkoutPa
           </>
         ) : (
           <>
-            <ExercisePictogram exerciseName={currentExercise.name} size={104} style={{ color: '#4de8ff', margin: '0 auto' }} />
+            <ExerciseCoach exerciseName={currentExercise.name} size={170} />
             <p className="text-2xl font-black" style={{ color: '#f0f2fa' }}>{currentExercise.name}</p>
             <p className="text-sm" style={{ color: '#8083a9' }}>
               {phase.kind === 'work' && phase.timer.kind === 'continuous' ? 'Round' : 'Série'} {phase.kind === 'work' ? phase.setNumber : 1}/{phase.kind === 'work' ? phase.totalSets : 1}

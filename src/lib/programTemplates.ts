@@ -1160,7 +1160,7 @@ function buildSemaines(
 const ex = (name: string, sets: number, reps: string, rest_seconds: number): Exercice => ({ name, sets, reps, rest_seconds });
 
 const pushA = (): Seance => ({
-  day: 'Lundi', session_type: 'Push A (Poussée)', duration_minutes: 60,
+  day: 'Lundi', session_type: 'Poussée A · pecs, épaules, triceps', duration_minutes: 60,
   exercises: [
     ex('Développé Couché', 4, '6-8', 150),
     ex('Développé Incliné Haltères', 3, '8-10', 120),
@@ -1171,7 +1171,7 @@ const pushA = (): Seance => ({
   ],
 });
 const pullA = (): Seance => ({
-  day: 'Mardi', session_type: 'Pull A (Tirage)', duration_minutes: 60,
+  day: 'Mardi', session_type: 'Tirage A · dos, biceps', duration_minutes: 60,
   exercises: [
     ex('Traction Pronation', 4, '6-8', 120),
     ex('Tirage Horizontal Barre', 3, '8-10', 120),
@@ -1183,7 +1183,7 @@ const pullA = (): Seance => ({
   ],
 });
 const legsA = (): Seance => ({
-  day: 'Jeudi', session_type: 'Jambes A', duration_minutes: 65,
+  day: 'Jeudi', session_type: 'Jambes A · quadriceps, ischios, fessiers', duration_minutes: 65,
   exercises: [
     ex('Squat Barre', 4, '6-8', 150),
     ex('Soulevé de Terre Roumain', 3, '8-10', 120),
@@ -1194,7 +1194,7 @@ const legsA = (): Seance => ({
   ],
 });
 const pushB = (): Seance => ({
-  day: 'Vendredi', session_type: 'Push B (Poussée)', duration_minutes: 60,
+  day: 'Vendredi', session_type: 'Poussée B · pecs, épaules, triceps', duration_minutes: 60,
   exercises: [
     ex('Développé Incliné', 4, '6-8', 150),
     ex('Développé Couché Haltères', 3, '8-12', 90),
@@ -1206,7 +1206,7 @@ const pushB = (): Seance => ({
   ],
 });
 const pullB = (): Seance => ({
-  day: 'Samedi', session_type: 'Pull B (Tirage)', duration_minutes: 60,
+  day: 'Samedi', session_type: 'Tirage B · dos, biceps', duration_minutes: 60,
   exercises: [
     ex('Lat Pulldown', 4, '8-10', 90),
     ex('Rowing Haltères Buste Penché', 4, '8-10', 90),
@@ -1218,7 +1218,7 @@ const pullB = (): Seance => ({
   ],
 });
 const legsB = (): Seance => ({
-  day: 'Dimanche', session_type: 'Jambes B', duration_minutes: 65,
+  day: 'Dimanche', session_type: 'Jambes B · quadriceps, ischios, fessiers', duration_minutes: 65,
   exercises: [
     ex('Soulevé de Terre', 3, '5', 180),
     ex('Hack Squat Machine', 3, '8-10', 120),
@@ -1297,7 +1297,7 @@ const fullBodyB = (): Seance => ({
     ex('Développé Militaire', 3, '8-10', 90),
     ex('Traction Pronation', 3, '6-10', 120),
     ex('Fentes Marchées', 3, '10 par jambe', 75),
-    ex('Extension Triceps Poulie', 2, '10-12', 60),
+    ex('Dips', 2, '8-12', 90),
     ex('Face Pull', 2, '15', 45),
     ex('Gainage Latéral', 3, '30s par côté', 45),
   ],
@@ -1372,23 +1372,55 @@ const sessionsAdaptees = (): Seance[] => [
 //   4j = PPL + Full Body · 5j = PPL + Haut/Bas · 6j = PPL A + PPL B
 // Returns sessions in day-order with placeholder `day` fields — the
 // caller (buildWeeklySchedule) overwrites `day` with the real weekday.
+// Weekly split chosen from the number of training days, the level and the
+// objective. What the research says, and what this follows:
+//   • each muscle should be trained at least twice a week (Schoenfeld,
+//     Ogborn & Krieger 2016, Sports Med): every split below hits each major
+//     muscle 2× per week or more, never the 1×/week "bro split";
+//   • once weekly volume is equated, full body and split routines give the
+//     same gains (Evangelista et al. 2021; Ramos-Campo et al. 2024), so the
+//     split is chosen for recovery and session length, not for magic;
+//   • beginners progress fastest on frequent practice of the main lifts and
+//     recover less well: full body up to 3 days, then upper/lower (simple
+//     sessions, the weekly volume balancer keeps the total in range);
+//   • strength-focused people keep a high frequency on the main lifts.
+//
+// 1 j : Full Body                    4 j : Haut / Bas ×2
+// 2 j : Full Body A / B              5 j : Haut / Bas / Poussée / Tirage / Jambes
+// 3 j : Full Body A / B / C            (débutant : Haut / Bas / Full Body / Haut / Bas)
+//   (avancé hypertrophie : Haut / Bas / Full Body)
+//                                    6 j : Poussée / Tirage / Jambes ×2
+//                                      (débutant : Haut / Bas ×3, moins de
+//                                      séries par séance)
 function sessionsSelonFrequence(freq: number, level: 'debutant' | 'intermediaire' | 'avance' = 'intermediaire'): Seance[] {
   const clamped = Math.max(1, Math.min(6, Math.round(freq) || 3));
+  const archetype = ACTIVE_CTX?.archetype ?? 'general';
+  const strengthFocus = archetype === 'force' || archetype === 'explosivite';
   switch (clamped) {
     case 1:
       return [fullBodyA()];
     case 2:
-      return [hautA(), basA()];
+      return [fullBodyA(), fullBodyB()];
     case 3:
-      return level === 'avance' ? [pushA(), pullA(), legsA()] : [fullBodyA(), fullBodyB(), fullBodyC()];
+      return level === 'avance' && !strengthFocus
+        ? [hautA(), basA(), renamed(fullBodyC(), 'Full Body')]
+        : [fullBodyA(), fullBodyB(), fullBodyC()];
     case 4:
-      return [pushA(), pullA(), legsA(), fullBodyB()];
+      return [hautA(), basA(), hautB(), basB()];
     case 5:
-      return [pushA(), pullA(), legsA(), hautB(), basB()];
+      return level === 'debutant'
+        ? [hautA(), basA(), renamed(fullBodyB(), 'Full Body'), hautB(), basB()]
+        : [hautA(), basA(), pushB(), pullB(), legsB()];
     case 6:
     default:
-      return [pushA(), pullA(), legsA(), pushB(), pullB(), legsB()];
+      return level === 'debutant'
+        ? [hautA(), basA(), hautB(), basB(), renamed(hautA(), 'Haut du corps C'), renamed(basA(), 'Bas du corps C')]
+        : [pushA(), pullA(), legsA(), pushB(), pullB(), legsB()];
   }
+}
+
+function renamed(s: Seance, name: string): Seance {
+  return { ...s, session_type: name };
 }
 
 // Sessions athlétisme (sport collectif: football, basket, rugby, etc.)
