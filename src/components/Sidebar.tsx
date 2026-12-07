@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import { cheminPublic, LOGO } from '../lib/chemins';
 
 export type View = 'dashboard' | 'program' | 'workout' | 'guided' | 'mobility' | 'nutrition' | 'progress' | 'charts' | 'measurements' | 'builder' | 'export' | 'achievements' | 'profile' | 'settings';
 
@@ -60,7 +61,7 @@ function Logo({ size }: { size: number }) {
   return (
     <div className="flex items-center justify-center overflow-hidden flex-shrink-0"
       style={{ width: size, height: size, borderRadius: 6, border: '1px solid #6a4c20', boxShadow: '0 0 14px rgba(0,200,255,0.18)' }}>
-      <img src="/IMG_1246.png" alt="Spartan" className="w-full h-full object-cover" />
+      <img src={cheminPublic(LOGO)} alt="Spartan" className="w-full h-full object-cover" />
     </div>
   );
 }

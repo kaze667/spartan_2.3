@@ -1,4 +1,5 @@
 import { Document, Page, Text, View, Image, StyleSheet } from '@react-pdf/renderer';
+import { cheminPublic, LOGO } from '../lib/chemins';
 
 // ── Data shapes — mirrors what ExportPage.tsx already fetches from Supabase.
 // Kept here (rather than re-imported from ExportPage) so this component has
@@ -255,7 +256,7 @@ export default function ProgramPdfDocument({ programme, profil, planNutrition, g
             <Text style={styles.brandSub}>Votre programme personnel</Text>
             <Text style={styles.generatedOn}>Généré le {generatedOn}</Text>
           </View>
-          <Image src="/IMG_1246.png" style={styles.logo} />
+          <Image src={cheminPublic(LOGO)} style={styles.logo} />
         </View>
         <View style={styles.coverRule} />
 
