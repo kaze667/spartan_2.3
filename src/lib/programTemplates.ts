@@ -5,7 +5,10 @@ import { getExerciseMeta, getFamilyMembers, LEVEL_REGRESSIONS, MAX_DIFFICULTY_BY
 import {
   getRepScheme, applySchemeToReps, clampRest, getIntensityCue, MAX_SETS_BY_ROLE, MIN_SETS_BY_ROLE,
   ROLE_PRIORITY, REST_FLOOR_BY_ROLE, balanceWeeklyVolume, computeWeeklyVolume, getVolumeTargets, formatWeeklyVolume,
+  ciblesAvecPointsFaibles, normaliserPointsFaibles,
 } from './programCoaching';
+import type { VolumeMuscle } from './exerciseMeta';
+import { EXERCISE_META } from './exerciseMeta';
 
 export interface Exercice {
   name: string;
@@ -213,6 +216,14 @@ interface GenContext {
   ageCaution: boolean;
   archetype: ObjectiveArchetype;
   applySchemes: boolean;
+  /** Points faibles déclarés : leurs exercices sont protégés quand une
+   * séance doit être raccourcie. */
+  faibles?: VolumeMuscle[];
+}
+
+function visePointFaible(name: string): boolean {
+  const f = ACTIVE_CTX?.faibles;
+  return !!f && f.length > 0 && getExerciseMeta(name).primary.some(m => f.includes(m));
 }
 
 let ACTIVE_CTX: GenContext | null = null;
@@ -293,6 +304,11 @@ export interface ProgramConstraints {
    * truth for how many sessions/week are generated. Names must match
    * JOURS_ORDRE ('Lundi'..'Dimanche'); unrecognised values are ignored. */
   preferredDays?: string[];
+  /** Optionnel : groupes musculaires que la personne juge en retard (3 au
+   * plus). Le générateur leur donne plus de volume, une fréquence d'au
+   * moins deux séances par semaine et les place tôt dans la séance, sans
+   * baisser la cible des autres muscles. */
+  weakPoints?: string[];
 }
 
 // Alternative exercises for different equipment scenarios.
@@ -768,14 +784,14 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
         const ranked = exercises
           .map((e, i) => ({ e, i }))
           .filter(({ e }) => getExerciseMeta(e.name).role !== 'principal' && !(isCoreExercise(e.name) && coreLeft === 1))
-          .sort((a, b) => ROLE_PRIORITY[getExerciseMeta(b.e.name).role] - ROLE_PRIORITY[getExerciseMeta(a.e.name).role] || b.i - a.i);
+          .sort((a, b) => Number(visePointFaible(a.e.name)) - Number(visePointFaible(b.e.name)) || ROLE_PRIORITY[getExerciseMeta(b.e.name).role] - ROLE_PRIORITY[getExerciseMeta(a.e.name).role] || b.i - a.i);
         const idxToRemove = ranked.length > 0 ? ranked[0].i : exercises.length - 1;
         restFloors.splice(idxToRemove, 1);
         exercises.splice(idxToRemove, 1);
       } else {
         const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets > 2);
         if (adjustable.length > 0) {
-          adjustable.sort((a, b) => b.sets - a.sets);
+          adjustable.sort((a, b) => Number(visePointFaible(a.name)) - Number(visePointFaible(b.name)) || b.sets - a.sets);
           adjustable[0].sets -= 1;
         } else {
           // Last resort: reduce the round count of a duration-based drill
@@ -3480,6 +3496,129 @@ function diversifyRepeatedSessions(sessions: Seance[], equipment: string[]): Sea
   });
 }
 
+// ── Points faibles ─────────────────────────────────────────────────────────
+// Trois leviers, appuyés sur la littérature sur l'hypertrophie :
+//  1. Fréquence : chaque point faible travaillé en direct dans au moins deux
+//     séances de la semaine (Schoenfeld 2016, deux fois par semaine fait
+//     mieux qu'une à volume égal).
+//  2. Ordre : l'exercice qui cible le point faible passe en tête de son
+//     groupe, quand la fraîcheur est maximale (Simão 2012 : ce qui est fait
+//     en premier progresse le plus).
+//  3. Volume : cibles relevées dans ciblesAvecPointsFaibles, appliquées par
+//     balanceWeeklyVolume.
+// L'ajout se fait par échange avec un exercice d'isolation ou de gainage qui
+// ne touche pas un point faible : la durée de séance ne bouge presque pas.
+
+const ROLES_ECHANGEABLES = new Set(['isolation', 'core']);
+const GRANDS_MUSCLES = new Set<VolumeMuscle>(['Pectoraux', 'Dos', 'Quadriceps', 'Ischio-jambiers', 'Fessiers']);
+
+function candidatsPourMuscle(muscle: VolumeMuscle, ctx: GenContext, used: ReadonlySet<string>, dejaDansLaSemaine: ReadonlySet<string>): string[] {
+  const rolesVoulus = muscle === 'Abdominaux' ? ['core'] : GRANDS_MUSCLES.has(muscle) ? ['secondaire', 'isolation'] : ['isolation', 'secondaire'];
+  return Object.entries(EXERCISE_META)
+    .filter(([name, meta]) => meta.primary[0] === muscle && rolesVoulus.includes(meta.role) && isAllowedSubstitute(name, ctx, used))
+    .sort(([na, a], [nb, b]) =>
+      (Number(dejaDansLaSemaine.has(na)) - Number(dejaDansLaSemaine.has(nb))) ||
+      (rolesVoulus.indexOf(a.role) - rolesVoulus.indexOf(b.role)) ||
+      (a.difficulty - b.difficulty) ||
+      na.localeCompare(nb, 'fr'))
+    .map(([name]) => name);
+}
+
+function cibleLeMuscle(name: string, muscle: VolumeMuscle): boolean {
+  return getExerciseMeta(name).primary.includes(muscle);
+}
+
+/** Rang de tri dans la séance : les blocs non musculaires (échauffement
+ * technique, mobilité, cardio long) ne bougent pas. */
+function rangOrdre(ex: Exercice, faibles: readonly VolumeMuscle[]): number | null {
+  const meta = getExerciseMeta(ex.name);
+  if (isDurationBasedReps(ex.reps)) return null;
+  if (meta.role === 'plio') return 0; // l'explosif reste avant la fatigue
+  const vise = faibles.some(m => meta.primary.includes(m));
+  if (meta.role === 'principal') return vise ? 1 : 2;
+  if (meta.role === 'secondaire' || meta.role === 'isolation' || meta.role === 'core' || meta.role === 'prehension') return vise ? 3 : 4;
+  return null;
+}
+
+export function prioriserPointsFaibles(sessions: Seance[], pointsFaibles: readonly string[], equipment: string[]): Seance[] {
+  const faibles = normaliserPointsFaibles(pointsFaibles);
+  if (faibles.length === 0 || sessions.length === 0) return sessions;
+  const ctx = { ...currentContext(equipment), equipment };
+  const out = sessions.map(s => ({ ...s, exercises: s.exercises.map(e => ({ ...e })) }));
+  const cibles = ciblesAvecPointsFaibles(getVolumeTargets(ctx.level, ctx.archetype as never), faibles);
+
+  for (const muscle of faibles) {
+    // Deux séances au minimum ; plus si le plancher de volume relevé ne
+    // tient pas dans deux exercices (4 séries au plus chacun).
+    const plancher = cibles[muscle]?.[0] ?? 8;
+    const frequenceVoulue = Math.min(out.length, Math.max(2, Math.ceil(plancher / 4)));
+    let seancesQuiLeCiblent = out.filter(s => s.exercises.some(e => cibleLeMuscle(e.name, muscle))).length;
+    if (seancesQuiLeCiblent >= frequenceVoulue) continue;
+
+    // Séances candidates : d'abord celles où le muscle travaille déjà en
+    // secondaire (séance cohérente), puis les plus fournies en accessoires.
+    const ordre = out
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => !s.exercises.some(e => cibleLeMuscle(e.name, muscle)))
+      .sort((a, b) => {
+        const sec = (x: Seance) => Number(x.exercises.some(e => getExerciseMeta(e.name).secondary.includes(muscle)));
+        return sec(b.s) - sec(a.s) || b.s.exercises.length - a.s.exercises.length || a.i - b.i;
+      });
+
+    for (const { s } of ordre) {
+      if (seancesQuiLeCiblent >= frequenceVoulue) break;
+      // On remplace l'accessoire dont le muscle est le mieux servi dans la
+      // semaine, et jamais un exercice dont le retrait ferait passer un autre
+      // muscle sous sa cible normale.
+      const vol = computeWeeklyVolume(out);
+      // Le seul exercice de gainage d'une séance reste en place.
+      const nbCore = s.exercises.filter(e => getExerciseMeta(e.name).role === 'core').length;
+      const remplacables = s.exercises
+        .map((e, i) => ({ e, i, meta: getExerciseMeta(e.name) }))
+        .filter(({ e, meta }) => !e.instructionsLocked && ROLES_ECHANGEABLES.has(meta.role) && !(meta.role === 'core' && nbCore <= 1) &&
+          !isDurationBasedReps(e.reps) && meta.primary.length > 0 && !faibles.some(m => meta.primary.includes(m)) &&
+          meta.primary.every(m => !cibles[m] || vol[m] - e.sets >= cibles[m]![0]))
+        .sort((a, b) => (Number(a.meta.role === 'core') - Number(b.meta.role === 'core')) ||
+          (Math.min(...b.meta.primary.map(m => vol[m])) - Math.min(...a.meta.primary.map(m => vol[m]))));
+      const idx = remplacables.length > 0 ? remplacables[0].i : -1;
+      const used = new Set(s.exercises.map(e => e.name));
+      const semaine = new Set(out.flatMap(x => x.exercises.map(e => e.name)));
+      if (idx < 0) {
+        // Rien à échanger sans léser un autre muscle : on ajoute l'exercice.
+        // Il est protégé lors du recalage de durée (visePointFaible), ce
+        // sont les repos et les accessoires des autres muscles qui cèdent.
+        const modele: Exercice = { name: '', sets: 3, reps: '10-15', rest_seconds: 60 };
+        const ajout = candidatsPourMuscle(muscle, ctx, used, semaine)
+          .map(n => applyRoleScheme(renameExercise(modele, n), ctx))
+          .find(ex => muscle === 'Abdominaux' || !/\d+\s*s\b/.test(ex.reps));
+        if (!ajout) break;
+        s.exercises.push({ ...ajout, sets: Math.max(3, MIN_SETS_BY_ROLE[getExerciseMeta(ajout.name).role] + 1) });
+        seancesQuiLeCiblent++;
+        continue;
+      }
+      const ancien = s.exercises[idx];
+      // Des répétitions, pas un maintien chronométré (sauf pour les abdos).
+      const nouveau = candidatsPourMuscle(muscle, ctx, used, semaine)
+        .map(n => applyRoleScheme(renameExercise(ancien, n), ctx))
+        .find(ex => muscle === 'Abdominaux' || !/\d+\s*s\b/.test(ex.reps));
+      if (!nouveau) break; // rien de compatible avec le matériel : inutile d'essayer ailleurs
+      const choix = nouveau.name;
+      s.exercises[idx] = { ...nouveau, sets: Math.max(nouveau.sets, MIN_SETS_BY_ROLE[getExerciseMeta(choix).role] + 1) };
+      seancesQuiLeCiblent++;
+    }
+  }
+
+  // Ordre dans chaque séance : on ne réordonne que les places des exercices
+  // de musculation, les autres blocs gardent leur position.
+  return out.map(s => {
+    const places = s.exercises.map((e, i) => ({ e, i, r: rangOrdre(e, faibles) })).filter(x => x.r !== null);
+    const tries = [...places].sort((a, b) => (a.r! - b.r!) || (a.i - b.i));
+    const exercises = [...s.exercises];
+    places.forEach((p, k) => { exercises[p.i] = tries[k].e; });
+    return { ...s, exercises };
+  });
+}
+
 export function creerProgramme(
   discipline: string,
   objectifs: string[],
@@ -3543,6 +3682,7 @@ function creerProgrammeInterne(
 
   const archetype = determineArchetype(objectifs);
   const level: FitnessLevel = constraints?.fitnessLevel ?? 'intermediaire';
+  const pointsFaibles = normaliserPointsFaibles(constraints?.weakPoints);
   ACTIVE_CTX = {
     equipment: constraints?.equipment ?? [],
     level,
@@ -3555,6 +3695,7 @@ function creerProgrammeInterne(
     // and to sport disciplines only when the person picked an objective that
     // calls for it (otherwise the sport template's own prescriptions win).
     applySchemes: !mobiliteReduiteDetectee && (STRENGTH_DISCIPLINES.has(discipline) || (archetype !== 'general' && archetype !== 'mobilite')),
+    faibles: mobiliteReduiteDetectee ? [] : pointsFaibles,
   };
 
   let sessions = mobiliteReduiteDetectee
@@ -3662,11 +3803,16 @@ function creerProgrammeInterne(
     // family variants of its accessories (main lifts kept).
     sessions = diversifyRepeatedSessions(sessions, constraints.equipment);
 
+    // 4.75. Points faibles : fréquence et ordre (le volume suit en 4.8).
+    if (!mobiliteReduiteDetectee && pointsFaibles.length > 0) {
+      sessions = prioriserPointsFaibles(sessions, pointsFaibles, constraints.equipment);
+    }
+
     // 4.8. Weekly volume per muscle: for strength-focused programs, move sets
     // between exercises of the same session so every muscle group lands in
     // a sensible weekly range for the person's level and objective.
     if (!mobiliteReduiteDetectee && STRENGTH_DISCIPLINES.has(discipline) && sessions.length >= 2) {
-      sessions = balanceWeeklyVolume(sessions, getVolumeTargets(level, archetype));
+      sessions = balanceWeeklyVolume(sessions, ciblesAvecPointsFaibles(getVolumeTargets(level, archetype), pointsFaibles));
     }
 
     // 5. Fill in generic technique instructions for any exercise that
@@ -3729,6 +3875,9 @@ function creerProgrammeInterne(
           : 'Adaptations santé: aucune catégorie reconnue dans le texte fourni'
       );
     }
+    if (pointsFaibles.length > 0 && !mobiliteReduiteDetectee) {
+      parts.push(`Points faibles prioritaires: ${pointsFaibles.join(', ')}`);
+    }
     const vol = formatWeeklyVolume(computeWeeklyVolume(sessions));
     if (vol) parts.push(`Volume hebdo (séries par muscle) : ${vol}`);
     if (typeof constraints.age === 'number' && constraints.age >= 65) {
@@ -3759,7 +3908,7 @@ function creerProgrammeInterne(
 
   return {
     title: nom || `Programme ${disciplineLabel} — ${dureeWeeks} semaines`,
-    description: `Programme adapté à la discipline: ${disciplineLabel}. Objectifs: ${objectifsStr}.${constraints ? ` Durée séances: ${constraints.sessionDurationMinutes} min.` : ''}`,
+    description: `Programme adapté à la discipline: ${disciplineLabel}. Objectifs: ${objectifsStr}.${constraints ? ` Durée séances: ${constraints.sessionDurationMinutes} min.` : ''}${pointsFaibles.length > 0 && !mobiliteReduiteDetectee ? ` Points faibles travaillés en priorité : ${pointsFaibles.join(', ').toLowerCase()}.` : ''}`,
     ai_notes: `Sport: ${disciplineLabel} | Objectifs: ${objectifsStr} | Fréquence: ${effectiveFreq}x/sem | Phases: ${phasesStr}${constraintNotes}.`,
     weeks,
   };

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { User, Save, X, CircleAlert as AlertCircle, CircleCheck as CheckCircle, Activity } from 'lucide-react';
 import { DISCIPLINES_SPORT, OBJECTIFS_PAR_DISCIPLINE } from '../lib/programTemplates';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
+import WeakPointsPicker from '../components/WeakPointsPicker';
 
 interface Profile {
   id: string;
@@ -24,6 +25,8 @@ interface Profile {
   training_days: string[] | null;
   outside_training: string;
   health_notes: string;
+  /** Absent tant que la migration profile_weak_points n'a pas été lancée. */
+  weak_points?: string[] | null;
 }
 
 const JOURS_SEMAINE = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -135,9 +138,18 @@ export default function ProfileEditPage() {
     setErreur('');
     setMessage('');
     try {
-      const { error } = await supabase.from('profiles').upsert({ id: user.id, ...form });
+      // weak_points part à part : si la colonne n'existe pas encore (migration
+      // pas lancée), le reste du profil s'enregistre quand même.
+      const { weak_points, ...reste } = form;
+      const { error } = await supabase.from('profiles').upsert({ id: user.id, ...reste });
       if (error) throw error;
+      let alerte = '';
+      if (weak_points !== undefined) {
+        const { error: errFaibles } = await supabase.from('profiles').update({ weak_points: weak_points && weak_points.length > 0 ? weak_points : null }).eq('id', user.id);
+        if (errFaibles) alerte = "Profil enregistré, mais pas les points faibles : la base n'a pas encore la colonne (migration à lancer).";
+      }
       setProfil(form as Profile);
+      if (alerte) setErreur(alerte);
       setMessage('Profil mis à jour avec succès !');
       setTimeout(() => setMessage(''), 3000);
     } catch {
@@ -351,6 +363,12 @@ export default function ProfileEditPage() {
               : "Laissez vide pour laisser l'application choisir automatiquement les jours selon la fréquence choisie."}
           </p>
         </div>
+
+        <WeakPointsPicker
+          value={form.weak_points ?? []}
+          onChange={next => setForm(f => ({ ...f, weak_points: next }))}
+          aide="Le générateur leur donnera plus de séries, au moins deux séances par semaine, et les placera en début de séance. Les autres muscles gardent leur volume normal."
+        />
       </div>
 
       {/* Santé */}
