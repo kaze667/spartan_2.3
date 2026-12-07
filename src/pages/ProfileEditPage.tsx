@@ -158,7 +158,7 @@ export default function ProfileEditPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>Modifier le Profil</h1>
+        <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>Modifier le profil</h1>
         <User className="w-6 h-6" style={{ color: '#40425a' }} />
       </div>
 

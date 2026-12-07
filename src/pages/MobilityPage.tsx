@@ -125,7 +125,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>Mobilité quotidienne</h1>
+        <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>Mobilité quotidienne</h1>
         <div className="flex items-center gap-2">
           {estActive && row?.last_completed_at === new Date().toISOString().slice(0, 10) && (
             <span className="badge" style={{ color: '#4de8ff' }}>

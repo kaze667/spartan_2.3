@@ -284,7 +284,7 @@ export default function NutritionPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>Plan Nutritionnel</h1>
+        <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>Plan nutritionnel</h1>
         {plan && profilComplet && (
           <button onClick={genererPlan} disabled={calcul} className="btn-primary">
             {calcul ? (
