@@ -5,7 +5,7 @@ import { getExerciseMeta, getFamilyMembers, LEVEL_REGRESSIONS, MAX_DIFFICULTY_BY
 import {
   getRepScheme, applySchemeToReps, clampRest, getIntensityCue, MAX_SETS_BY_ROLE, MIN_SETS_BY_ROLE,
   ROLE_PRIORITY, REST_FLOOR_BY_ROLE, balanceWeeklyVolume, computeWeeklyVolume, getVolumeTargets, formatWeeklyVolume,
-  ciblesAvecPointsFaibles, normaliserPointsFaibles,
+  ciblesAvecPointsFaibles, normaliserPointsFaibles, plafondsSemaine, plafonnerVolume,
 } from './programCoaching';
 import type { VolumeMuscle } from './exerciseMeta';
 import { EXERCISE_META } from './exerciseMeta';
@@ -746,7 +746,15 @@ const LIGHT_PHASE_MOBILITY: Exercice[] = [
   { name: 'Étirements Poitrine', sets: 2, reps: '30s', rest_seconds: 15 },
 ];
 
-function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightPhase = false): Seance {
+/** Optionnel : empêche le recalage de durée d'ajouter des séries à un
+ * muscle déjà à son plafond de la semaine (le temps libre part alors en
+ * repos ou en cardio doux). */
+interface GardeVolume {
+  peutAjouter: (name: string) => boolean;
+  ajoute: (name: string) => void;
+}
+
+function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightPhase = false, garde?: GardeVolume): Seance {
   const warmupSeconds = 5 * 60;
   const cooldownSeconds = 3 * 60;
   const availableSeconds = targetMinutes * 60 - warmupSeconds - cooldownSeconds;
@@ -838,10 +846,11 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
         restRoom.sort((a, b) => a.rest_seconds - b.rest_seconds);
         restRoom[0].rest_seconds += 15;
       } else {
-        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < setCapFor(ex.name));
+        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < setCapFor(ex.name) && (!garde || garde.peutAjouter(ex.name)));
         if (adjustable.length > 0) {
           adjustable.sort((a, b) => (a.sets + ROLE_PRIORITY[getExerciseMeta(a.name).role]) - (b.sets + ROLE_PRIORITY[getExerciseMeta(b.name).role]));
           adjustable[0].sets += 1;
+          garde?.ajoute(adjustable[0].name);
         } else if (!finisherTried) {
           // Very long sessions: a low-impact cardio block sized to what's left.
           finisherTried = true;
@@ -852,9 +861,19 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
             if (fin) { exercises.push(fin); restFloors.push(0); }
           }
         } else {
-          const anyRoom = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < 6);
+          const anyRoom = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < 6 && (!garde || garde.peutAjouter(ex.name)));
           const longer = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.rest_seconds < 300);
-          if (anyRoom.length > 0) { anyRoom.sort((a, b) => a.sets - b.sets); anyRoom[0].sets += 1; }
+          const ctxMob = currentContext([]);
+          const mob = garde && mobilityAdded < 4
+            ? LIGHT_PHASE_MOBILITY.find(m => !exercises.some(e => e.name === m.name) && !ctxMob.excluded.has(m.name.toLowerCase()) && !isHealthSensitive(m.name, ctxMob.healthCategories, ctxMob.ageCaution))
+            : undefined;
+          if (anyRoom.length > 0) { anyRoom.sort((a, b) => a.sets - b.sets); anyRoom[0].sets += 1; garde?.ajoute(anyRoom[0].name); }
+          else if (mob) {
+            // Plafond de volume atteint : le temps libre va à la mobilité.
+            mobilityAdded++;
+            exercises.push({ ...mob, instructions: getGenericInstructions(mob.name, mob.sets, mob.reps, mob.rest_seconds) });
+            restFloors.push(mob.rest_seconds);
+          }
           else if (longer.length > 0) { longer.sort((a, b) => a.rest_seconds - b.rest_seconds); longer[0].rest_seconds += 15; }
           else break;
         }
@@ -1110,7 +1129,8 @@ function buildSemaines(
   sessions: Seance[],
   dureeWeeks: number,
   archetype: ObjectiveArchetype = 'general',
-  constraints?: ProgramConstraints
+  constraints?: ProgramConstraints,
+  cibles?: Partial<Record<VolumeMuscle, [number, number]>>,
 ): Semaine[] {
   const labels = PHASE_LABELS[archetype];
   const schedule = computePhaseSchedule(dureeWeeks);
@@ -1141,7 +1161,30 @@ function buildSemaines(
     }));
     let sessionsForWeek = appliquerProgression(phasedSessions, phase, weekInPhase);
     if (constraints) {
-      sessionsForWeek = sessionsForWeek.map(s => refitPeriodizedSession(s, constraints.sessionDurationMinutes, phase === 0 || phase === 3));
+      const leger = phase === 0 || phase === 3;
+      sessionsForWeek = sessionsForWeek.map(s => refitPeriodizedSession(s, constraints.sessionDurationMinutes, leger));
+      // Plafond hebdomadaire par muscle : à 5 ou 6 séances, remplir chaque
+      // séance jusqu'à la durée demandée empilait les séries (épaules à plus
+      // de 30 séries par semaine). On retire l'excès, puis on recale la durée
+      // sans rajouter de séries aux muscles déjà au plafond.
+      if (cibles) {
+        const plafonds = plafondsSemaine(cibles, phase);
+        sessionsForWeek = plafonnerVolume(sessionsForWeek, plafonds, cibles);
+        const vol = computeWeeklyVolume(sessionsForWeek);
+        const garde: GardeVolume = {
+          peutAjouter: name => {
+            const meta = getExerciseMeta(name);
+            return meta.primary.every(m => plafonds[m] === undefined || vol[m] + 1 <= plafonds[m]!) &&
+              meta.secondary.every(m => plafonds[m] === undefined || vol[m] + 0.5 <= plafonds[m]!);
+          },
+          ajoute: name => {
+            const meta = getExerciseMeta(name);
+            for (const m of meta.primary) vol[m] += 1;
+            for (const m of meta.secondary) vol[m] += 0.5;
+          },
+        };
+        sessionsForWeek = sessionsForWeek.map(s => refitPeriodizedSession(s, constraints.sessionDurationMinutes, leger, garde));
+      }
     }
     // Final resync of the prose with the numbers actually on screen, plus the
     // week's effort target.
@@ -3842,7 +3885,12 @@ function creerProgrammeInterne(
     });
   }
 
-  const weeks = buildSemaines(sessions, dureeWeeks, archetype, constraints);
+  const weeks = buildSemaines(
+    sessions, dureeWeeks, archetype, constraints,
+    constraints && !mobiliteReduiteDetectee && STRENGTH_DISCIPLINES.has(discipline)
+      ? ciblesAvecPointsFaibles(getVolumeTargets(level, archetype), pointsFaibles)
+      : undefined,
+  );
 
   // Final safety net: whatever formula touched rest_seconds along the way
   // (compression, health-driven multipliers, progression...), round every
