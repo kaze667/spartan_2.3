@@ -338,6 +338,88 @@ export function balanceWeeklyVolume<E extends ExLike, S extends SessionLike<E>>(
   return out;
 }
 
+/**
+ * Plafond hebdomadaire par muscle selon la phase : le haut de la fourchette
+ * en adaptation et en décharge, +15 % en phase de base, +30 % au pic. Au-delà,
+ * les séries en plus récupèrent mal et ne font plus progresser (rendements
+ * décroissants au-delà d'environ 20 séries par muscle et par semaine).
+ */
+export function plafondsSemaine(
+  targets: Partial<Record<VolumeMuscle, [number, number]>>,
+  phase: Phase,
+): Partial<Record<VolumeMuscle, number>> {
+  const facteur = phase === 2 ? 1.3 : phase === 1 ? 1.15 : 1;
+  const out: Partial<Record<VolumeMuscle, number>> = {};
+  for (const m of Object.keys(targets) as VolumeMuscle[]) out[m] = Math.round(targets[m]![1] * facteur);
+  // Muscles sans cible de volume : un plafond quand même, sinon le temps à
+  // remplir finissait en 6 séries de gainage ou de shrugs.
+  const parDefaut: Partial<Record<VolumeMuscle, number>> = { Abdominaux: 16, 'Trapèzes': 12, 'Avant-bras': 10 };
+  for (const m of Object.keys(parDefaut) as VolumeMuscle[]) {
+    if (out[m] === undefined) out[m] = Math.round(parDefaut[m]! * facteur);
+  }
+  return out;
+}
+
+/**
+ * Retire des séries tant qu'un muscle dépasse son plafond de la semaine.
+ * On retire d'abord sur un exercice où le muscle est principal (le plus
+ * chargé en séries d'abord), sans descendre sous le minimum du rôle ni faire
+ * passer un autre muscle principal sous le bas de sa fourchette. À défaut,
+ * sur un exercice où il est secondaire.
+ */
+export function plafonnerVolume<E extends ExLike, S extends SessionLike<E>>(
+  sessions: S[],
+  plafonds: Partial<Record<VolumeMuscle, number>>,
+  targets: Partial<Record<VolumeMuscle, [number, number]>>,
+): S[] {
+  const out = sessions.map(s => ({ ...s, exercises: s.exercises.map(e => ({ ...e })) }));
+  const reductible = (e: ExLike) => !/\d+\s*min\b/i.test(e.reps) && e.sets > MIN_SETS_BY_ROLE[getExerciseMeta(e.name).role];
+  for (let iter = 0; iter < 200; iter++) {
+    const vol = computeWeeklyVolume(out);
+    const depasse = (Object.keys(plafonds) as VolumeMuscle[])
+      .filter(m => vol[m] > plafonds[m]!)
+      .sort((a, b) => (vol[b] - plafonds[b]!) - (vol[a] - plafonds[a]!));
+    if (depasse.length === 0) break;
+    const protege = (e: ExLike, muscle: VolumeMuscle) => getExerciseMeta(e.name).primary
+      .every(m => m === muscle || !targets[m] || vol[m] - 1 >= targets[m]![0]);
+    let fait = false;
+    for (const muscle of depasse) {
+      const tous = out.flatMap(s => s.exercises).filter(e => reductible(e) && protege(e, muscle));
+      const ordre = (a: ExLike, b: ExLike) => (b.sets - a.sets) || (ROLE_PRIORITY[getExerciseMeta(b.name).role] - ROLE_PRIORITY[getExerciseMeta(a.name).role]);
+      const cible = tous.filter(e => getExerciseMeta(e.name).primary.includes(muscle)).sort(ordre)[0]
+        ?? tous.filter(e => getExerciseMeta(e.name).secondary.includes(muscle)).sort(ordre)[0];
+      if (cible) {
+        cible.sets -= 1;
+        fait = true;
+        break;
+      }
+      // Tout est déjà au minimum de séries : on retire un accessoire entier
+      // (jamais un mouvement principal, et une séance garde 4 exercices).
+      // D'abord un accessoire où le muscle est principal, sinon un où il est
+      // secondaire (souvent un remplissage hors thème, des pompes un jour de
+      // tirage par exemple).
+      for (const s of out) {
+        if (s.exercises.length <= 4) continue;
+        const candidats = s.exercises
+          .map((e, i) => ({ e, i, meta: getExerciseMeta(e.name) }))
+          .filter(({ e, meta }) => meta.role !== 'principal' && !/\d+\s*min\b/i.test(e.reps) &&
+            (meta.primary.includes(muscle) || meta.secondary.includes(muscle)) &&
+            meta.primary.every(m => m === muscle || !targets[m] || vol[m] - e.sets >= targets[m]![0]))
+          .sort((a, b) => (Number(b.meta.primary.includes(muscle)) - Number(a.meta.primary.includes(muscle))) ||
+            (ROLE_PRIORITY[b.meta.role] - ROLE_PRIORITY[a.meta.role]));
+        const idx = candidats[0]?.i;
+        if (idx === undefined) continue;
+        s.exercises.splice(idx, 1);
+        fait = true;
+        break;
+      }
+      if (fait) break;
+    }
+    if (!fait) break;
+  }
+  return out;
+}
+
 /** "Pectoraux 12 · Dos 14 · ..." for the program notes. */
 export function formatWeeklyVolume(vol: Record<VolumeMuscle, number>): string {
   return VOLUME_MUSCLES
