@@ -1250,7 +1250,12 @@ const hautA = (): Seance => ({
   exercises: [
     ex('Développé Couché', 4, '6-8', 150),
     ex('Tirage Horizontal Barre', 4, '6-8', 120),
-    ex('Développé Militaire', 3, '8-10', 90),
+    // Deuxième exercice de pectoraux : avec un seul développé par séance
+    // haute, les pecs plafonnaient à 7-9 séries par semaine en Haut/Bas,
+    // sous la cible de 10, pendant que les épaules dépassaient la leur.
+    // L'épaule garde le développé militaire de la séance B et les
+    // élévations latérales ici.
+    ex('Développé Incliné', 3, '8-10', 90),
     ex('Lat Pulldown', 3, '8-10', 90),
     ex('Élévations Latérales', 3, '12-15', 60),
     ex('Curl Barre', 2, '10-12', 60),
