@@ -34,6 +34,7 @@ interface ProfileData {
   sport_discipline?: string;
   sport_objectives?: string[];
   age?: number;
+  gender?: string | null;
 }
 
 interface PerfCountRecord {
@@ -116,7 +117,7 @@ export default function ProgramBuilderPage() {
       const [{ data: perfs }, { data: prog }, { data: prof }, excludedRows] = await Promise.all([
         supabase.from('exercise_performances').select('exercise_name, weight_kg, training_date').eq('user_id', user.id).order('training_date', { ascending: false }).limit(50),
         supabase.from('training_programs').select('version').eq('user_id', user.id).order('version', { ascending: false }).limit(1).maybeSingle(),
-        supabase.from('profiles').select('training_frequency, training_days, sport_discipline, sport_objectives, age').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('training_frequency, training_days, sport_discipline, sport_objectives, age, gender').eq('id', user.id).maybeSingle(),
         fetchExcludedExercises(user.id).catch(() => []),
       ]);
 
@@ -267,6 +268,7 @@ export default function ProgramBuilderPage() {
         preferredDays: profil?.training_days ?? undefined,
         excludedExercises: excludedExerciseNames,
         weakPoints: pointsFaibles,
+        sexe: profil?.gender ?? null,
       };
 
       // Garde le choix dans le profil pour la prochaine génération.

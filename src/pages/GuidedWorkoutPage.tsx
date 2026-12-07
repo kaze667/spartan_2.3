@@ -212,6 +212,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [plan, setPlan] = useState<Record<number, SerieEchauffement[]>>({});
   const [remplacements, setRemplacements] = useState<Record<number, string>>({});
   const [materiel, setMateriel] = useState<string[] | null>(null);
+  const [sexe, setSexe] = useState<string | null>(null);
   const [choixRemplacement, setChoixRemplacement] = useState(false);
   const [bilan, setBilan] = useState<Partial<BilanForme>>({});
   const [conseilForme, setConseilForme] = useState(false);
@@ -227,7 +228,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     (async () => {
       setLoading(true);
       try {
-        const [{ data: programme }, { data: mobilite }] = await Promise.all([
+        const [{ data: programme }, { data: mobilite }, { data: profil }] = await Promise.all([
           supabase
             .from('training_programs')
             .select('id, program_data, duration_weeks, created_at')
@@ -239,7 +240,10 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             .select('enabled, routine_data')
             .eq('user_id', user.id)
             .maybeSingle(),
+          supabase.from('profiles').select('gender').eq('id', user.id).maybeSingle(),
         ]);
+        const sexeProfil = (profil?.gender as string | null | undefined) ?? null;
+        setSexe(sexeProfil);
         if (cancelled) return;
         const weeks: Semaine[] = programme?.program_data?.weeks ?? [];
         const eq = programme?.program_data?.constraints?.equipment;
@@ -312,7 +316,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           const init: Record<string, number | null> = {};
           session!.session.exercises.forEach(ex => {
             if (!porteCharge(ex.name)) return;
-            const o = objectifDeCharge(ex.name, map[ex.name]?.historique ?? []);
+            const o = objectifDeCharge(ex.name, map[ex.name]?.historique ?? [], undefined, sexeProfil);
             obj[ex.name] = o;
             init[ex.name] = o.kg;
           });
@@ -421,7 +425,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     if (isTraining && avecEchauffement) {
       const idx = exercises.findIndex(e => getExerciseMeta(e.name).role === 'principal' && porteCharge(e.name));
       if (idx >= 0) {
-        const series = seriesEchauffement(exercises[idx].name, depart[exercises[idx].name] ?? null);
+        const series = seriesEchauffement(exercises[idx].name, depart[exercises[idx].name] ?? null, sexe);
         if (series.length) nouveauPlan = { [idx]: series };
       }
     }
