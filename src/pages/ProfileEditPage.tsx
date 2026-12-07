@@ -5,6 +5,7 @@ import { User, Save, X, CircleAlert as AlertCircle, CircleCheck as CheckCircle, 
 import { DISCIPLINES_SPORT, OBJECTIFS_PAR_DISCIPLINE } from '../lib/programTemplates';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
 import WeakPointsPicker from '../components/WeakPointsPicker';
+import WeakPointsSuggestion from '../components/WeakPointsSuggestion';
 
 interface Profile {
   id: string;
@@ -369,6 +370,15 @@ export default function ProfileEditPage() {
           onChange={next => setForm(f => ({ ...f, weak_points: next }))}
           aide="Le générateur leur donnera plus de séries, au moins deux séances par semaine, et les placera en début de séance. Les autres muscles gardent leur volume normal."
         />
+        {user && (
+          <WeakPointsSuggestion
+            userId={user.id}
+            actuels={form.weak_points ?? []}
+            onAppliquer={liste => setForm(f => ({ ...f, weak_points: liste }))}
+            genre={form.gender ?? null}
+            tailleCm={form.height_cm ?? null}
+          />
+        )}
       </div>
 
       {/* Santé */}

@@ -9,6 +9,7 @@ import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { fetchExcludedExercises } from '../lib/exerciseFeedback';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
 import WeakPointsPicker from '../components/WeakPointsPicker';
+import WeakPointsSuggestion from '../components/WeakPointsSuggestion';
 import ExercisePictogram from '../components/ExercisePictogram';
 
 interface Analyse {
@@ -547,6 +548,7 @@ export default function ProgramBuilderPage() {
                 ? "Pris en compte pour ce programme. Pour les garder d'une fois sur l'autre, la base doit être mise à jour (migration profile_weak_points)."
                 : 'Plus de séries, au moins deux séances par semaine et une place en début de séance pour ces muscles. Les autres gardent leur volume normal.'}
             />
+            {user && <WeakPointsSuggestion userId={user.id} actuels={pointsFaibles} onAppliquer={setPointsFaibles} />}
 
             <div>
               <label htmlFor="niveau_fitness" className="stat-label mb-1 flex items-center gap-1.5">
