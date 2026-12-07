@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { Plus, Trash2, CircleAlert as AlertCircle, Ruler } from 'lucide-react';
 import { checkAchievementsAfterUpdate, formatBadgeUnlockedMessage } from '../lib/achievements';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import WeakPointsSuggestion from '../components/WeakPointsSuggestion';
 
 interface Mesure {
   id: string;
@@ -22,7 +23,7 @@ const CHAMPS_MESURE = [
   { key: 'chest_cm', label: 'Poitrine (cm)' },
   { key: 'waist_cm', label: 'Tour de taille (cm)' },
   { key: 'hips_cm', label: 'Hanches (cm)' },
-  { key: 'biceps_cm', label: 'Biceps (cm)' },
+  { key: 'biceps_cm', label: 'Bras contracté (cm)' },
   { key: 'thighs_cm', label: 'Cuisses (cm)' },
   { key: 'calves_cm', label: 'Mollets (cm)' },
 ] as const;
@@ -297,6 +298,25 @@ export default function MeasurementsPage() {
               );
             }).filter(Boolean)}
           </div>
+        </div>
+      )}
+
+      {/* Points faibles suggérés */}
+      {user && derniere && (
+        <div className="card space-y-2">
+          <h2 className="text-base font-bold m-0" style={{ color: '#d8daf0' }}>Points faibles</h2>
+          <WeakPointsSuggestion
+            key={derniere.id}
+            userId={user.id}
+            actuels={[]}
+            libelleBouton="Enregistrer comme points faibles"
+            onAppliquer={async liste => {
+              const { error } = await supabase.from('profiles').update({ weak_points: liste }).eq('id', user.id);
+              showToast(error
+                ? "Impossible d'enregistrer : la base n'a pas encore la colonne des points faibles (migration à lancer)."
+                : 'Points faibles enregistrés, le générateur de programme en tiendra compte.', error ? 'error' : 'success');
+            }}
+          />
         </div>
       )}
 
