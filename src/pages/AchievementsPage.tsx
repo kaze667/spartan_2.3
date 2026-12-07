@@ -91,8 +91,8 @@ export default function AchievementsPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>
-        Badges &amp; Succès
+      <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>
+        Badges et succès
       </h1>
 
       {erreur && (

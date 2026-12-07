@@ -15,15 +15,12 @@
     box-sizing: border-box;
   }
 
+  :root { color-scheme: dark; }
+  input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color: #c8a060; }
+
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     background: #08090e;
-    background-image:
-      radial-gradient(ellipse at 15% 60%, rgba(0, 200, 255, 0.07) 0%, transparent 50%),
-      radial-gradient(ellipse at 85% 15%, rgba(0, 200, 255, 0.05) 0%, transparent 45%),
-      radial-gradient(ellipse at 50% 95%, rgba(160, 120, 64, 0.08) 0%, transparent 45%),
-      radial-gradient(ellipse at 30% 10%, rgba(0, 160, 210, 0.04) 0%, transparent 40%);
-    background-attachment: fixed;
     color: #d8daf0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -42,8 +39,9 @@
 
   h1 {
     color: #f0f2fa;
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    font-family: Cinzel, Georgia, serif;
+    font-weight: 700;
+    letter-spacing: 0.02em;
     line-height: 1.15;
   }
   h2 {
@@ -576,156 +574,6 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   LIGHT THEME
-   ───────────────────────────────────────────────────────────────────────────── */
-
-body.theme-light {
-  background: #f5f7fa;
-  background-image:
-    radial-gradient(ellipse at 15% 60%, rgba(0, 180, 220, 0.08) 0%, transparent 50%),
-    radial-gradient(ellipse at 85% 15%, rgba(0, 180, 220, 0.06) 0%, transparent 45%),
-    radial-gradient(ellipse at 50% 95%, rgba(180, 140, 80, 0.06) 0%, transparent 45%);
-  background-attachment: fixed;
-  color: #1a2030;
-}
-
-body.theme-light h1 { color: #0a1020; }
-body.theme-light h2 { color: #1a2030; }
-body.theme-light h3 { color: #2a3040; }
-
-/* Light theme cards */
-body.theme-light .card {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(0, 180, 220, 0.15);
-  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-body.theme-light .card::before {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0%, transparent 60%);
-}
-
-body.theme-light .card:hover {
-  border-color: rgba(0, 180, 220, 0.35);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.12), 0 0 20px rgba(0, 180, 220, 0.08);
-}
-
-body.theme-light .card-volt {
-  background: rgba(0, 180, 220, 0.08);
-  border: 1px solid rgba(0, 180, 220, 0.25);
-  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.08), 0 0 15px rgba(0, 180, 220, 0.1);
-}
-
-body.theme-light .card-volt::before {
-  background: linear-gradient(135deg, rgba(0, 180, 220, 0.06) 0%, transparent 60%);
-}
-
-body.theme-light .card-volt:hover {
-  border-color: rgba(0, 180, 220, 0.4);
-}
-
-body.theme-light .card-bronze,
-body.theme-light .card-steel {
-  background: rgba(180, 140, 80, 0.08);
-  border: 1px solid rgba(180, 140, 80, 0.25);
-  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.08), 0 0 15px rgba(180, 140, 80, 0.1);
-}
-
-body.theme-light .card-bronze::before,
-body.theme-light .card-steel::before {
-  background: linear-gradient(135deg, rgba(180, 140, 80, 0.08) 0%, transparent 60%);
-}
-
-/* Light theme inputs */
-body.theme-light .input {
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(0, 180, 220, 0.2);
-  color: #1a2030;
-}
-
-body.theme-light .input::placeholder {
-  color: #8a9aaa;
-}
-
-body.theme-light .input:focus {
-  border-color: rgba(0, 180, 220, 0.5);
-  box-shadow: 0 0 0 3px rgba(0, 180, 220, 0.12);
-}
-
-body.theme-light .select {
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(0, 180, 220, 0.2);
-  color: #1a2030;
-}
-
-/* Light theme buttons */
-body.theme-light .btn-primary {
-  background: linear-gradient(135deg, #0080a0 0%, #00b0d0 50%, #00c8e8 100%);
-  border: 1px solid rgba(0, 180, 220, 0.6);
-  color: #ffffff;
-  box-shadow: 0 0 20px rgba(0, 180, 220, 0.35), 0 4px 15px rgba(0, 0, 0, 0.15);
-}
-
-body.theme-light .btn-primary:hover {
-  background: linear-gradient(135deg, #0090b0 0%, #00c0e0 60%, #00d8f0 100%);
-  box-shadow: 0 0 30px rgba(0, 180, 220, 0.5), 0 4px 20px rgba(0, 0, 0, 0.2);
-}
-
-body.theme-light .btn-secondary {
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(0, 180, 220, 0.2);
-  color: #3a4a5a;
-}
-
-body.theme-light .btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.95);
-  border-color: rgba(0, 180, 220, 0.4);
-  color: #1a2030;
-}
-
-/* Light theme badges */
-body.theme-light .badge {
-  background: rgba(0, 180, 220, 0.12);
-  border: 1px solid rgba(0, 180, 220, 0.3);
-  color: #0080a0;
-}
-
-body.theme-light .badge-steel {
-  background: rgba(180, 140, 80, 0.12);
-  border: 1px solid rgba(180, 140, 80, 0.3);
-  color: #a08050;
-}
-
-/* Light theme stat labels */
-body.theme-light .stat-label {
-  color: #6a7a8a;
-}
-
-body.theme-light .stat-value {
-  color: #0a1020;
-}
-
-/* Light theme text colors */
-body.theme-light .text-primary { color: #0a1020; }
-body.theme-light .text-secondary { color: #4a5a6a; }
-body.theme-light .text-muted { color: #8a9aaa; }
-body.theme-light .text-volt { color: #0080a0; }
-body.theme-light .text-volt-dim { color: #0090b0; }
-body.theme-light .text-bronze { color: #a08050; }
-body.theme-light .text-bronze-dim { color: #b09060; }
-body.theme-light .text-ember { color: #0080a0; }
-body.theme-light .text-steel { color: #a08050; }
-
-/* Light theme scrollbar */
-body.theme-light::-webkit-scrollbar { width: 6px; }
-body.theme-light::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.05); }
-body.theme-light::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #00b0d0 0%, #a08050 100%);
-  border-radius: 3px;
-}
-
-/* Light theme sidebar adaptations handled in Sidebar.tsx via data-theme */
-
-/* ─────────────────────────────────────────────────────────────────────────────
    ACCESSIBILITY — prefers-reduced-motion
    Global override: near-instant transitions and no decorative looping
    animations (spin/pulse/fade/slide/lightning) for anyone whose OS is set to
@@ -878,4 +726,111 @@ body.theme-light::-webkit-scrollbar-thumb {
     transition: border-color 0.2s ease;
   }
   .hud-week:hover { border-color: #4de8ff; }
+
+  /* ── Harmonisation : toutes les pages au style de l'accueil ──────────────
+     Les anciennes classes (.card, .btn-primary, .input...) restent utilisées
+     par les pages historiques ; elles sont redessinées ici au style HUD
+     plutôt que réécrites une à une : panneaux sombres à angles bronze,
+     boutons bronze, champs nets, étiquettes espacées. */
+  .card, .card-volt, .card-bronze, .card-steel, .card-ember {
+    background: #10121a;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 1px solid #1f2535;
+    border-radius: 4px;
+    box-shadow: none;
+    position: relative;
+  }
+  .card-volt { border-color: #00586f; }
+  .card-bronze, .card-steel, .card-ember { border-color: #3a3220; }
+  .card:hover, .card-volt:hover, .card-bronze:hover, .card-steel:hover, .card-ember:hover {
+    box-shadow: none;
+    border-color: #2a3145;
+  }
+  .card-volt:hover { border-color: #00708c; }
+  .card::before, .card-volt::before, .card-bronze::before, .card-steel::before, .card-ember::before,
+  .card::after, .card-volt::after, .card-bronze::after, .card-steel::after, .card-ember::after {
+    content: '';
+    position: absolute;
+    inset: auto;
+    width: 14px;
+    height: 14px;
+    border-radius: 0;
+    background: none;
+    border-color: #c8a060;
+    border-style: solid;
+    pointer-events: none;
+  }
+  .card::before, .card-volt::before, .card-bronze::before, .card-steel::before, .card-ember::before {
+    top: -1px; left: -1px; border-width: 2px 0 0 2px;
+  }
+  .card::after, .card-volt::after, .card-bronze::after, .card-steel::after, .card-ember::after {
+    bottom: -1px; right: -1px; border-width: 0 2px 2px 0;
+  }
+
+  .btn-primary {
+    background: #c8a060;
+    border: 1px solid #c8a060;
+    border-radius: 2px;
+    color: #140e04;
+    font-weight: 700;
+    box-shadow: none;
+  }
+  .btn-primary:hover {
+    background: #d8b070;
+    border-color: #d8b070;
+    box-shadow: none;
+    transform: none;
+  }
+  .btn-primary:active { transform: none; box-shadow: none; filter: brightness(0.95); }
+
+  .btn-secondary, .btn-steel {
+    background: transparent;
+    border: 1px solid #2a3145;
+    border-radius: 4px;
+    color: #d8daf0;
+    box-shadow: none;
+  }
+  .btn-secondary:hover, .btn-steel:hover {
+    background: transparent;
+    border-color: #4de8ff;
+    color: #f0f2fa;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .btn-icon, .icon-btn { border-radius: 4px; }
+
+  .input, .select {
+    background: #0c0e15;
+    backdrop-filter: none;
+    border: 1px solid #1f2535;
+    border-radius: 3px;
+    color: #f0f2fa;
+  }
+  .input::placeholder { color: #5c5f7a; }
+  .input:focus, .select:focus {
+    border-color: #4de8ff;
+    box-shadow: 0 0 0 1px #4de8ff;
+  }
+
+  .badge, .badge-steel {
+    border-radius: 2px;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .badge { background: #003a50; border-color: #00586f; color: #7ff0ff; }
+  .badge-steel { background: #2a1e08; border-color: #6a4c20; color: #e0c080; }
+
+  .stat-label {
+    color: #8d90ad;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+  }
+
+  .divider { background: #1a1f2d; }
 }
