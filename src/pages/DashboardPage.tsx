@@ -8,6 +8,7 @@ import { getExerciseMeta, type VolumeMuscle } from '../lib/exerciseMeta';
 import type { RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import { Meander, ShieldRing } from '../components/Hud';
+import RappelMensurations from '../components/RappelMensurations';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TABLEAU DE BORD "COCKPIT" (maquette validée, décembre 2026)
@@ -162,9 +163,10 @@ interface DashboardProps {
   onNavigateGuidedLight?: () => void;
   onNavigateProgram?: () => void;
   onNavigateBuilder?: () => void;
+  onNavigateMeasurements?: () => void;
 }
 
-export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder }: DashboardProps) {
+export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder, onNavigateMeasurements }: DashboardProps) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [programme, setProgramme] = useState<Programme | null>(null);
@@ -303,6 +305,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       )}
 
       <Meander />
+
+      {user && onNavigateMeasurements && !loading && <RappelMensurations userId={user.id} onOuvrir={onNavigateMeasurements} />}
 
       {/* Séance du jour */}
       {loading ? <Skeleton h={300} /> : !programme ? (

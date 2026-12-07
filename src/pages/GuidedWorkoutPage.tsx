@@ -4,13 +4,14 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import {
   Play, Pause, SkipForward, SkipBack, RotateCcw, X, Minus, Plus,
-  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, TrendingUp, TrendingDown, Minus as Equal,
+  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, TrendingUp, TrendingDown, Minus as Equal, Repeat,
 } from 'lucide-react';
 import type { Semaine, Exercice } from '../lib/programTemplates';
-import { getExerciseTimerPlan, type ExerciseTimerPlan } from '../lib/programTemplates';
+import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement, type ExerciseTimerPlan } from '../lib/programTemplates';
 import { findTodaysSession, alleger, type TodaysSession } from '../lib/workoutIntegration';
-import { objectifDeCharge, seriesEchauffement, conseillerAllegee, type Objectif, type Ressenti, type SeanceLog, type SerieEchauffement, type BilanForme } from '../lib/progression';
+import { objectifDeCharge, seriesEchauffement, conseillerAllegee, proposerDecharge, dechargeEnCours, demarrerDecharge, arreterDecharge, type Objectif, type Ressenti, type SeanceLog, type SerieEchauffement, type BilanForme, type BilanDate } from '../lib/progression';
 import { mettreEnAttente, estErreurReseau } from '../lib/offlineQueue';
+import { notifierFinRepos } from '../lib/push';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { getExerciseMeta } from '../lib/exerciseMeta';
 import type { RoutineMobilite } from '../lib/mobilityTemplates';
@@ -156,6 +157,8 @@ interface Reprise {
   startedAt: number;
   charges: Record<string, number | null>;
   plan: Record<number, SerieEchauffement[]>;
+  /** Exercices remplacés pendant la séance (index -> nouveau nom). */
+  remplacements?: Record<number, string>;
 }
 
 function lireReprise(): Reprise | null {
@@ -198,12 +201,18 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [flash, setFlash] = useState(false);
   const [derniers, setDerniers] = useState<Record<string, DernierLog>>({});
   const [charges, setCharges] = useState<Record<string, number | null>>({});
-  const [allegee, setAllegee] = useState(initialLight);
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const [finDecharge, setFinDecharge] = useState<string | null>(() => dechargeEnCours(aujourdhui));
+  const [propositionDecharge, setPropositionDecharge] = useState(false);
+  const [allegee, setAllegee] = useState(() => initialLight || !!dechargeEnCours(aujourdhui));
   const [setsFaits, setSetsFaits] = useState<SetFait[]>([]);
   const [enregistrement, setEnregistrement] = useState<'idle' | 'saving' | 'done' | 'attente'>('idle');
   const [objectifs, setObjectifs] = useState<Record<string, Objectif>>({});
   const [avecEchauffement, setAvecEchauffement] = useState(true);
   const [plan, setPlan] = useState<Record<number, SerieEchauffement[]>>({});
+  const [remplacements, setRemplacements] = useState<Record<number, string>>({});
+  const [materiel, setMateriel] = useState<string[] | null>(null);
+  const [choixRemplacement, setChoixRemplacement] = useState(false);
   const [bilan, setBilan] = useState<Partial<BilanForme>>({});
   const [conseilForme, setConseilForme] = useState(false);
   const [reprise, setReprise] = useState<Reprise | null>(() => lireReprise());
@@ -233,6 +242,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
         ]);
         if (cancelled) return;
         const weeks: Semaine[] = programme?.program_data?.weeks ?? [];
+        const eq = programme?.program_data?.constraints?.equipment;
+        setMateriel(Array.isArray(eq) ? eq : null);
         const session = programme && weeks.length > 0
           ? findTodaysSession(weeks, programme.duration_weeks, programme.created_at)
           : null;
@@ -241,6 +252,31 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
         setMobilityRoutine(mobilite?.enabled ? mobilite.routine_data : null);
         if (session && !mobilite?.enabled) setSelectedKind('training');
         else if (!session && mobilite?.enabled) setSelectedKind('mobility');
+
+        // Bilans de forme des dernières semaines : trois mauvais d'affilée
+        // déclenchent la proposition d'une semaine de décharge.
+        const jour = new Date().toISOString().slice(0, 10);
+        if (!dechargeEnCours(jour)) {
+          const depuis = new Date();
+          depuis.setDate(depuis.getDate() - 21);
+          const { data: recents } = await supabase
+            .from('exercise_performances')
+            .select('training_date, sets_data')
+            .eq('user_id', user.id)
+            .gte('training_date', depuis.toISOString().slice(0, 10))
+            .order('training_date', { ascending: false });
+          if (cancelled) return;
+          const bilans: BilanDate[] = [];
+          for (const r of recents ?? []) {
+            const f = (r.sets_data as { forme?: BilanForme | null } | null)?.forme;
+            if (f && typeof f.sommeil === 'number' && typeof f.energie === 'number' && typeof f.courbatures === 'number') {
+              bilans.push({ date: r.training_date, bilan: f });
+            }
+          }
+          let ignoree = false;
+          try { ignoree = localStorage.getItem('spartan_decharge_ignoree') === jour; } catch { /* stockage indisponible */ }
+          setPropositionDecharge(!ignoree && proposerDecharge(bilans, jour).proposer);
+        }
 
         // Dernière charge et record par exercice, pour préremplir la charge
         // et repérer les nouveaux records à l'enregistrement.
@@ -309,7 +345,10 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     return null;
   }, [selectedKind, todaysSession, mobilityRoutine, allegee, versionAllegee]);
 
-  const exercises = useMemo(() => activeContent?.exercises ?? [], [activeContent]);
+  const exercises = useMemo(
+    () => (activeContent?.exercises ?? []).map((ex, i) => remplacements[i] ? remplacerExercice(ex, remplacements[i]) : ex),
+    [activeContent, remplacements]
+  );
   const phases = useMemo(() => buildPhases(exercises, plan), [exercises, plan]);
   const phase = phases[phaseIndex] as Phase | undefined;
   const currentExercise = phase ? exercises[phase.exerciseIndex] : undefined;
@@ -411,6 +450,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     setAllegee(reprise.allegee);
     setCharges(reprise.charges);
     setPlan(reprise.plan);
+    setRemplacements(reprise.remplacements ?? {});
     setSetsFaits(reprise.setsFaits);
     setStartedAt(reprise.startedAt);
     setNowTick(Date.now());
@@ -425,10 +465,10 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   useEffect(() => {
     if (!started || finished || !selectedKind || startedAt === null) return;
     try {
-      const r: Reprise = { date: new Date().toISOString().slice(0, 10), kind: selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan };
+      const r: Reprise = { date: new Date().toISOString().slice(0, 10), kind: selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan, remplacements };
       localStorage.setItem(CLE_REPRISE, JSON.stringify(r));
     } catch { /* stockage indisponible */ }
-  }, [started, finished, selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan]);
+  }, [started, finished, selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan, remplacements]);
 
   const oublierReprise = () => {
     try { localStorage.removeItem(CLE_REPRISE); } catch { /* rien */ }
@@ -456,23 +496,34 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     if (phase.kind === 'work' && phase.timer.kind === 'reps') return;
     if (secondsLeft <= 0) return;
 
+    // Décompte calé sur l'horloge : en arrière-plan, le navigateur ralentit
+    // les minuteries et un simple « -1 par tick » prenait du retard.
+    const fin = Date.now() + secondsLeft * 1000;
     intervalRef.current = setInterval(() => {
-      setSecondsLeft(prev => {
-        if (prev <= 1) {
-          clearTimer();
-          window.setTimeout(() => advance(true), 0);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return clearTimer;
+      const reste = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
+      setSecondsLeft(reste);
+      if (reste <= 0) {
+        clearTimer();
+        window.setTimeout(() => advance(true), 0);
+      }
+    }, 250);
+
+    // Fin du repos pendant que l'appli est en arrière-plan : notification.
+    let notif: number | undefined;
+    if (phase.kind === 'rest') {
+      const suite = phases.slice(phaseIndex + 1).find((p): p is Extract<Phase, { kind: 'work' }> => p.kind === 'work');
+      const nom = suite ? exercises[suite.exerciseIndex]?.name ?? null : null;
+      notif = window.setTimeout(() => {
+        if (document.visibilityState === 'hidden') void notifierFinRepos(nom);
+      }, secondsLeft * 1000);
+    }
+    return () => { clearTimer(); if (notif !== undefined) clearTimeout(notif); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-armed manually via phaseIndex/paused/started, not secondsLeft (would restart the interval every tick)
   }, [phaseIndex, paused, started, finished]);
 
   const handleSkip = () => { if (!finished) advance(false); };
   const handleBack = () => { if (phaseIndex > 0) goToPhase(phaseIndex - 1); };
-  const handleRestart = () => { setStarted(false); setPhaseIndex(0); clearTimer(); setStartedAt(null); setPlan({}); oublierReprise(); };
+  const handleRestart = () => { setStarted(false); setPhaseIndex(0); clearTimer(); setStartedAt(null); setPlan({}); setRemplacements({}); setChoixRemplacement(false); oublierReprise(); };
   const noterRessenti = (r: Ressenti) => {
     setSetsFaits(prev => prev.length === 0 ? prev : [...prev.slice(0, -1), { ...prev[prev.length - 1], ressenti: prev[prev.length - 1].ressenti === r ? undefined : r }]);
   };
@@ -723,6 +774,34 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
         {bandeauReprise}
         <Meander />
         <section className="hud flex flex-col gap-4">
+          {isTraining && finDecharge && (
+            <div className="flex items-start justify-between gap-3 p-3 rounded" style={{ border: '1px solid #6a4c20', background: '#12100b' }}>
+              <p className="m-0 text-xs" style={{ color: '#e0c080' }}>
+                Semaine de décharge jusqu'au {new Date(finDecharge).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} : toutes tes séances passent en version allégée pour laisser la fatigue retomber.
+              </p>
+              <button className="btn-secondary text-xs px-2.5 py-1 flex-shrink-0" onClick={() => { arreterDecharge(); setFinDecharge(null); setAllegee(false); }}>
+                Arrêter
+              </button>
+            </div>
+          )}
+          {isTraining && !finDecharge && propositionDecharge && (
+            <div className="flex flex-col gap-2 p-3 rounded" style={{ border: '1px solid #6a4c20', background: '#12100b' }}>
+              <p className="m-0 text-xs" style={{ color: '#e0c080' }}>
+                Tes trois derniers bilans de forme étaient mauvais. Quand la fatigue s'accumule comme ça, une semaine plus légère fait souvent mieux progresser que de forcer : toutes tes séances passent en version allégée pendant 7 jours.
+              </p>
+              <div className="flex gap-2 flex-wrap">
+                <button className="btn-primary text-xs px-3 py-1.5" onClick={() => { setFinDecharge(demarrerDecharge(aujourdhui)); setAllegee(true); setPropositionDecharge(false); }}>
+                  Passer en décharge 7 jours
+                </button>
+                <button className="btn-secondary text-xs px-3 py-1.5" onClick={() => {
+                  try { localStorage.setItem('spartan_decharge_ignoree', aujourdhui); } catch { /* stockage indisponible */ }
+                  setPropositionDecharge(false);
+                }}>
+                  Pas cette fois
+                </button>
+              </div>
+            </div>
+          )}
           {isTraining && (
             <div className="flex flex-col gap-2.5">
               <p className="hud-lbl" style={{ color: '#e0c080' }}>Ta forme aujourd'hui</p>
@@ -838,6 +917,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const isTimedWork = phase.kind === 'work' && phase.timer.kind !== 'reps';
   const elapsed = startedAt ? (nowTick - startedAt) / 1000 : 0;
   const instructions = currentExercise.instructions || getGenericInstructions(currentExercise.name, currentExercise.sets, currentExercise.reps, currentExercise.rest_seconds);
+  // Remplacement possible tant qu'aucune série de travail de cet exercice
+  // n'est validée (sinon les séries déjà faites changeraient de nom).
+  const peutRemplacer = !setsFaits.some(f => f.exerciseIndex === phase.exerciseIndex);
+  const nomPrevu = activeContent?.exercises[phase.exerciseIndex]?.name ?? currentExercise.name;
+  const optionsCourantes = optionsRemplacement(nomPrevu, materiel).filter(o => o !== currentExercise.name);
   const consigneCourte = instructions ? (instructions.split(/(?<=\.)\s/)[0] ?? instructions) : '';
   const rir = rirCourt(currentExercise.intensite);
   const avecCharge = isTraining && porteCharge(currentExercise.name);
@@ -964,8 +1048,40 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
 
       <Meander height={12} />
       <div>
-        <h1 className="font-display m-0" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>{currentExercise.name}</h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="font-display m-0" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>{currentExercise.name}</h1>
+          {isTraining && peutRemplacer && (
+            <button onClick={() => setChoixRemplacement(v => !v)} className="hud-icon-btn flex-shrink-0" aria-expanded={choixRemplacement} aria-label="Remplacer cet exercice" title="Machine prise, douleur : remplacer cet exercice">
+              <Repeat className="w-4 h-4" />
+            </button>
+          )}
+        </div>
         {consigneCourte && <p className="m-0 mt-1.5 text-[13px]" style={{ color: '#a4a7c2' }}>{consigneCourte}</p>}
+        {choixRemplacement && peutRemplacer && (
+          <div className="mt-3 p-3 rounded flex flex-col gap-2" style={{ background: '#0c0e15', border: '1px solid #2a3145' }}>
+            <p className="m-0 text-xs" style={{ color: '#a4a7c2' }}>
+              Remplacer pour cette séance seulement{materiel ? ', avec ton matériel' : ''} :
+            </p>
+            {optionsCourantes.length === 0 ? (
+              <p className="m-0 text-xs" style={{ color: '#8083a9' }}>Pas d'équivalent connu pour cet exercice.</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {optionsCourantes.map(o => (
+                  <button key={o} className="px-2.5 py-1.5 rounded text-xs font-semibold" style={{ border: '1px solid #2a3145', color: '#4de8ff', background: '#10121a' }}
+                    onClick={() => { setRemplacements(r => ({ ...r, [phase.exerciseIndex]: o })); setChoixRemplacement(false); }}>
+                    {o}
+                  </button>
+                ))}
+              </div>
+            )}
+            {remplacements[phase.exerciseIndex] && (
+              <button className="text-xs self-start" style={{ color: '#8083a9', textDecoration: 'underline' }}
+                onClick={() => { setRemplacements(r => { const n = { ...r }; delete n[phase.exerciseIndex]; return n; }); setChoixRemplacement(false); }}>
+                Revenir à l'exercice prévu
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-3 gap-2">

@@ -6,6 +6,7 @@ import { creerProgramme, DISCIPLINES_SPORT, OBJECTIFS_PAR_DISCIPLINE, detectHeal
 import type { ProgramConstraints } from '../lib/programTemplates';
 import { genererRoutineMobilite } from '../lib/mobilityTemplates';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
+import WeakPointsPicker from '../components/WeakPointsPicker';
 import { Meander, HudCorners } from '../components/Hud';
 
 const JOURS_SEMAINE = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -293,6 +294,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
     sport_discipline: '', sport_discipline_custom: '',
     sport_objectives: [] as string[], sport_level: 'debutant',
     mobility_enabled: true, mobility_duration: '15', mobility_equipment: [] as string[],
+    weak_points: [] as string[],
   });
   const [loading, setLoading] = useState(false);
   const [erreur, setErreur] = useState('');
@@ -392,6 +394,11 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
         sport_level: form.sport_level,
         onboarding_completed: true,
       });
+      // À part : si la colonne n'existe pas encore (migration pas lancée),
+      // le reste du profil est déjà enregistré.
+      if (form.weak_points.length > 0) {
+        await supabase.from('profiles').update({ weak_points: form.weak_points }).eq('id', user.id);
+      }
 
       const freq = parseInt(form.training_frequency) || 3;
       const disc = form.sport_discipline || 'musculation';
@@ -402,6 +409,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
         fitnessLevel: form.sport_level as ProgramConstraints['fitnessLevel'],
         age: form.age ? parseInt(form.age) : undefined,
         preferredDays: form.training_days.length > 0 ? form.training_days : undefined,
+        weakPoints: form.weak_points,
       };
       const programme = creerProgramme(disc, form.sport_objectives, freq, 8, undefined, onboardingConstraints);
 
@@ -604,6 +612,11 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
                     </button>
                   ))}
                 </div>
+                <WeakPointsPicker
+                  value={form.weak_points}
+                  onChange={next => setForm(f => ({ ...f, weak_points: next }))}
+                  aide="Facultatif. Les groupes que tu trouves en retard : ton programme leur donnera plus de travail. Tu pourras changer ça plus tard dans ton profil."
+                />
               </div>
             )}
 
