@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { cheminPublic, LOGO } from './chemins';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RAPPELS PUSH
@@ -26,7 +27,7 @@ export async function enregistrerServiceWorker(): Promise<ServiceWorkerRegistrat
   // rechargement à chaud et la mise en cache brouillerait les tests.
   if (!import.meta.env.PROD) return null;
   try {
-    return await navigator.serviceWorker.register('/sw.js');
+    return await navigator.serviceWorker.register(cheminPublic('sw.js'));
   } catch {
     return null;
   }
@@ -108,7 +109,7 @@ export async function notifierFinRepos(suite: string | null): Promise<void> {
     body: suite ? `À toi : ${suite}` : 'Série suivante.',
     tag: 'spartan-repos',
     renotify: true,
-    icon: '/IMG_1246.png',
+    icon: cheminPublic(LOGO),
     vibrate: [200, 100, 200],
     data: { view: 'guided' },
   };

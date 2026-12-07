@@ -8,6 +8,7 @@ import { genererRoutineMobilite } from '../lib/mobilityTemplates';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
 import WeakPointsPicker from '../components/WeakPointsPicker';
 import { Meander, HudCorners } from '../components/Hud';
+import { cheminPublic, LOGO } from '../lib/chemins';
 
 const JOURS_SEMAINE = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const MAX_JOURS_ENTRAINEMENT = 6; // toujours garder au moins un jour de repos complet
@@ -152,7 +153,7 @@ export function AuthPage() {
           style={{ background: 'radial-gradient(ellipse at 15% 85%, rgba(0,200,255,0.10) 0%, transparent 55%), radial-gradient(ellipse at 90% 10%, rgba(200,160,96,0.10) 0%, transparent 50%)' }} />
         <div className="relative flex items-center gap-3">
           <div className="overflow-hidden" style={{ width: 44, height: 44, borderRadius: 6, border: '1px solid #6a4c20', boxShadow: '0 0 18px rgba(0,200,255,0.25)' }}>
-            <img src="/IMG_1246.png" alt="" className="w-full h-full object-cover" />
+            <img src={cheminPublic(LOGO)} alt="" className="w-full h-full object-cover" />
           </div>
           <span style={{ font: '800 20px Cinzel, serif', letterSpacing: '0.14em', color: '#f0f2fa' }}>SPARTAN</span>
         </div>
@@ -188,7 +189,7 @@ export function AuthPage() {
         <div className="w-full max-w-md animate-fade-in">
           <div className="lg:hidden text-center mb-7">
             <div className="inline-block overflow-hidden mb-4" style={{ width: 64, height: 64, borderRadius: 8, border: '1px solid #6a4c20', boxShadow: '0 0 24px rgba(0,200,255,0.25)' }}>
-              <img src="/IMG_1246.png" alt="Spartan" className="w-full h-full object-cover" />
+              <img src={cheminPublic(LOGO)} alt="Spartan" className="w-full h-full object-cover" />
             </div>
             <p className="m-0" style={{ font: '800 26px Cinzel, serif', letterSpacing: '0.14em', color: '#f0f2fa' }}>SPARTAN</p>
             <p className="m-0 mt-2 text-sm" style={{ color: '#8d90ad' }}>Tout le monde a un potentiel à exploiter</p>
@@ -492,7 +493,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
         <div className="text-center mb-6">
           <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl mb-3 overflow-hidden"
             style={{ boxShadow: '0 0 20px rgba(0,200,255,0.25)' }}>
-            <img src="/IMG_1246.png" alt="Spartan" className="w-full h-full object-cover" />
+            <img src={cheminPublic(LOGO)} alt="Spartan" className="w-full h-full object-cover" />
           </div>
           <p className="text-sm font-semibold" style={{ color: V.muted }}>
             Étape {etape + 1} sur {ETAPES.length} — {ETAPES[etape]}
