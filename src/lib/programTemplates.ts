@@ -5,7 +5,7 @@ import { getExerciseMeta, getFamilyMembers, LEVEL_REGRESSIONS, MAX_DIFFICULTY_BY
 import {
   getRepScheme, applySchemeToReps, clampRest, getIntensityCue, MAX_SETS_BY_ROLE, MIN_SETS_BY_ROLE,
   ROLE_PRIORITY, REST_FLOOR_BY_ROLE, balanceWeeklyVolume, computeWeeklyVolume, getVolumeTargets, formatWeeklyVolume,
-  ciblesAvecPointsFaibles, normaliserPointsFaibles, plafondsSemaine, plafonnerVolume,
+  ciblesAvecPointsFaibles, normaliserPointsFaibles, plafondsSemaine, plafonnerVolume, ciblesSelonSexe, reposSelonSexe,
 } from './programCoaching';
 import type { VolumeMuscle } from './exerciseMeta';
 import { EXERCISE_META } from './exerciseMeta';
@@ -241,6 +241,7 @@ interface GenContext {
   /** Points faibles déclarés : leurs exercices sont protégés quand une
    * séance doit être raccourcie. */
   faibles?: VolumeMuscle[];
+  sexe?: 'homme' | 'femme' | null;
 }
 
 function visePointFaible(name: string): boolean {
@@ -299,7 +300,12 @@ function restFactor(): number {
   return c.ageCaution || c.healthCategories.includes('cardio_respiratoire') || c.healthCategories.includes('condition_grave') ? 1.3 : 1;
 }
 function restCeiling(name: string): number {
-  return Math.round(((REST_CEILING_BY_ROLE[getExerciseMeta(name).role] ?? 120) * restFactor()) / 15) * 15;
+  const role = getExerciseMeta(name).role;
+  // Femmes : plafond de repos 15 % plus bas hors mouvements principaux (voir
+  // reposSelonSexe), sinon le recalage de durée rallongerait les repos
+  // qu'on vient de raccourcir.
+  const sexe = ACTIVE_CTX?.sexe === 'femme' && role !== 'principal' ? 0.85 : 1;
+  return Math.round(((REST_CEILING_BY_ROLE[role] ?? 120) * restFactor() * sexe) / 15) * 15;
 }
 function restFloor(name: string): number {
   return Math.round(((REST_FLOOR_BY_ROLE[getExerciseMeta(name).role] ?? 30) * restFactor()) / 5) * 5;
@@ -333,6 +339,9 @@ export interface ProgramConstraints {
    * moins deux séances par semaine et les place tôt dans la séance, sans
    * baisser la cible des autres muscles. */
   weakPoints?: string[];
+  /** Optionnel : 'homme' ou 'femme' (profil). Ajuste repos et volume, voir
+   * ciblesSelonSexe et reposSelonSexe. Autre valeur : rien ne change. */
+  sexe?: string | null;
 }
 
 // Alternative exercises for different equipment scenarios.
@@ -2600,7 +2609,7 @@ export function prioriserPointsFaibles(sessions: Seance[], pointsFaibles: readon
   if (faibles.length === 0 || sessions.length === 0) return sessions;
   const ctx = { ...currentContext(equipment), equipment };
   const out = sessions.map(s => ({ ...s, exercises: s.exercises.map(e => ({ ...e })) }));
-  const cibles = ciblesAvecPointsFaibles(getVolumeTargets(ctx.level, ctx.archetype as never), faibles);
+  const cibles = ciblesAvecPointsFaibles(ciblesSelonSexe(getVolumeTargets(ctx.level, ctx.archetype as never), ACTIVE_CTX?.sexe), faibles);
 
   for (const muscle of faibles) {
     // Deux séances au minimum ; plus si le plancher de volume relevé ne
@@ -2738,6 +2747,7 @@ function creerProgrammeInterne(
   const archetype = determineArchetype(objectifs);
   const level: FitnessLevel = constraints?.fitnessLevel ?? 'intermediaire';
   const pointsFaibles = normaliserPointsFaibles(constraints?.weakPoints);
+  const sexe = constraints?.sexe === 'homme' || constraints?.sexe === 'femme' ? constraints.sexe : null;
   ACTIVE_CTX = {
     equipment: constraints?.equipment ?? [],
     level,
@@ -2751,6 +2761,7 @@ function creerProgrammeInterne(
     // calls for it (otherwise the sport template's own prescriptions win).
     applySchemes: !mobiliteReduiteDetectee && (STRENGTH_DISCIPLINES.has(discipline) || (archetype !== 'general' && archetype !== 'mobilite')),
     faibles: mobiliteReduiteDetectee ? [] : pointsFaibles,
+    sexe,
   };
 
   let sessions = mobiliteReduiteDetectee
@@ -2785,7 +2796,7 @@ function creerProgrammeInterne(
     // re-check it.
     sessions = sessions.map(session => ({
       ...session,
-      exercises: adjustForFitnessLevel(session.exercises, constraints.fitnessLevel, constraints.equipment),
+      exercises: reposSelonSexe(adjustForFitnessLevel(session.exercises, constraints.fitnessLevel, constraints.equipment), sexe),
     }));
 
     // 3. Adjust for health issues (preserves equipment compatibility). Same
@@ -2867,7 +2878,7 @@ function creerProgrammeInterne(
     // between exercises of the same session so every muscle group lands in
     // a sensible weekly range for the person's level and objective.
     if (!mobiliteReduiteDetectee && STRENGTH_DISCIPLINES.has(discipline) && sessions.length >= 2) {
-      sessions = balanceWeeklyVolume(sessions, ciblesAvecPointsFaibles(getVolumeTargets(level, archetype), pointsFaibles));
+      sessions = balanceWeeklyVolume(sessions, ciblesAvecPointsFaibles(ciblesSelonSexe(getVolumeTargets(level, archetype), sexe), pointsFaibles));
     }
 
     // 5. Fill in generic technique instructions for any exercise that
@@ -2895,7 +2906,7 @@ function creerProgrammeInterne(
   const weeks = buildSemaines(
     sessions, dureeWeeks, archetype, constraints,
     constraints && !mobiliteReduiteDetectee && STRENGTH_DISCIPLINES.has(discipline)
-      ? ciblesAvecPointsFaibles(getVolumeTargets(level, archetype), pointsFaibles)
+      ? ciblesAvecPointsFaibles(ciblesSelonSexe(getVolumeTargets(level, archetype), sexe), pointsFaibles)
       : undefined,
   );
 

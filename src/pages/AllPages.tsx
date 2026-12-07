@@ -410,6 +410,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
         age: form.age ? parseInt(form.age) : undefined,
         preferredDays: form.training_days.length > 0 ? form.training_days : undefined,
         weakPoints: form.weak_points,
+        sexe: form.gender || null,
       };
       const programme = creerProgramme(disc, form.sport_objectives, freq, 8, undefined, onboardingConstraints);
 

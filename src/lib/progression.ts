@@ -47,19 +47,26 @@ export interface Objectif {
 
 const BAS_DU_CORPS = new Set(['Quadriceps', 'Ischio-jambiers', 'Fessiers']);
 
-export function palierDeCharge(name: string): number {
+// Femmes : à la barre, palier divisé par deux (2,5 kg sur les gros
+// mouvements du bas du corps, 1,25 kg ailleurs). Les charges de départ sont
+// en moyenne plus basses, surtout pour le haut du corps : +2,5 kg sur un
+// développé à 30 kg, c'est +8 %, une marche trop haute pour progresser
+// séance après séance. Les haltères gardent 2 kg : c'est l'écart réel entre
+// deux paires dans une salle.
+export function palierDeCharge(name: string, sexe?: string | null): number {
   const meta = getExerciseMeta(name);
   const n = name.toLowerCase();
   if (/halt[eè]re|kettlebell/.test(n)) return 2;
   if (meta.tier === 'lourde') {
     const basDuCorps = meta.primary.some(m => BAS_DU_CORPS.has(m));
-    return basDuCorps && meta.role === 'principal' ? 5 : 2.5;
+    const palier = basDuCorps && meta.role === 'principal' ? 5 : 2.5;
+    return sexe === 'femme' ? palier / 2 : palier;
   }
   return 1;
 }
 
 function arrondir(kg: number, palier: number): number {
-  const pas = palier >= 2.5 ? 2.5 : palier >= 2 ? 1 : 0.5;
+  const pas = palier === 1.25 ? 1.25 : palier >= 2.5 ? 2.5 : palier >= 2 ? 1 : 0.5;
   return Math.max(0, Math.round(kg / pas) * pas);
 }
 
@@ -78,8 +85,8 @@ function reussie(s: SeanceLog): boolean {
   return true;
 }
 
-export function objectifDeCharge(name: string, historique: SeanceLog[], aujourdhui = new Date().toISOString().slice(0, 10)): Objectif {
-  const palier = palierDeCharge(name);
+export function objectifDeCharge(name: string, historique: SeanceLog[], aujourdhui = new Date().toISOString().slice(0, 10), sexe?: string | null): Objectif {
+  const palier = palierDeCharge(name, sexe);
   const valides = historique
     .filter(s => s.weight !== null && s.weight !== undefined && s.weight > 0 && !s.allegee)
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -120,10 +127,10 @@ export function objectifDeCharge(name: string, historique: SeanceLog[], aujourdh
 
 export interface SerieEchauffement { pct: number; reps: number; kg: number }
 
-export function seriesEchauffement(name: string, chargeTravail: number | null): SerieEchauffement[] {
+export function seriesEchauffement(name: string, chargeTravail: number | null, sexe?: string | null): SerieEchauffement[] {
   if (!chargeTravail || chargeTravail < 10) return [];
-  const palier = palierDeCharge(name);
-  const barre = palier >= 2.5;
+  const palier = palierDeCharge(name, sexe);
+  const barre = palierDeCharge(name) >= 2.5;
   const plan = chargeTravail > 40 ? [[0.5, 8], [0.7, 5], [0.85, 2]] : [[0.5, 8], [0.75, 4]];
   const out: SerieEchauffement[] = [];
   for (const [pct, reps] of plan) {

@@ -338,6 +338,40 @@ export function balanceWeeklyVolume<E extends ExLike, S extends SessionLike<E>>(
   return out;
 }
 
+// ── Différences hommes / femmes ─────────────────────────────────────────────
+// À volume égal, les femmes prennent autant de muscle que les hommes en
+// valeur relative (Roberts et al. 2020, méta-analyse). Ce qui change : elles
+// se fatiguent moins d'une série à l'autre et récupèrent plus vite entre
+// les séries (Hunter 2014, revue sur la fatigabilité). Traduction prudente :
+// un peu plus de marge en haut de la fourchette de volume et des repos un
+// peu plus courts sur les exercices secondaires. Rien sur le choix des
+// muscles : les priorités passent par les points faibles, pas par le sexe.
+
+export type Sexe = 'homme' | 'femme' | null | undefined;
+
+/** Femmes : haut de fourchette relevé de 2 séries par muscle. */
+export function ciblesSelonSexe(
+  targets: Partial<Record<VolumeMuscle, [number, number]>>,
+  sexe: Sexe,
+): Partial<Record<VolumeMuscle, [number, number]>> {
+  if (sexe !== 'femme') return targets;
+  const out: Partial<Record<VolumeMuscle, [number, number]>> = {};
+  for (const m of Object.keys(targets) as VolumeMuscle[]) out[m] = [targets[m]![0], targets[m]![1] + 2];
+  return out;
+}
+
+/** Femmes : repos 15 % plus courts sur tout sauf les mouvements principaux,
+ * sans descendre sous le plancher du rôle. */
+export function reposSelonSexe<E extends ExLike & { rest_seconds: number }>(exercises: E[], sexe: Sexe): E[] {
+  if (sexe !== 'femme') return exercises;
+  return exercises.map(e => {
+    const role = getExerciseMeta(e.name).role;
+    if (role === 'principal' || /\d+\s*min\b/i.test(e.reps)) return e;
+    const court = Math.round((e.rest_seconds * 0.85) / 5) * 5;
+    return { ...e, rest_seconds: Math.max(REST_FLOOR_BY_ROLE[role], court) };
+  });
+}
+
 /**
  * Plafond hebdomadaire par muscle selon la phase : le haut de la fourchette
  * en adaptation et en décharge, +15 % en phase de base, +30 % au pic. Au-delà,
