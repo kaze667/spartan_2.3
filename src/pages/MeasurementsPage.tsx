@@ -208,7 +208,7 @@ export default function MeasurementsPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>Mesures Corporelles</h1>
+        <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>Mesures corporelles</h1>
         <button onClick={() => setAfficherForm(v => !v)} className="btn-primary">
           <Plus className="w-4 h-4" />
           Ajouter
