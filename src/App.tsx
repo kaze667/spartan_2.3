@@ -222,7 +222,7 @@ function App() {
             onReset={() => setActiveView('dashboard')}
           >
             <Suspense fallback={<PageLoader />}>
-              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => changerVue('guided')} onNavigateGuidedLight={() => { setActiveView('guided'); setGuidedLight(true); }} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} />}
+              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => changerVue('guided')} onNavigateGuidedLight={() => { setActiveView('guided'); setGuidedLight(true); }} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} onNavigateMeasurements={() => setActiveView('measurements')} />}
               {activeView === 'program'      && <ProgramPage onNavigateGuided={() => setActiveView('guided')} onNavigateExport={() => setActiveView('export')} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'workout'      && <WorkoutPage />}
               {activeView === 'guided'       && <GuidedWorkoutPage key={guidedLight ? 'light' : 'full'} initialLight={guidedLight} onNavigateBuilder={() => setActiveView('builder')} />}

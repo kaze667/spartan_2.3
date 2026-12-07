@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { creerProgramme, detectHealthCategories, adjustForHealthIssues, calculateExerciseTimeSeconds, HIGH_RISK_HEALTH_CATEGORIES, detectRedFlags } from '../programTemplates';
+import { creerProgramme, STRENGTH_DISCIPLINES, detectHealthCategories, adjustForHealthIssues, calculateExerciseTimeSeconds, HIGH_RISK_HEALTH_CATEGORIES, detectRedFlags } from '../programTemplates';
 import { hasRequiredEquipment } from '../equipment';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -69,7 +69,10 @@ describe('creerProgramme — respect des contraintes utilisateur', () => {
     expect(violations).toEqual([]);
   }, 60_000); // exhaustive scenario sweep (~3 500 programs)
 
-  it(`respecte la durée de séance demandée à ±${TOLERANCE_MINUTES} min près`, () => {
+  // En musculation, la durée demandée est un maximum : une fois le volume
+  // de la semaine atteint, la séance s'arrête au lieu de se remplir. Les
+  // autres disciplines visent toujours la durée exacte.
+  it(`respecte la durée de séance demandée (maximum en musculation, ±${TOLERANCE_MINUTES} min ailleurs)`, () => {
     const violations: string[] = [];
     for (const { discipline, duree, level, equipment, healthIssues } of scenarios()) {
       const programme = creerProgramme(discipline, ['Force'], 3, 1, undefined, {
@@ -79,8 +82,9 @@ describe('creerProgramme — respect des contraintes utilisateur', () => {
         fitnessLevel: level,
       });
       for (const session of programme.weeks[0].sessions) {
-        const diff = Math.abs(session.duration_minutes - duree);
-        if (diff > TOLERANCE_MINUTES) {
+        const trop = session.duration_minutes - duree > TOLERANCE_MINUTES;
+        const tropCourt = !STRENGTH_DISCIPLINES.has(discipline) && duree - session.duration_minutes > TOLERANCE_MINUTES;
+        if (trop || tropCourt) {
           violations.push(`[${discipline}] ${session.day} demandé=${duree}min obtenu=${session.duration_minutes}min (niveau=${level})`);
         }
       }
@@ -131,7 +135,7 @@ describe('creerProgramme — respect des contraintes utilisateur', () => {
       for (const session of week.sessions) {
         // The core ask: the time constraint must hold every week, not just
         // a "reference" week untouched by periodization.
-        expect(Math.abs(session.duration_minutes - 60)).toBeLessThanOrEqual(TOLERANCE_MINUTES);
+        expect(session.duration_minutes - 60).toBeLessThanOrEqual(TOLERANCE_MINUTES);
         // Equipment compatibility must also hold in every phase.
         for (const ex of session.exercises) {
           expect(hasRequiredEquipment(ex.name, ['halteres', 'barre', 'rack'])).toBe(true);

@@ -3,7 +3,7 @@ import { BellRing, BellOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
-import { activerPush, desactiverPush, etatPush, type EtatPush } from '../lib/push';
+import { activerPush, desactiverPush, etatPush, notifReposActive, reglerNotifRepos, demanderPermissionNotifications, type EtatPush } from '../lib/push';
 
 // Réglages des rappels push : activation sur cet appareil, heure du rappel
 // de séance, rappel de mobilité (son heure se règle sur la page Mobilité).
@@ -24,6 +24,7 @@ export default function ReminderSettings() {
   const [seance, setSeance] = useState(true);
   const [mobilite, setMobilite] = useState(true);
   const [occupe, setOccupe] = useState(false);
+  const [notifRepos, setNotifRepos] = useState(() => notifReposActive() && typeof Notification !== 'undefined' && Notification.permission === 'granted');
 
   useEffect(() => {
     if (!user) return;
@@ -104,6 +105,22 @@ export default function ReminderSettings() {
           <input type="checkbox" checked={mobilite} onChange={e => { setMobilite(e.target.checked); enregistrer({ mobility_enabled: e.target.checked }); }} className="w-4 h-4" />
         </label>
         <p className="text-xs m-0" style={{ color: '#8d90ad' }}>Pas de rappel de séance si elle est déjà enregistrée, ni les jours de repos.</p>
+        <label className="flex items-center justify-between gap-3 pt-2" style={{ borderTop: '1px solid #1f2535' }}>
+          <span className="text-sm" style={{ color: '#c0c2d8' }}>Notification à la fin du repos quand l'appli est en arrière-plan</span>
+          <input type="checkbox" checked={notifRepos} className="w-4 h-4" onChange={async e => {
+            const voulu = e.target.checked;
+            if (voulu) {
+              const p = await demanderPermissionNotifications();
+              if (p !== 'granted') {
+                showToast(p === 'denied' ? 'Notifications bloquées pour ce site : réautorise-les dans les réglages du navigateur.' : 'Ce navigateur ne gère pas les notifications.', 'error');
+                return;
+              }
+            }
+            reglerNotifRepos(voulu);
+            setNotifRepos(voulu);
+          }} />
+        </label>
+        <p className="text-xs m-0" style={{ color: '#8d90ad' }}>Marche sur Android et sur ordinateur. Sur iPhone, Safari met l'appli en pause en arrière-plan : la notification peut arriver en retard.</p>
       </div>
     </div>
   );
