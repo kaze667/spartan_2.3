@@ -6,6 +6,7 @@ import { creerProgramme, DISCIPLINES_SPORT, OBJECTIFS_PAR_DISCIPLINE, detectHeal
 import type { ProgramConstraints } from '../lib/programTemplates';
 import { genererRoutineMobilite } from '../lib/mobilityTemplates';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
+import { Meander, HudCorners } from '../components/Hud';
 
 const JOURS_SEMAINE = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const MAX_JOURS_ENTRAINEMENT = 6; // toujours garder au moins un jour de repos complet
@@ -139,80 +140,142 @@ export function AuthPage() {
     }
   };
 
+  const changerMode = (m: 'login' | 'register') => { setMode(m); setError(''); setInfo(''); setEmailNotConfirmed(false); };
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: V.bg, backgroundImage: V.bgGrad }}>
-      <div className="w-full max-w-md animate-fade-in">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-5 overflow-hidden"
-            style={{ boxShadow: '0 0 35px rgba(0,200,255,0.30), 0 0 15px rgba(160,120,64,0.20)' }}>
-            <img src="/IMG_1246.png" alt="Spartan" className="w-full h-full object-cover" />
+    <div className="min-h-screen grid lg:grid-cols-2" style={{ background: '#08090e' }}>
+      {/* Panneau d'accueil : identité et promesse de l'appli */}
+      <aside className="relative hidden lg:flex flex-col justify-between overflow-hidden p-12"
+        style={{ background: '#0c0e15', borderRight: '1px solid #1a1f2d' }}>
+        <div aria-hidden="true" className="absolute inset-0 pointer-events-none"
+          style={{ background: 'radial-gradient(ellipse at 15% 85%, rgba(0,200,255,0.10) 0%, transparent 55%), radial-gradient(ellipse at 90% 10%, rgba(200,160,96,0.10) 0%, transparent 50%)' }} />
+        <div className="relative flex items-center gap-3">
+          <div className="overflow-hidden" style={{ width: 44, height: 44, borderRadius: 6, border: '1px solid #6a4c20', boxShadow: '0 0 18px rgba(0,200,255,0.25)' }}>
+            <img src="/IMG_1246.png" alt="" className="w-full h-full object-cover" />
           </div>
-          <h1 className="text-4xl font-black" style={{ color: V.text, letterSpacing: '-0.03em' }}>Spartan</h1>
-          <p className="mt-2 text-sm" style={{ color: V.muted }}>Tout le monde a un potentiel à exploiter</p>
+          <span style={{ font: '800 20px Cinzel, serif', letterSpacing: '0.14em', color: '#f0f2fa' }}>SPARTAN</span>
         </div>
 
-        <div className="card">
-          <div className="flex gap-1 mb-6 p-1 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${V.surfBd}` }}>
-            {(['login', 'register'] as const).map((m, i) => (
-              <button key={m} onClick={() => { setMode(m); setError(''); setInfo(''); setEmailNotConfirmed(false); }} className="flex-1 py-2 rounded-lg text-sm font-bold transition-all"
-                style={mode === m
-                  ? { background: V.voltAct, border: `1px solid ${V.voltActBd}`, color: V.voltTxt }
-                  : { background: 'transparent', border: '1px solid transparent', color: V.muted }}>
-                {i === 0 ? 'Connexion' : 'Inscription'}
-              </button>
+        <div className="relative max-w-md">
+          <p className="hud-lbl" style={{ color: '#a07840' }}>Forge ton corps</p>
+          <h1 className="font-display mt-3 mb-4" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.08, color: '#f0f2fa' }}>
+            Tout le monde a un potentiel à exploiter
+          </h1>
+          <Meander />
+          <ul className="list-none p-0 mt-6 flex flex-col gap-4">
+            {[
+              ['Programme', 'Construit selon tes jours, ton niveau et ton objectif, avec des charges qui progressent d\'une séance à l\'autre.'],
+              ['Séance guidée', 'Démonstration animée, chrono de repos, échauffement et version allégée les jours sans énergie.'],
+              ['Nutrition', 'Besoins calculés, journal des repas et recettes adaptées à tes macros.'],
+            ].map(([titre, texte]) => (
+              <li key={titre} className="flex gap-3">
+                <span className="mt-1.5 flex-shrink-0" style={{ width: 8, height: 8, background: '#c8a060', transform: 'rotate(45deg)' }} aria-hidden="true" />
+                <span>
+                  <span className="block text-sm font-semibold" style={{ color: '#f0f2fa' }}>{titre}</span>
+                  <span className="block mt-1 text-sm" style={{ color: '#a4a7c2' }}>{texte}</span>
+                </span>
+              </li>
             ))}
+          </ul>
+        </div>
+
+        <p className="relative m-0 text-xs" style={{ color: '#5c5f7a' }}>Les programmes ne remplacent pas un avis médical.</p>
+      </aside>
+
+      {/* Formulaire */}
+      <main className="flex items-center justify-center p-5 sm:p-10">
+        <div className="w-full max-w-md animate-fade-in">
+          <div className="lg:hidden text-center mb-7">
+            <div className="inline-block overflow-hidden mb-4" style={{ width: 64, height: 64, borderRadius: 8, border: '1px solid #6a4c20', boxShadow: '0 0 24px rgba(0,200,255,0.25)' }}>
+              <img src="/IMG_1246.png" alt="Spartan" className="w-full h-full object-cover" />
+            </div>
+            <p className="m-0" style={{ font: '800 26px Cinzel, serif', letterSpacing: '0.14em', color: '#f0f2fa' }}>SPARTAN</p>
+            <p className="m-0 mt-2 text-sm" style={{ color: '#8d90ad' }}>Tout le monde a un potentiel à exploiter</p>
           </div>
 
-          {error && (
-            <div role="alert" className="flex items-center gap-2 p-3 rounded-xl mb-4 text-sm" style={{ background: V.errBg, border: `1px solid ${V.errBd}`, color: V.errTxt }}>
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              {error}
-            </div>
-          )}
-          {info && (
-            <div role="status" aria-live="polite" className="flex items-center gap-2 p-3 rounded-xl mb-4 text-sm" style={{ background: 'rgba(160,120,64,0.10)', border: '1px solid rgba(160,120,64,0.28)', color: V.bronzeTxt }}>
-              {info}
-            </div>
-          )}
-          {emailNotConfirmed && (
-            <button type="button" onClick={handleResendConfirmation} disabled={resendLoading} className="w-full mb-4 py-2 rounded-xl text-sm font-semibold transition-all"
-              style={{ background: 'transparent', border: `1px solid ${V.voltBd}`, color: V.voltTxt, opacity: resendLoading ? 0.6 : 1 }}>
-              {resendLoading ? 'Envoi...' : "Renvoyer l'email de confirmation"}
-            </button>
-          )}
+          <div className="hud-corners p-6 sm:p-8" style={{ background: '#10121a', borderColor: '#1f2535' }}>
+            <HudCorners />
+            <p className="hud-lbl" style={{ color: '#4de8ff' }}>{mode === 'login' ? 'Bon retour' : 'Nouveau guerrier'}</p>
+            <h2 className="font-display mt-2 mb-6" style={{ fontSize: 28, fontWeight: 700, color: '#f0f2fa' }}>
+              {mode === 'login' ? 'Connexion' : 'Créer un compte'}
+            </h2>
 
-          <form onSubmit={handleSubmit} className="space-y-3">
-            {mode === 'register' && (
-              <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Nom complet" required maxLength={100} className="input" />
-            )}
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Adresse email" required className="input" />
-            <div className="relative">
-              <input type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={6} placeholder="Mot de passe (min. 6 caractères)" className="input pr-12" />
-              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-sm" style={{ color: V.muted }}>
-                {showPassword ? 'Cacher' : 'Voir'}
-              </button>
+            <div className="grid grid-cols-2 mb-6" role="tablist" aria-label="Connexion ou inscription" style={{ border: '1px solid #1f2535', borderRadius: 3 }}>
+              {(['login', 'register'] as const).map(m => (
+                <button key={m} role="tab" aria-selected={mode === m} onClick={() => changerMode(m)}
+                  className="py-2.5 text-sm font-semibold transition-colors"
+                  style={mode === m ? { background: '#161b27', color: '#f0f2fa', boxShadow: 'inset 0 -2px 0 #4de8ff' } : { color: '#8d90ad' }}>
+                  {m === 'login' ? 'Connexion' : 'Inscription'}
+                </button>
+              ))}
             </div>
-            {mode === 'register' && (
-              <label className="flex items-start gap-2 text-xs p-2.5 rounded-lg cursor-pointer" style={{ background: V.surfBg, border: `1px solid ${V.surfBd}`, color: V.sub }}>
-                <input type="checkbox" checked={consentGiven} onChange={e => setConsentGiven(e.target.checked)} className="mt-0.5 flex-shrink-0" />
-                <span>
-                  Je comprends que Spartan génère des programmes d'entraînement automatiquement à partir des informations que je fournis,
-                  que ces programmes ne remplacent pas un avis médical, et qu'il m'appartient de consulter un professionnel de santé
-                  avant de commencer une activité physique, en particulier en cas de doute sur mon état de santé.
+
+            {error && (
+              <div role="alert" className="flex items-start gap-2 p-3 rounded mb-4 text-sm" style={{ background: V.errBg, border: `1px solid ${V.errBd}`, color: V.errTxt }}>
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                {error}
+              </div>
+            )}
+            {info && (
+              <div role="status" aria-live="polite" className="p-3 rounded mb-4 text-sm" style={{ background: 'rgba(200,160,96,0.10)', border: '1px solid #6a4c20', color: '#e0c080' }}>
+                {info}
+              </div>
+            )}
+            {emailNotConfirmed && (
+              <button type="button" onClick={handleResendConfirmation} disabled={resendLoading} className="hud-btn-ghost w-full mb-4">
+                {resendLoading ? 'Envoi…' : "Renvoyer l'email de confirmation"}
+              </button>
+            )}
+
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+              {mode === 'register' && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="hud-lbl">Nom</span>
+                  <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} autoComplete="name" required maxLength={100} className="input" />
+                </label>
+              )}
+              <label className="flex flex-col gap-1.5">
+                <span className="hud-lbl">Adresse email</span>
+                <input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required className="input" />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="hud-lbl">Mot de passe</span>
+                <span className="relative block">
+                  <input type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={6}
+                    placeholder={mode === 'register' ? '6 caractères minimum' : undefined} className="input pr-16 w-full" />
+                  <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold"
+                    style={{ color: '#4de8ff' }} aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}>
+                    {showPassword ? 'Masquer' : 'Afficher'}
+                  </button>
                 </span>
               </label>
-            )}
-            <button type="submit" disabled={loading} className="btn-primary w-full py-3 text-base justify-center mt-2"
-              style={{ opacity: loading ? 0.7 : 1 }}>
-              {loading ? (
-                <><div className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />{mode === 'login' ? 'Connexion...' : 'Création...'}</>
-              ) : (
-                mode === 'login' ? 'Se connecter' : 'Créer mon compte'
+              {mode === 'register' && (
+                <label className="flex items-start gap-2.5 text-xs p-3 rounded cursor-pointer" style={{ background: '#0c0e15', border: '1px solid #1f2535', color: '#a4a7c2' }}>
+                  <input type="checkbox" checked={consentGiven} onChange={e => setConsentGiven(e.target.checked)} className="mt-0.5 flex-shrink-0" />
+                  <span>
+                    Je comprends que Spartan génère des programmes d'entraînement automatiquement à partir des informations que je fournis,
+                    que ces programmes ne remplacent pas un avis médical, et qu'il m'appartient de consulter un professionnel de santé
+                    avant de commencer une activité physique, en particulier en cas de doute sur mon état de santé.
+                  </span>
+                </label>
               )}
-            </button>
-          </form>
+              <button type="submit" disabled={loading} className="hud-btn-bronze w-full mt-1" style={{ height: 50 }}>
+                {loading
+                  ? <><span className="w-4 h-4 border-2 rounded-full animate-spin" style={{ borderColor: 'rgba(20,14,4,0.3)', borderTopColor: '#140e04' }} />{mode === 'login' ? 'Connexion…' : 'Création…'}</>
+                  : mode === 'login' ? 'Entrer' : 'Créer mon compte'}
+              </button>
+            </form>
+
+            <p className="m-0 mt-6 text-center text-sm" style={{ color: '#8d90ad' }}>
+              {mode === 'login' ? 'Pas encore de compte ? ' : 'Déjà inscrit ? '}
+              <button type="button" onClick={() => changerMode(mode === 'login' ? 'register' : 'login')} className="font-semibold" style={{ color: '#e0c080' }}>
+                {mode === 'login' ? 'Créer un compte' : 'Se connecter'}
+              </button>
+            </p>
+          </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

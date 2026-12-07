@@ -233,8 +233,8 @@ export default function ChartsPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>
-          Graphiques &amp; Analytics
+        <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>
+          Graphiques et analyses
         </h1>
         <div className="flex gap-1.5 p-1.5 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
           {PLAGES.map(p => (
@@ -326,7 +326,7 @@ export default function ChartsPage() {
       <div className="card">
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp className="w-4 h-4" style={{ color: '#4de8ff' }} />
-          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Évolution du Poids</h2>
+          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Évolution du poids</h2>
         </div>
         {loading ? <ChartSkeleton /> : donneesPoidsRaw.length > 0 ? (
           <ResponsiveContainer width="100%" height={280}>
@@ -358,7 +358,7 @@ export default function ChartsPage() {
         <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
           <div className="flex items-center gap-2">
             <Medal className="w-4 h-4" style={{ color: '#c8a060' }} />
-            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Progression par Exercice</h2>
+            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Progression par exercice</h2>
           </div>
           {donneesExercices.length > 0 && (
             <select
