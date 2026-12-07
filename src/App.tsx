@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useAuth } from './context/AuthContext';
-import { ThemeProvider } from './context/ThemeContext';
 import { supabase } from './lib/supabase';
 import { AuthPage, OnboardingPage } from './pages';
 import Sidebar, { type View } from './components/Sidebar';
 import OfflineBanner from './components/OfflineBanner';
 import ErrorBoundary from './components/ErrorBoundary';
+import { useToast } from './context/ToastContext';
+import { enregistrerServiceWorker } from './lib/push';
+import { viderFile } from './lib/offlineQueue';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const ChartsPage = lazy(() => import('./pages/ChartsPage'));
@@ -50,9 +52,20 @@ function PageLoader() {
 }
 
 function App() {
+  const { showToast } = useToast();
   const { user, loading } = useAuth();
   const [onboarded, setOnboarded] = useState(true);
-  const [activeView, setActiveView] = useState<View>('dashboard');
+  // Une séance guidée en cours aujourd'hui (page rechargée, appli fermée
+  // par erreur) : on rouvre directement la séance guidée, qui propose de
+  // reprendre.
+  const [activeView, setActiveView] = useState<View>(() => {
+    try {
+      const r = JSON.parse(localStorage.getItem('spartan_guided_session_v1') ?? 'null');
+      return r?.date === new Date().toISOString().slice(0, 10) ? 'guided' : 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
   const [guidedLight, setGuidedLight] = useState(false);
   const changerVue = (v: View) => { setGuidedLight(false); setActiveView(v); };
 
@@ -99,14 +112,10 @@ function App() {
     }
   }, [user, checkOnboarding]);
 
-  // Best-effort local reminder for the daily mobility routine: fires a
-  // browser Notification once the app is open past the person's chosen
-  // reminder time, if today's routine isn't done yet and notification
-  // permission was granted (see MobilityPage). This is NOT a background
-  // push notification — nothing fires while the app/tab is closed. A true
-  // push notification would need a service worker, a VAPID key pair, and a
-  // server-side scheduler (e.g. a Supabase Edge Function on a cron
-  // trigger) to wake the browser up independently of the app being open.
+  // Local fallback for the mobility reminder, used when push reminders are
+  // not active on this device: fires once the app is open past the chosen
+  // time. The real background reminders (app closed) go through the service
+  // worker + the send-reminders Supabase function (see lib/push.ts).
   useEffect(() => {
     if (!user) return;
     if (typeof window === 'undefined' || !('Notification' in window)) return;
@@ -144,6 +153,42 @@ function App() {
       });
     })();
   }, [user]);
+
+  // Service worker (hors ligne + rappels push), version publiée seulement.
+  useEffect(() => { enregistrerServiceWorker(); }, []);
+
+  // Séances gardées sur l'appareil pendant une coupure : renvoyées au
+  // lancement et dès que le réseau revient.
+  useEffect(() => {
+    if (!user) return;
+    const envoyer = () => {
+      viderFile().then(n => {
+        if (n > 0) showToast(`${n} exercice${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} hors ligne ${n > 1 ? 'ont' : 'a'} été envoyé${n > 1 ? 's' : ''}.`, 'success');
+      });
+    };
+    envoyer();
+    window.addEventListener('online', envoyer);
+    return () => window.removeEventListener('online', envoyer);
+  }, [user, showToast]);
+
+  // Ouverture depuis une notification : ?view=guided au lancement, ou
+  // message du service worker si l'appli était déjà ouverte.
+  useEffect(() => {
+    const vues: View[] = ['dashboard', 'program', 'workout', 'guided', 'mobility', 'nutrition', 'progress', 'charts', 'measurements', 'builder', 'export', 'achievements', 'profile', 'settings'];
+    const ouvrir = (v: string | null) => {
+      if (v && (vues as string[]).includes(v)) setActiveView(v as View);
+    };
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view')) {
+      ouvrir(params.get('view'));
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'spartan-open-view') ouvrir(e.data.view);
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, []);
 
   if (loading) {
     return (
@@ -199,12 +244,4 @@ function App() {
   );
 }
 
-function AppWithProviders() {
-  return (
-    <ThemeProvider>
-      <App />
-    </ThemeProvider>
-  );
-}
-
-export default AppWithProviders;
+export default App;
