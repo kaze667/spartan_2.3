@@ -8,6 +8,7 @@ import { DEFAULT_EQUIPMENT, type EquipmentItem } from '../lib/equipment';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { fetchExcludedExercises } from '../lib/exerciseFeedback';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
+import WeakPointsPicker from '../components/WeakPointsPicker';
 import ExercisePictogram from '../components/ExercisePictogram';
 
 interface Analyse {
@@ -58,6 +59,8 @@ export default function ProgramBuilderPage() {
   const [chargementAnalyse, setChargementAnalyse] = useState(true);
   const [profil, setProfil] = useState<ProfileData | null>(null);
   const [excludedExerciseNames, setExcludedExerciseNames] = useState<string[]>([]);
+  const [pointsFaibles, setPointsFaibles] = useState<string[]>([]);
+  const [pointsFaiblesDuProfil, setPointsFaiblesDuProfil] = useState<string[] | null>(null);
 
   // Config auto
   const [disciplineAuto, setDisciplineAuto] = useState('');
@@ -115,6 +118,15 @@ export default function ProgramBuilderPage() {
         supabase.from('profiles').select('training_frequency, training_days, sport_discipline, sport_objectives, age').eq('id', user.id).maybeSingle(),
         fetchExcludedExercises(user.id).catch(() => []),
       ]);
+
+      // Requête à part : tant que la migration n'est pas lancée, la colonne
+      // n'existe pas et l'erreur ne doit pas casser le reste de la page.
+      const { data: faibles, error: errFaibles } = await supabase.from('profiles').select('weak_points').eq('id', user.id).maybeSingle();
+      if (!errFaibles) {
+        const liste = (faibles?.weak_points as string[] | null) ?? [];
+        setPointsFaibles(liste);
+        setPointsFaiblesDuProfil(liste);
+      }
 
       setProfil(prof);
       setExcludedExerciseNames(excludedRows.map(e => e.exercise_name));
@@ -253,7 +265,14 @@ export default function ProgramBuilderPage() {
         age: profil?.age,
         preferredDays: profil?.training_days ?? undefined,
         excludedExercises: excludedExerciseNames,
+        weakPoints: pointsFaibles,
       };
+
+      // Garde le choix dans le profil pour la prochaine génération.
+      if (pointsFaiblesDuProfil !== null && pointsFaibles.join('|') !== pointsFaiblesDuProfil.join('|')) {
+        const { error: errFaibles } = await supabase.from('profiles').update({ weak_points: pointsFaibles.length > 0 ? pointsFaibles : null }).eq('id', user.id);
+        if (!errFaibles) setPointsFaiblesDuProfil(pointsFaibles);
+      }
 
       let programmeData;
       if (mode === 'auto') {
@@ -520,6 +539,14 @@ export default function ProgramBuilderPage() {
                 ))}
               </div>
             </div>
+
+            <WeakPointsPicker
+              value={pointsFaibles}
+              onChange={setPointsFaibles}
+              aide={pointsFaiblesDuProfil === null
+                ? "Pris en compte pour ce programme. Pour les garder d'une fois sur l'autre, la base doit être mise à jour (migration profile_weak_points)."
+                : 'Plus de séries, au moins deux séances par semaine et une place en début de séance pour ces muscles. Les autres gardent leur volume normal.'}
+            />
 
             <div>
               <label htmlFor="niveau_fitness" className="stat-label mb-1 flex items-center gap-1.5">
