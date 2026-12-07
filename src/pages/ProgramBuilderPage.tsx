@@ -366,8 +366,8 @@ export default function ProgramBuilderPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>
-        Créer / Générer un Programme
+      <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>
+        Créer ou générer un programme
       </h1>
 
       {erreur && (
