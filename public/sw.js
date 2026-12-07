@@ -1,0 +1,85 @@
+/* Service worker Spartan.
+ * 1. Rappels : affiche les notifications push envoyées par la fonction
+ *    send-reminders (Supabase), même quand l'appli est fermée.
+ * 2. Hors ligne : garde une copie de l'appli pour qu'elle s'ouvre sans
+ *    réseau. Les fichiers de build (/assets/, noms avec empreinte) sont
+ *    servis depuis le cache ; la page elle-même passe d'abord par le réseau
+ *    et ne retombe sur le cache qu'en cas de coupure.
+ * Enregistré seulement en production (pas dans l'aperçu de développement),
+ * pour ne pas gêner le rechargement à chaud.
+ */
+const CACHE = 'spartan-v1';
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/IMG_1246.png'])).catch(() => {}));
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // Supabase, polices, images externes : pas touchées
+
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copie = res.clone();
+          caches.open(CACHE).then((c) => c.put('/', copie));
+          return res;
+        })
+        .catch(() => caches.match('/'))
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+        const copie = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copie));
+        return res;
+      }))
+    );
+  }
+});
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
+  const title = data.title || 'Spartan';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: '/IMG_1246.png',
+      badge: '/IMG_1246.png',
+      tag: data.tag || 'spartan',
+      data: { view: data.view || 'dashboard' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const view = (event.notification.data && event.notification.data.view) || 'dashboard';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if ('focus' in client) {
+          client.postMessage({ type: 'spartan-open-view', view });
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(`/?view=${encodeURIComponent(view)}`);
+    })
+  );
+});
