@@ -8,6 +8,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { useToast } from './context/ToastContext';
 import { enregistrerServiceWorker } from './lib/push';
 import { viderFile } from './lib/offlineQueue';
+import { cheminPublic } from './lib/chemins';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const ChartsPage = lazy(() => import('./pages/ChartsPage'));
@@ -148,7 +149,7 @@ function App() {
       const dureeText = data.routine_data?.duration_minutes ? ` (${data.routine_data.duration_minutes} min)` : '';
       new Notification('Routine de mobilité du jour', {
         body: `Ta routine de mobilité/étirements${dureeText} t'attend.`,
-        icon: '/favicon.svg',
+        icon: cheminPublic('favicon.svg'),
         tag: 'mobility-reminder',
       });
     })();

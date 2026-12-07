@@ -8,10 +8,13 @@
  * Enregistré seulement en production (pas dans l'aperçu de développement),
  * pour ne pas gêner le rechargement à chaud.
  */
-const CACHE = 'spartan-v2';
+const CACHE = 'spartan-v3';
+// Tout est relatif à l'emplacement du service worker : il marche à la racine
+// d'un domaine comme dans un sous-dossier (GitHub Pages).
+const BASE = self.registration.scope;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/IMG_1246.png'])).catch(() => {}));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll([BASE, BASE + 'IMG_1246.png'])).catch(() => {}));
   self.skipWaiting();
 });
 
@@ -34,15 +37,15 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           const copie = res.clone();
-          caches.open(CACHE).then((c) => c.put('/', copie));
+          caches.open(CACHE).then((c) => c.put(BASE, copie));
           return res;
         })
-        .catch(() => caches.match('/'))
+        .catch(() => caches.match(BASE))
     );
     return;
   }
 
-  if (url.pathname.startsWith('/assets/')) {
+  if (url.href.startsWith(BASE + 'assets/')) {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         const copie = res.clone();
@@ -60,8 +63,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
-      icon: '/IMG_1246.png',
-      badge: '/IMG_1246.png',
+      icon: BASE + 'IMG_1246.png',
+      badge: BASE + 'IMG_1246.png',
       tag: data.tag || 'spartan',
       data: { view: data.view || 'dashboard' },
     })
@@ -79,7 +82,7 @@ self.addEventListener('notificationclick', (event) => {
           return client.focus();
         }
       }
-      return self.clients.openWindow(`/?view=${encodeURIComponent(view)}`);
+      return self.clients.openWindow(`${BASE}?view=${encodeURIComponent(view)}`);
     })
   );
 });

@@ -3,13 +3,13 @@
   "short_name": "Spartan",
   "description": "Programmes, séances guidées et suivi de progression.",
   "lang": "fr",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#08090e",
   "theme_color": "#08090e",
   "icons": [
-    { "src": "/IMG_1246.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
+    { "src": "IMG_1246.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
   ]
 }
