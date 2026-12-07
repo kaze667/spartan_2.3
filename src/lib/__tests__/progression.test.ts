@@ -1,0 +1,58 @@
+import { describe, it, expect } from 'vitest';
+import { objectifDeCharge, palierDeCharge, seriesEchauffement, conseillerAllegee, type SeanceLog } from '../progression';
+
+const J = '2026-12-07';
+const s = (date: string, weight: number, completed: boolean | null, extra: Partial<SeanceLog> = {}): SeanceLog => ({ date, weight, completed, ...extra });
+
+describe('surcharge progressive', () => {
+  it('paliers selon le mouvement', () => {
+    expect(palierDeCharge('Squat Barre')).toBe(5);
+    expect(palierDeCharge('Développé Couché')).toBe(2.5);
+    expect(palierDeCharge('Développé Couché Haltères')).toBe(2);
+  });
+
+  it('première fois : pas de charge imposée', () => {
+    expect(objectifDeCharge('Squat Barre', [], J)).toMatchObject({ type: 'premiere', kg: null });
+  });
+
+  it('monte après une séance réussie, garde après une série dure ou une séance incomplète', () => {
+    expect(objectifDeCharge('Développé Couché', [s('2026-12-04', 60, true)], J)).toMatchObject({ type: 'hausse', kg: 62.5 });
+    expect(objectifDeCharge('Squat Barre', [s('2026-12-04', 80, true)], J)).toMatchObject({ type: 'hausse', kg: 85 });
+    expect(objectifDeCharge('Développé Couché', [s('2026-12-04', 60, true, { series: [{ kg: 60, ressenti: 'dur' }] })], J)).toMatchObject({ type: 'maintien', kg: 60 });
+    expect(objectifDeCharge('Développé Couché', [s('2026-12-04', 60, false)], J)).toMatchObject({ type: 'maintien', kg: 60 });
+  });
+
+  it('ancienne saisie manuelle : se fie au ressenti RPE', () => {
+    expect(objectifDeCharge('Développé Couché', [s('2026-12-04', 60, null, { rpe: 9 })], J).type).toBe('maintien');
+    expect(objectifDeCharge('Développé Couché', [s('2026-12-04', 60, null, { rpe: 7 })], J).type).toBe('hausse');
+  });
+
+  it('décharge après 3 séances bloquées, reprise après 3 semaines', () => {
+    const bloque = [s('2026-12-05', 70, false), s('2026-12-02', 70, false), s('2026-11-29', 70, false)];
+    expect(objectifDeCharge('Développé Couché', bloque, J)).toMatchObject({ type: 'decharge', kg: 62.5 });
+    expect(objectifDeCharge('Développé Couché', [s('2026-11-01', 70, true)], J)).toMatchObject({ type: 'reprise', kg: 62.5 });
+  });
+
+  it('ignore les séances allégées', () => {
+    const h = [s('2026-12-05', 50, true, { allegee: true }), s('2026-12-02', 60, true)];
+    expect(objectifDeCharge('Développé Couché', h, J)).toMatchObject({ type: 'hausse', kg: 62.5 });
+  });
+});
+
+describe('échauffement guidé', () => {
+  it('montée en charge croissante, sous la charge de travail, jamais sous la barre', () => {
+    const e = seriesEchauffement('Squat Barre', 100);
+    expect(e.map(x => x.kg)).toEqual([50, 70, 85]);
+    expect(seriesEchauffement('Développé Couché', 30).every(x => x.kg >= 20 && x.kg < 30)).toBe(true);
+    expect(seriesEchauffement('Squat Barre', null)).toEqual([]);
+  });
+});
+
+describe('bilan de forme', () => {
+  it('propose la séance allégée quand la forme est basse', () => {
+    expect(conseillerAllegee({ sommeil: 0, courbatures: 0, energie: 0 })).toBe(false);
+    expect(conseillerAllegee({ sommeil: 1, courbatures: 1, energie: 1 })).toBe(true);
+    expect(conseillerAllegee({ sommeil: 0, courbatures: 0, energie: 2 })).toBe(true);
+    expect(conseillerAllegee({ sommeil: 2, courbatures: 0, energie: 0 })).toBe(false);
+  });
+});
