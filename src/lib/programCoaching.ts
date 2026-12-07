@@ -219,6 +219,49 @@ export function getVolumeTargets(level: Level, archetype: Archetype): Partial<Re
   return targets;
 }
 
+// ── Points faibles (spécialisation) ───────────────────────────────────────
+
+/** Groupes qu'on peut déclarer comme point faible. */
+export const POINTS_FAIBLES: VolumeMuscle[] = [
+  'Pectoraux', 'Dos', 'Épaules', 'Biceps', 'Triceps', 'Quadriceps',
+  'Ischio-jambiers', 'Fessiers', 'Mollets', 'Abdominaux',
+];
+
+/** Au-delà de 3, la spécialisation n'en est plus une : le volume en plus
+ * se dilue et la récupération ne suit pas. */
+export const MAX_POINTS_FAIBLES = 3;
+
+export function normaliserPointsFaibles(liste: readonly string[] | null | undefined): VolumeMuscle[] {
+  const ok = new Set<string>(POINTS_FAIBLES);
+  const vus = new Set<string>();
+  const out: VolumeMuscle[] = [];
+  for (const m of liste ?? []) {
+    if (ok.has(m) && !vus.has(m)) { vus.add(m); out.push(m as VolumeMuscle); }
+    if (out.length >= MAX_POINTS_FAIBLES) break;
+  }
+  return out;
+}
+
+/**
+ * Cibles hebdomadaires relevées pour les points faibles : le bas de la
+ * fourchette passe à l'ancien haut, le haut gagne 4 séries (plafond 22 pour
+ * un grand muscle, 16 pour un petit). Les autres muscles gardent leur cible
+ * normale : on continue de les développer, on ne les sacrifie pas.
+ */
+export function ciblesAvecPointsFaibles(
+  targets: Partial<Record<VolumeMuscle, [number, number]>>,
+  pointsFaibles: readonly VolumeMuscle[],
+): Partial<Record<VolumeMuscle, [number, number]>> {
+  const out = { ...targets };
+  for (const m of pointsFaibles) {
+    const petit = SMALL.includes(m) || m === 'Abdominaux';
+    const base = out[m] ?? (petit ? [6, 10] : [8, 12]) as [number, number];
+    const plafond = petit ? 16 : 22;
+    out[m] = [Math.min(base[1], plafond - 2), Math.min(base[1] + 4, plafond)];
+  }
+  return out;
+}
+
 /**
  * Time-neutral balancing: inside one session, moves one set from an
  * exercise whose muscles are above target to an exercise working a muscle
@@ -230,9 +273,11 @@ export function balanceWeeklyVolume<E extends ExLike, S extends SessionLike<E>>(
   const out = sessions.map(s => ({ ...s, exercises: s.exercises.map(e => ({ ...e })) }));
   const isAdjustable = (e: ExLike) => !/\d+\s*(min|s)\b/i.test(e.reps) && !!roleKey(getExerciseMeta(e.name).role);
 
+  const managed = [...new Set<VolumeMuscle>([...MANAGED, ...(Object.keys(targets) as VolumeMuscle[])])];
+
   for (let iter = 0; iter < 60; iter++) {
     const vol = computeWeeklyVolume(out);
-    const deficits = MANAGED
+    const deficits = managed
       .filter(m => targets[m] && vol[m] < targets[m]![0])
       .sort((a, b) => (vol[a] - targets[a]![0]) - (vol[b] - targets[b]![0]));
     const excess = (m: VolumeMuscle) => (targets[m] ? vol[m] - targets[m]![1] : 0);
@@ -264,11 +309,15 @@ export function balanceWeeklyVolume<E extends ExLike, S extends SessionLike<E>>(
     if (moved) continue;
 
     // 2) Trim clear excesses towards muscles still below the middle of range.
-    const over = MANAGED.filter(m => excess(m) > 0).sort((a, b) => excess(b) - excess(a));
+    const over = managed.filter(m => excess(m) > 0).sort((a, b) => excess(b) - excess(a));
     for (const muscle of over) {
       for (const s of out) {
+        // Never trim an exercise that would drag another of its primary
+        // muscles under its own floor (a hip hinge trimmed for the glutes
+        // used to take the hamstrings down with it).
         const donor = s.exercises
           .filter(e => isAdjustable(e) && getExerciseMeta(e.name).primary.includes(muscle) && e.sets > MIN_SETS_BY_ROLE[getExerciseMeta(e.name).role])
+          .filter(e => getExerciseMeta(e.name).primary.every(m => m === muscle || !targets[m] || vol[m] - 1 >= targets[m]![0]))
           .sort((a, b) => b.sets - a.sets)[0];
         if (!donor) continue;
         const receiver = s.exercises
