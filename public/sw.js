@@ -8,7 +8,7 @@
  * Enregistré seulement en production (pas dans l'aperçu de développement),
  * pour ne pas gêner le rechargement à chaud.
  */
-const CACHE = 'spartan-v1';
+const CACHE = 'spartan-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/IMG_1246.png'])).catch(() => {}));
