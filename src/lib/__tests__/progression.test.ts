@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { objectifDeCharge, palierDeCharge, seriesEchauffement, conseillerAllegee, type SeanceLog } from '../progression';
+import { objectifDeCharge, palierDeCharge, seriesEchauffement, conseillerAllegee, proposerDecharge, type SeanceLog, type BilanForme } from '../progression';
 
 const J = '2026-12-07';
 const s = (date: string, weight: number, completed: boolean | null, extra: Partial<SeanceLog> = {}): SeanceLog => ({ date, weight, completed, ...extra });
@@ -54,5 +54,31 @@ describe('bilan de forme', () => {
     expect(conseillerAllegee({ sommeil: 1, courbatures: 1, energie: 1 })).toBe(true);
     expect(conseillerAllegee({ sommeil: 0, courbatures: 0, energie: 2 })).toBe(true);
     expect(conseillerAllegee({ sommeil: 2, courbatures: 0, energie: 0 })).toBe(false);
+  });
+});
+
+describe('tendance de forme', () => {
+  const mauvais: BilanForme = { sommeil: 1, courbatures: 1, energie: 1 };
+  const bon: BilanForme = { sommeil: 0, courbatures: 0, energie: 0 };
+
+  it('propose une décharge après 3 mauvais bilans en 14 jours', () => {
+    const r = proposerDecharge([
+      { date: '2026-12-06', bilan: mauvais }, { date: '2026-12-04', bilan: mauvais }, { date: '2026-12-02', bilan: mauvais },
+    ], '2026-12-07');
+    expect(r.proposer).toBe(true);
+  });
+
+  it('ne propose rien si un des 3 derniers bilans est bon', () => {
+    const r = proposerDecharge([
+      { date: '2026-12-06', bilan: mauvais }, { date: '2026-12-04', bilan: bon }, { date: '2026-12-02', bilan: mauvais },
+    ], '2026-12-07');
+    expect(r.proposer).toBe(false);
+  });
+
+  it('ignore les bilans de plus de 14 jours et compte une fois par jour', () => {
+    const r = proposerDecharge([
+      { date: '2026-12-06', bilan: mauvais }, { date: '2026-12-06', bilan: mauvais }, { date: '2026-11-10', bilan: mauvais },
+    ], '2026-12-07');
+    expect(r).toEqual({ proposer: false, mauvais: 1, recents: 1 });
   });
 });

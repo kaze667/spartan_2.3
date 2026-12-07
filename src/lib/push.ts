@@ -77,3 +77,44 @@ export async function desactiverPush(): Promise<EtatPush> {
   }
   return 'inactif';
 }
+
+// ── Fin de repos ────────────────────────────────────────────────────────────
+// Notification locale (pas de serveur) quand le repos se termine alors que
+// l'appli est en arrière-plan. Fonctionne tant que le navigateur garde la
+// page en vie : sur Android et ordinateur, oui ; sur iPhone, Safari met la
+// page en pause en arrière-plan, la notification peut alors arriver en
+// retard ou pas du tout.
+
+const CLE_NOTIF_REPOS = 'spartan_notif_repos';
+
+export function notifReposActive(): boolean {
+  try { return localStorage.getItem(CLE_NOTIF_REPOS) !== 'non'; } catch { return true; }
+}
+
+export function reglerNotifRepos(active: boolean): void {
+  try { localStorage.setItem(CLE_NOTIF_REPOS, active ? 'oui' : 'non'); } catch { /* stockage indisponible */ }
+}
+
+export async function demanderPermissionNotifications(): Promise<NotificationPermission | 'indisponible'> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'indisponible';
+  if (Notification.permission !== 'default') return Notification.permission;
+  return Notification.requestPermission();
+}
+
+export async function notifierFinRepos(suite: string | null): Promise<void> {
+  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted' || !notifReposActive()) return;
+  const titre = 'Repos terminé';
+  const options: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
+    body: suite ? `À toi : ${suite}` : 'Série suivante.',
+    tag: 'spartan-repos',
+    renotify: true,
+    icon: '/IMG_1246.png',
+    vibrate: [200, 100, 200],
+    data: { view: 'guided' },
+  };
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+    if (reg) await reg.showNotification(titre, options);
+    else new Notification(titre, options);
+  } catch { /* notification refusée par le navigateur : le bip reste */ }
+}

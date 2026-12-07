@@ -147,3 +147,46 @@ export interface BilanForme { sommeil: 0 | 1 | 2; courbatures: 0 | 1 | 2; energi
 export function conseillerAllegee(b: BilanForme): boolean {
   return b.sommeil + b.courbatures + b.energie >= 3 || b.energie === 2;
 }
+
+// ── Tendance de forme sur plusieurs séances ─────────────────────────────────
+// Un mauvais jour se gère avec une séance allégée. Trois mauvais bilans de
+// suite en deux semaines, c'est plutôt de la fatigue qui s'accumule : on
+// propose une semaine de décharge (toutes les séances en version allégée).
+
+export interface BilanDate { date: string; bilan: BilanForme }
+
+export const DUREE_DECHARGE_JOURS = 7;
+
+export function proposerDecharge(bilans: BilanDate[], aujourdhui: string): { proposer: boolean; mauvais: number; recents: number } {
+  const limite = new Date(aujourdhui);
+  limite.setDate(limite.getDate() - 14);
+  const parDate = new Map<string, BilanForme>();
+  for (const b of bilans) if (new Date(b.date) >= limite && !parDate.has(b.date)) parDate.set(b.date, b.bilan);
+  const derniers = [...parDate.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 3);
+  const mauvais = derniers.filter(([, b]) => conseillerAllegee(b)).length;
+  return { proposer: derniers.length >= 3 && mauvais === 3, mauvais, recents: derniers.length };
+}
+
+const CLE_DECHARGE = 'spartan_decharge_jusqua';
+
+/** Date de fin (incluse) de la décharge en cours, ou null. */
+export function dechargeEnCours(aujourdhui: string): string | null {
+  try {
+    const fin = localStorage.getItem(CLE_DECHARGE);
+    return fin && fin >= aujourdhui ? fin : null;
+  } catch {
+    return null;
+  }
+}
+
+export function demarrerDecharge(aujourdhui: string): string {
+  const fin = new Date(aujourdhui);
+  fin.setDate(fin.getDate() + DUREE_DECHARGE_JOURS - 1);
+  const iso = fin.toISOString().slice(0, 10);
+  try { localStorage.setItem(CLE_DECHARGE, iso); } catch { /* stockage indisponible : la décharge vaut pour cette séance */ }
+  return iso;
+}
+
+export function arreterDecharge(): void {
+  try { localStorage.removeItem(CLE_DECHARGE); } catch { /* rien à faire */ }
+}
