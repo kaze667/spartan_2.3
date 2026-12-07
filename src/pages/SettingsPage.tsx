@@ -1,9 +1,10 @@
 import { useEffect, useState, useMemo } from 'react';
-import { LogOut, Moon, User, Ban, X, Plus, Search } from 'lucide-react';
+import { LogOut, User, Ban, X, Plus, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { fetchExcludedExercises, removeExcludedExercise, addExcludedExercise, type ExcludedExercise } from '../lib/exerciseFeedback';
 import { ALL_KNOWN_EXERCISE_NAMES } from '../lib/equipment';
+import ReminderSettings from '../components/ReminderSettings';
 
 export default function SettingsPage() {
   const { user, signOut } = useAuth();
@@ -81,7 +82,7 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <div>
-        <h1 className="text-3xl font-bold" style={{ color: '#f0f2fa' }}>Paramètres</h1>
+        <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>Paramètres</h1>
         <p className="mt-2" style={{ color: '#8083a9' }}>
           Gérez votre compte et les préférences de l'application.
         </p>
@@ -101,16 +102,6 @@ export default function SettingsPage() {
 
         <hr style={{ borderColor: 'rgba(255,255,255,0.10)' }} />
 
-        <div className="w-full flex items-center justify-between rounded-xl p-4" style={{ background: 'rgba(255,255,255,0.04)' }}>
-          <div className="flex items-center gap-3">
-            <Moon style={{ color: '#4de8ff' }} />
-            <div className="text-left">
-              <p className="font-medium" style={{ color: '#f0f2fa' }}>Thème</p>
-              <p className="text-sm" style={{ color: '#8083a9' }}>Sombre</p>
-            </div>
-          </div>
-        </div>
-
         <button
           onClick={handleSignOut}
           className="w-full rounded-xl transition p-4 flex items-center justify-center gap-2 font-semibold"
@@ -124,6 +115,8 @@ export default function SettingsPage() {
         </button>
 
       </div>
+
+      <ReminderSettings />
 
       <div className="card space-y-4">
         <div className="flex items-center gap-3">

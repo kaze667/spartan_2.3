@@ -349,8 +349,8 @@ export default function WorkoutPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <h1 className="text-3xl font-black" style={{ color: '#f0f2fa', letterSpacing: '-0.02em' }}>
-        Enregistrer une Séance
+      <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>
+        Enregistrer une séance
       </h1>
 
       {/* Séance du jour issue du programme, ou rappel qu'aucune séance n'est prévue */}
