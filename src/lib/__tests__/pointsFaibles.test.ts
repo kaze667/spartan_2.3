@@ -74,3 +74,10 @@ describe('points faibles', () => {
     expect(p.ai_notes).toMatch(/Points faibles prioritaires: Mollets/);
   });
 });
+
+describe('volume des pectoraux en Haut/Bas', () => {
+  it.each(['intermediaire', 'avance'] as const)('4 jours %s : au moins 10 séries par semaine', niveau => {
+    const sessions = creerProgramme('musculation', ['hypertrophie'], 4, 8, undefined, contraintes({ fitnessLevel: niveau })).weeks[2].sessions;
+    expect(computeWeeklyVolume(sessions).Pectoraux).toBeGreaterThanOrEqual(10);
+  });
+});
