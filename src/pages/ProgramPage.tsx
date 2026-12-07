@@ -11,6 +11,7 @@ import ExercisePictogram from '../components/ExercisePictogram';
 import { getExerciseMeta } from '../lib/exerciseMeta';
 import { getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
 import { Meander, ShieldRing } from '../components/Hud';
+import ExportAgenda from '../components/ExportAgenda';
 
 interface Exercice {
   name: string;
@@ -394,6 +395,9 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
         <div className="flex gap-2.5 flex-wrap">
           {onNavigateExport && <button onClick={onNavigateExport} className="hud-btn-ghost">Exporter en PDF</button>}
           {onNavigateBuilder && <button onClick={onNavigateBuilder} className="hud-btn-ghost" style={{ borderColor: '#6a4c20', color: '#e0c080' }}>Régénérer</button>}
+          {user && semaines.length > 0 && (
+            <ExportAgenda userId={user.id} programmeId={programme.id} weeks={semaines} durationWeeks={programme.duration_weeks || semaines.length} createdAt={programme.created_at} />
+          )}
         </div>
       </header>
 

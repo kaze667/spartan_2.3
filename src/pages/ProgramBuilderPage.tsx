@@ -498,11 +498,14 @@ export default function ProgramBuilderPage() {
 
             <div>
               <label htmlFor="duree_seance" className="stat-label mb-1 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" /> Durée souhaitée par séance
+                <Clock className="w-3.5 h-3.5" /> Durée maximale par séance
               </label>
               <select id="duree_seance" value={contraintes.dureeSeanceMinutes} onChange={e => setContraintes(c => ({ ...c, dureeSeanceMinutes: parseInt(e.target.value) }))} className="select">
                 {[30, 45, 60, 75, 90].map(m => <option key={m} value={m}>{m} minutes</option>)}
               </select>
+              <p className="text-xs mt-1" style={{ color: '#8083a9' }}>
+                Une séance peut finir avant si le volume utile de la semaine est atteint : pas de séries ajoutées juste pour remplir.
+              </p>
             </div>
 
             <div>
