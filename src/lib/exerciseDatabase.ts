@@ -570,7 +570,7 @@ const MOVEMENT_PATTERNS: MovementPattern[] = [
     pattern: 'tirage_horizontal',
     keywords: ['tirage horizontal', 'rowing', 'tirage élastique', 'tirage poulie bas', 'traction australienne', 'traction australe', 'renegade row'],
     exercises: [
-      'Tirage Horizontal', 'Tirage Horizontal Barre', 'Rowing Haltères Buste Penché', 'Rowing Haltère Un Bras', 'Rowing Kettlebell', 'Rowing Landmine', 'Rowing Barre Hexagonale', 'Rowing Sac de Sable', 'Renegade Row', 'Tirage Élastique Horizontal', 'Traction Australienne',
+      'Tirage Horizontal', 'Tirage Horizontal Barre', 'Rowing Haltères Buste Penché', 'Rowing Haltère Un Bras', 'Rowing Kettlebell', 'Rowing Landmine', 'Rowing Barre Hexagonale', 'Rowing Sac de Sable', 'Renegade Row', 'Tirage Élastique Horizontal', 'Traction Australienne', 'Rowing sous Table',
     ],
     instructions:
       "Mouvement de tirage horizontal (dos) : tirez en amenant les coudes vers l'arrière, serrez les omoplates en fin de mouvement, puis contrôlez le retour sans laisser tomber la charge.",
@@ -681,7 +681,7 @@ const MOVEMENT_PATTERNS: MovementPattern[] = [
     pattern: 'jambes_isolation_ischio',
     keywords: ['leg curl', 'nordic'],
     exercises: [
-      'Leg Curl', 'Leg Curl Assis', 'Nordic Hamstring',
+      'Leg Curl', 'Leg Curl Assis', 'Nordic Hamstring', 'Leg Curl Glissé',
     ],
     instructions:
       "Isolation ischio-jambiers : mouvement contrôlé sur toute l'amplitude, évitez les à-coups, marquez une contraction brève en position de charge maximale avant de revenir lentement.",
@@ -831,6 +831,7 @@ const LIBRARY_MUSCLES: Record<string, string[]> = {
   'Cat-Cow': ['Mobilité'],
   'Cercles Épaules': ['Mobilité', 'Épaules'],
   'Pont Fessier (Glute Bridge)': ['Glutes', 'Ischio-jambiers'],
+  'Chaise (Wall Sit)': ['Quadriceps', 'Glutes'],
   'Respiration Diaphragmatique': ['Récupération'],
   'Rotation Hanche Assise': ['Mobilité'],
   'Rotation Thoracique': ['Mobilité'],
@@ -1043,6 +1044,10 @@ const EXERCISE_SPECIFIC_INSTRUCTIONS: Record<string, InstructionsSource> = {
     "Squat Overhead : barre tenue à bout de bras au-dessus de la tête (prise large), descendez en squat en gardant les bras verticaux et le tronc gainé tout du long. Exige une bonne mobilité d'épaules — commencez avec une charge très légère (barre seule).",
   'Kettlebell Swing':
     "Kettlebell Swing : jambes légèrement fléchies, propulsez le kettlebell vers l'avant en claquant les hanches (pas en tirant avec les bras ni en descendant en squat). Laissez-le remonter à hauteur de poitrine par l'élan des hanches, puis revenez en le laissant repasser entre les jambes.",
+  'Rowing sous Table':
+    "Rowing sous une table : allongé sur le dos sous une table solide qui ne bascule pas, saisissez le bord, corps gainé des talons aux épaules, et tirez la poitrine vers le plateau en serrant les omoplates. Genoux pliés pour faciliter, jambes tendues pour durcir. Vérifiez la stabilité de la table avant la première série.",
+  'Leg Curl Glissé':
+    "Leg curl glissé : allongé sur le dos, talons posés sur une serviette (sol lisse) ou des chaussettes, montez le bassin comme pour un pont fessier, puis faites glisser les talons loin de vous en gardant le bassin haut et ramenez-les en tirant avec l'arrière des cuisses. Si c'est trop dur, ne faites que l'aller lentement et revenez en reposant le bassin.",
   'Nordic Hamstring':
     "Nordic Hamstring : à genoux, chevilles bloquées (partenaire ou support fixe), laissez le buste basculer vers l'avant le plus lentement possible en résistant avec les ischio-jambiers, en rattrapant avec les mains au sol en fin de mouvement. Exercice exigeant — réduisez l'amplitude tant que la descente n'est pas totalement contrôlée.",
   'Single Leg RDL':
@@ -1181,6 +1186,8 @@ const EXERCISE_SPECIFIC_INSTRUCTIONS: Record<string, InstructionsSource> = {
     "Traction assistée élastique : élastique fixé en haut de la barre, un genou ou un pied posé dedans pour réduire la charge à tirer. Gardez la même exécution stricte qu'une traction classique — l'élastique aide, il ne remplace pas la technique.",
 
   // ── squat ────────────────────────────────────────────────────────────
+  'Chaise (Wall Sit)':
+    "Chaise contre un mur : dos plaqué au mur, descendez en glissant jusqu'à un angle de genou confortable (entre 60 et 90 degrés selon la douleur), genoux au-dessus des chevilles, et tenez la position. Exercice sans mouvement du genou, souvent bien toléré quand le genou est douloureux. La gêne doit rester légère (pas plus de 3 sur 10) et ne pas augmenter le lendemain.",
   'Squat':
     "Squat (poids de corps) : pieds largeur d'épaules, descendez en poussant les hanches vers l'arrière et en pliant les genoux dans l'axe des pieds, jusqu'à ce que les cuisses soient parallèles au sol (ou plus bas si la mobilité le permet), puis remontez en poussant par les talons.",
   'Squat Barre':

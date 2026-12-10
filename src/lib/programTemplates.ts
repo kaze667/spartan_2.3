@@ -10,7 +10,7 @@ import {
 import type { VolumeMuscle } from './exerciseMeta';
 import { EXERCISE_META } from './exerciseMeta';
 import {
-  pushA, pullA, legsA, pushB, pullB, legsB, hautA, basA, hautB, basB, fullBodyA, fullBodyB, fullBodyC, sessionsAdaptees, sessionsAthlSportCollectif, sessionsRunning, sessionsArtsMartiaux, sessionsBoxeAnglaise, sessionsBoxeThai, sessionsBoxeFrancaise, sessionsKickboxing, sessionsEscalade, sessionsCalisthenie, sessionsYogaPilates, sessionsCrossfit, sessionsCyclisme, sessionsGolf, sessionsNatation, sessionsAviron,
+  pushA, pullA, legsA, pushB, pullB, legsB, hautA, basA, hautB, basB, fullBodyA, fullBodyB, fullBodyC, sessionsPoidsDuCorps, sessionsAdaptees, sessionsAthlSportCollectif, sessionsRunning, sessionsArtsMartiaux, sessionsBoxeAnglaise, sessionsBoxeThai, sessionsBoxeFrancaise, sessionsKickboxing, sessionsEscalade, sessionsCalisthenie, sessionsYogaPilates, sessionsCrossfit, sessionsCyclisme, sessionsGolf, sessionsNatation, sessionsAviron,
 } from './programModeles';
 import { detectRedFlags, HEALTH_CATEGORY_LABELS, detectHealthCategories, type HealthCategory } from './programSante';
 export { detectRedFlags, HEALTH_CATEGORY_LABELS, HIGH_RISK_HEALTH_CATEGORIES, detectHealthCategories } from './programSante';
@@ -286,6 +286,53 @@ function setCapFor(name: string): number {
   return level === 'debutant' ? Math.max(3, cap - 1) : cap;
 }
 
+/** Séries minimales d'un mouvement principal : 3 (2 en décharge). */
+function seriesMiniPrincipal(phase: 0 | 1 | 2 | 3): number {
+  return phase === 3 ? 2 : 3;
+}
+
+function estPrincipal(name: string): boolean {
+  return getExerciseMeta(name).role === 'principal';
+}
+
+/**
+ * Le mouvement principal d'une séance (squat, développé couché, soulevé de
+ * terre...) garde au moins autant de séries que n'importe quel accessoire
+ * de la séance, et jamais moins de 3. Avant, les passes de volume et de
+ * durée retiraient d'abord sur l'exercice qui avait le plus de séries, donc
+ * souvent le squat, et on finissait avec 2 séries de squat pour 4 séries
+ * d'écartés, l'inverse de ce que demande un objectif de force. Les séries
+ * en plus sont prises sur les accessoires les plus chargés.
+ */
+function protegerPrincipaux(exercises: Exercice[], phase: 0 | 1 | 2 | 3): Exercice[] {
+  const out = exercises.map(e => ({ ...e }));
+  const mini = seriesMiniPrincipal(phase);
+  const accessoire = (e: Exercice) => {
+    const role = getExerciseMeta(e.name).role;
+    return !isDurationBasedReps(e.reps) && !/\d+\s*s\b/.test(e.reps) && (role === 'secondaire' || role === 'isolation' || role === 'prehension');
+  };
+  for (const p of out.filter(e => estPrincipal(e.name) && !isDurationBasedReps(e.reps))) {
+    const cap = setCapFor(p.name);
+    for (let n = 0; n < 12 && p.sets < cap; n++) {
+      const autres = out.filter(accessoire);
+      const maxAutre = autres.reduce((m, e) => Math.max(m, e.sets), 0);
+      if (p.sets >= mini && p.sets >= maxAutre) break;
+      const donneur = autres
+        .filter(e => e.sets > p.sets && e.sets > MIN_SETS_BY_ROLE[getExerciseMeta(e.name).role])
+        .sort((a, b) => b.sets - a.sets || Number(visePointFaible(a.name)) - Number(visePointFaible(b.name)))[0];
+      if (donneur) {
+        donneur.sets -= 1;
+        p.sets += 1;
+      } else if (p.sets < mini) {
+        p.sets += 1;
+      } else {
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 const REST_CEILING_BY_ROLE: Record<string, number> = {
   principal: 210, secondaire: 150, plio: 150, isolation: 90, core: 75, prehension: 90,
   cardio: 90, technique: 90, mobilite: 45,
@@ -305,7 +352,16 @@ function restCeiling(name: string): number {
   // reposSelonSexe), sinon le recalage de durée rallongerait les repos
   // qu'on vient de raccourcir.
   const sexe = ACTIVE_CTX?.sexe === 'femme' && role !== 'principal' ? 0.85 : 1;
-  return Math.round(((REST_CEILING_BY_ROLE[role] ?? 120) * restFactor() * sexe) / 15) * 15;
+  let plafond = REST_CEILING_BY_ROLE[role] ?? 120;
+  // Le repos suit aussi l'objectif : en sèche ou en endurance, on ne laisse
+  // pas le recalage de durée monter un repos à 3 min 45 (le schéma de
+  // l'objectif donne la fourchette, on garde 30 s de marge au-dessus).
+  const c = ACTIVE_CTX;
+  if (c?.applySchemes) {
+    const scheme = getRepScheme(name, c.archetype, c.level);
+    if (scheme) plafond = Math.min(plafond, scheme.restMax + 15);
+  }
+  return Math.round((plafond * restFactor() * sexe) / 15) * 15;
 }
 function restFloor(name: string): number {
   return Math.round(((REST_FLOOR_BY_ROLE[getExerciseMeta(name).role] ?? 30) * restFactor()) / 5) * 5;
@@ -363,20 +419,21 @@ const EXERCISE_ALTERNATIVES: Record<string, string[]> = {
   'Squat': ['Squat Goblet', 'Leg Press'],
   'Soulevé de Terre': ['Soulevé de Terre Trap Bar', 'Kettlebell Swing', 'Single Leg RDL', 'Hip Thrust', 'Pont Fessier (Glute Bridge)'],
   'Soulevé de Terre Roumain': ['Single Leg RDL', 'Hip Thrust', 'Pont Fessier (Glute Bridge)'],
-  'Traction Pronation': ['Traction Assistée Élastique', 'Traction Supination', 'Traction Australienne', 'Lat Pulldown', 'Tirage Horizontal'],
+  'Traction Pronation': ['Traction Assistée Élastique', 'Traction Supination', 'Traction Australienne', 'Lat Pulldown', 'Tirage Horizontal', 'Rowing Haltère Un Bras', 'Rowing Haltères Buste Penché', 'Rowing Kettlebell', 'Rowing sous Table'],
   'Traction Pronation Lestée': ['Traction Pronation', 'Traction Australienne', 'Lat Pulldown'],
-  'Traction Supination': ['Traction Assistée Élastique', 'Traction Pronation', 'Traction Australienne', 'Lat Pulldown'],
-  'Traction Australienne': ['Tirage Horizontal', 'Lat Pulldown'],
+  'Traction Supination': ['Traction Assistée Élastique', 'Traction Pronation', 'Traction Australienne', 'Lat Pulldown', 'Rowing Haltère Un Bras', 'Rowing Haltères Buste Penché', 'Rowing Kettlebell', 'Rowing sous Table'],
+  'Traction Australienne': ['Tirage Horizontal', 'Lat Pulldown', 'Rowing sous Table'],
   'Leg Press': ['Squat Goblet', 'Fentes', 'Step Up'],
-  'Tirage Horizontal': ['Tirage Horizontal Barre', 'Tirage Élastique Horizontal', 'Rowing Haltère Un Bras', 'Rowing Kettlebell', 'Rowing Landmine'],
-  'Tirage Horizontal Barre': ['Tirage Horizontal', 'Tirage Élastique Horizontal', 'Rowing Haltère Un Bras', 'Rowing Kettlebell'],
+  'Tirage Horizontal': ['Tirage Horizontal Barre', 'Tirage Élastique Horizontal', 'Rowing Haltère Un Bras', 'Rowing Kettlebell', 'Rowing Landmine', 'Rowing sous Table'],
+  'Tirage Horizontal Barre': ['Tirage Horizontal', 'Tirage Élastique Horizontal', 'Rowing Haltère Un Bras', 'Rowing Kettlebell', 'Rowing sous Table'],
   'Rowing Haltère Un Bras': ['Rowing Haltères Buste Penché', 'Renegade Row', 'Rowing Kettlebell', 'Tirage Horizontal'],
   'Dips': ['Pompes Serrées', 'Extension Triceps Poulie', 'Extension Triceps Haltère'],
   'Tirage Nuque Poulie': ['Lat Pulldown', 'Tirage Horizontal', 'Traction Pronation'],
   'Curl Barre': ['Curl Pupitre', 'Curl Biceps', 'Curl Concentré'],
   'Hip Thrust': ['Ischio Hip Thrust', 'Kettlebell Swing', 'Pont Fessier (Glute Bridge)'],
   'Mollets Debout': ['Calf Raise Machine'],
-  'Leg Curl Assis': ['Nordic Hamstring', 'Single Leg RDL'],
+  'Leg Curl Assis': ['Nordic Hamstring', 'Single Leg RDL', 'Leg Curl Glissé'],
+  'Leg Curl': ['Leg Curl Assis', 'Nordic Hamstring', 'Leg Curl Glissé'],
   'Leg Extension': ['Squat Goblet', 'Fentes'],
   'Step Up': ['Step Up Haltères', 'Fentes Marchées'],
   'Step Up Haltères': ['Step Up', 'Fentes Marchées'],
@@ -735,7 +792,11 @@ function appliquerProgression(sessions: Seance[], phase: 0 | 1 | 2 | 3, weekInPh
       // guard in the first place and progress normally like any other
       // exercise, exactly as intended.
       if (isDurationBasedReps(ex.reps)) return ex;
-      if (phase === 0 || phase === 3) return { ...ex, sets: Math.max(2, ex.sets - 1) }; // adapt / deload
+      if (phase === 0) return { ...ex, sets: Math.max(estPrincipal(ex.name) ? seriesMiniPrincipal(phase) : 2, ex.sets - 1) }; // adaptation
+      // Décharge : environ 40 % de séries en moins, charges presque
+      // inchangées (consensus Bell et al. 2023 : on baisse surtout le volume).
+      // Avant, c'était une série de moins, soit à peine 10 à 15 % sous le pic.
+      if (phase === 3) return { ...ex, sets: Math.max(estPrincipal(ex.name) ? seriesMiniPrincipal(phase) : 1, Math.round(ex.sets * 0.6)) };
       const isPriority = !hasCompound || isCompoundExercise(ex.name);
       if (phase === 2) {
         // Peak: concentrate the extra volume (base bump + weekly bump) on
@@ -777,7 +838,37 @@ const LIGHT_PHASE_MOBILITY: Exercice[] = [
   { name: 'Étirements Psoas', sets: 2, reps: '30s par côté', rest_seconds: 15 },
   { name: 'Cat-Cow', sets: 2, reps: '10', rest_seconds: 15 },
   { name: 'Étirements Poitrine', sets: 2, reps: '30s', rest_seconds: 15 },
+  { name: 'Étirements Ischio-Jambiers (toucher orteils)', sets: 2, reps: '30s', rest_seconds: 15 },
 ];
+
+/**
+ * Retour au calme choisi selon ce que la séance a travaillé : hanches et
+ * ischios après les jambes, poitrine et haut du dos après la poussée,
+ * colonne après le tirage. Avant, chaque séance de chaque programme finissait
+ * par la même rotation thoracique et le même étirement du psoas.
+ */
+function mobiliteSelonSeance(exercises: Exercice[]): Exercice[] {
+  const poids: Partial<Record<VolumeMuscle, number>> = {};
+  for (const e of exercises) {
+    const m = getExerciseMeta(e.name).primary[0];
+    if (m) poids[m] = (poids[m] ?? 0) + e.sets;
+  }
+  const p = (...ms: VolumeMuscle[]) => ms.reduce((n, m) => n + (poids[m] ?? 0), 0);
+  const jambes = p('Quadriceps', 'Ischio-jambiers', 'Fessiers', 'Mollets');
+  const poussee = p('Pectoraux', 'Épaules', 'Triceps');
+  const tirage = p('Dos', 'Biceps', 'Trapèzes');
+  const parNom = (n: string) => LIGHT_PHASE_MOBILITY.find(m => m.name === n)!;
+  const ordre: string[] = [];
+  const groupes = [
+    { v: jambes, noms: ['Étirements Psoas', 'Étirements Ischio-Jambiers (toucher orteils)'] },
+    { v: poussee, noms: ['Étirements Poitrine', 'Rotation Thoracique'] },
+    { v: tirage, noms: ['Cat-Cow', 'Rotation Thoracique'] },
+  ].sort((a, b) => b.v - a.v);
+  // Séance complète : un étirement pour chacun des deux groupes dominants.
+  if (groupes[1].v >= groupes[0].v * 0.6) ordre.push(groupes[0].noms[0], groupes[1].noms[0], groupes[0].noms[1], groupes[1].noms[1]);
+  else ordre.push(...groupes[0].noms, groupes[1].noms[0]);
+  return [...new Set(ordre)].map(parNom);
+}
 
 /** Optionnel : empêche le recalage de durée d'ajouter des séries à un
  * muscle déjà à son plafond de la semaine (le temps libre part alors en
@@ -785,9 +876,116 @@ const LIGHT_PHASE_MOBILITY: Exercice[] = [
 interface GardeVolume {
   peutAjouter: (name: string) => boolean;
   ajoute: (name: string) => void;
+  /** Vrai si un muscle principal de l'exercice est encore sous le bas de
+   * sa fourchette de la semaine. */
+  manque?: (name: string) => boolean;
 }
 
-function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightPhase = false, garde?: GardeVolume): Seance {
+/**
+ * Ordre final d'une séance de musculation : pliométrie, mouvements
+ * principaux, secondaires, puis accessoires (ceux d'un point faible en
+ * premier), gainage, cardio en fin de séance et retour au calme. Avant,
+ * les exercices ajoutés pour compléter une séance arrivaient après le
+ * gainage (un squat goblet après le dead bug) et un point faible pouvait
+ * s'intercaler entre deux tirages lourds.
+ */
+function ordonnerSeance(exercises: Exercice[]): Exercice[] {
+  const rang = (e: Exercice): number => {
+    const role = getExerciseMeta(e.name).role;
+    switch (role) {
+      case 'plio': return 0;
+      case 'principal': return 1;
+      case 'secondaire': return 2;
+      case 'isolation':
+      case 'prehension':
+      case 'technique':
+        return visePointFaible(e.name) ? 3 : 4;
+      case 'cardio': return isDurationBasedReps(e.reps) ? 6 : 4;
+      case 'core': return 5;
+      case 'mobilite': return 7;
+      default: return 4;
+    }
+  };
+  return exercises
+    .map((e, i) => ({ e, i, r: rang(e) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map(({ e }) => e);
+}
+
+/**
+ * Rapproche les durées des séances d'une même semaine. Le plafond de volume
+ * hebdomadaire coupait certaines séances et pas d'autres : sur 6 jours pour
+ * 75 minutes demandées, un jour de tirage durait 45 minutes et un jour de
+ * jambes 68. On déplace une série d'une séance longue vers une séance courte
+ * quand les deux ont un exercice pour le même muscle principal : le volume
+ * de la semaine ne change pas, seule sa répartition change. Les mouvements
+ * principaux ne cèdent jamais de séries.
+ */
+function equilibrerDurees(sessions: Seance[], dureeMax: number): Seance[] {
+  const out = sessions.map(s => ({ ...s, exercises: s.exercises.map(e => ({ ...e })) }));
+  const duree = (s: Seance) => recalculateSessionDuration(s.exercises);
+  const ECART_TOLERE = 8;
+  for (let n = 0; n < 60; n++) {
+    const tri = out.map(s => ({ s, d: duree(s) })).sort((a, b) => b.d - a.d);
+    let fait = false;
+    for (const longue of tri) {
+      for (const courte of [...tri].reverse()) {
+        if (longue.d - courte.d <= ECART_TOLERE) break;
+        const donneurs = longue.s.exercises.filter(e => {
+          const role = getExerciseMeta(e.name).role;
+          return !isDurationBasedReps(e.reps) && role !== 'principal' && role !== 'core' && role !== 'mobilite' && role !== 'cardio' &&
+            e.sets > MIN_SETS_BY_ROLE[role];
+        });
+        for (const d of donneurs) {
+          const md = getExerciseMeta(d.name);
+          if (!md.primary[0]) continue;
+          // Mêmes muscles travaillés (principaux et secondaires), pour que le
+          // volume de chaque muscle sur la semaine reste exactement le même.
+          const memesMuscles = (n: string) => {
+            const m = getExerciseMeta(n);
+            return m.primary.length === md.primary.length && m.primary.every(x => md.primary.includes(x)) &&
+              m.secondary.every(x => md.secondary.includes(x) || md.primary.includes(x));
+          };
+          const receveur = courte.s.exercises
+            .filter(e => !isDurationBasedReps(e.reps) && memesMuscles(e.name) &&
+              e.sets < setCapFor(e.name) && sousPrincipalSeance(courte.s.exercises, e))
+            .sort((a, b) => a.sets - b.sets)[0];
+          if (!receveur) continue;
+          receveur.sets += 1;
+          if (duree(courte.s) > dureeMax) { receveur.sets -= 1; continue; }
+          d.sets -= 1;
+          fait = true;
+          break;
+        }
+        if (fait) break;
+      }
+      if (fait) break;
+    }
+    if (!fait) break;
+  }
+  return out;
+}
+
+/** Dernière passe : si le plafond de la semaine a retiré une série au
+ * mouvement principal, l'accessoire qui le dépasse redescend à son niveau. */
+function accessoiresSousPrincipal(exercises: Exercice[]): Exercice[] {
+  const maxP = exercises.filter(e => estPrincipal(e.name)).reduce((m, e) => Math.max(m, e.sets), 0);
+  if (maxP === 0) return exercises;
+  return exercises.map(e => {
+    const role = getExerciseMeta(e.name).role;
+    const accessoire = role === 'secondaire' || role === 'isolation' || role === 'prehension';
+    return accessoire && e.sets > maxP ? { ...e, sets: maxP } : e;
+  });
+}
+
+/** Un accessoire ne dépasse jamais le mouvement principal de la séance
+ * (voir protegerPrincipaux). */
+function sousPrincipalSeance(exercises: Exercice[], ex: Exercice): boolean {
+  const maxPrincipal = exercises.filter(e => estPrincipal(e.name)).reduce((m, e) => Math.max(m, e.sets), 0);
+  return maxPrincipal === 0 || estPrincipal(ex.name) || ex.sets + 1 <= maxPrincipal;
+}
+
+function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightPhase = false, garde?: GardeVolume, decharge = false): Seance {
   const warmupSeconds = 5 * 60;
   const cooldownSeconds = 3 * 60;
   const availableSeconds = targetMinutes * 60 - warmupSeconds - cooldownSeconds;
@@ -802,6 +1000,23 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
   let currentSeconds = recompute();
   let mobilityAdded = 0;
   let finisherTried = false;
+  // Exercices qu'on peut retirer quand la séance est trop longue. Jamais le
+  // seul exercice d'un grand groupe musculaire dans la séance : en semaine
+  // d'intensification (4 séries au lieu de 3), une séance de 30 minutes
+  // perdait son squat goblet, et les quadriceps tombaient à zéro pour la
+  // semaine. Dans ce cas on enlève plutôt des séries.
+  const GRANDS_GROUPES: VolumeMuscle[] = ['Pectoraux', 'Dos', 'Quadriceps', 'Ischio-jambiers', 'Fessiers'];
+  const retirables = () => {
+    const coreLeft = exercises.filter(e => isCoreExercise(e.name)).length;
+    const seul = (e: Exercice) => {
+      const m = getExerciseMeta(e.name).primary[0];
+      return !!m && GRANDS_GROUPES.includes(m) && !exercises.some(o => o !== e && getExerciseMeta(o.name).primary[0] === m);
+    };
+    return exercises
+      .map((e, i) => ({ e, i }))
+      .filter(({ e }) => getExerciseMeta(e.name).role !== 'principal' && !(isCoreExercise(e.name) && coreLeft === 1) && !seul(e))
+      .sort((a, b) => Number(visePointFaible(a.e.name)) - Number(visePointFaible(b.e.name)) || ROLE_PRIORITY[getExerciseMeta(b.e.name).role] - ROLE_PRIORITY[getExerciseMeta(a.e.name).role] || b.i - a.i);
+  };
 
   for (let step = 0; step < MAX_STEPS; step++) {
     const diff = currentSeconds - availableSeconds;
@@ -814,25 +1029,24 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
         const target = compressible[0];
         const idx = exercises.indexOf(target);
         target.rest_seconds = Math.max(restFloors[idx], target.rest_seconds - 15);
-      } else if (exercises.length > MIN_EXERCISES) {
+      } else if (exercises.length > MIN_EXERCISES && retirables().length > 0) {
         // Same reasoning as adjustSessionForTime: don't blindly pop the
         // last exercise (core is almost always templated last) — trim the
         // last non-core one first, and only fall back to removing core if
         // nothing else is left.
         // Least important exercise first (isolation/mobility, then extra
         // core...), never the main lift; keeps one core exercise if possible.
-        const coreLeft = exercises.filter(e => isCoreExercise(e.name)).length;
-        const ranked = exercises
-          .map((e, i) => ({ e, i }))
-          .filter(({ e }) => getExerciseMeta(e.name).role !== 'principal' && !(isCoreExercise(e.name) && coreLeft === 1))
-          .sort((a, b) => Number(visePointFaible(a.e.name)) - Number(visePointFaible(b.e.name)) || ROLE_PRIORITY[getExerciseMeta(b.e.name).role] - ROLE_PRIORITY[getExerciseMeta(a.e.name).role] || b.i - a.i);
-        const idxToRemove = ranked.length > 0 ? ranked[0].i : exercises.length - 1;
+        const idxToRemove = retirables()[0].i;
         restFloors.splice(idxToRemove, 1);
         exercises.splice(idxToRemove, 1);
       } else {
-        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets > 2);
+        const plancher = (ex: Exercice) => (estPrincipal(ex.name) ? seriesMiniPrincipal(decharge ? 3 : 1) : decharge ? 1 : 2);
+        let adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets > plancher(ex));
+        // Séance très courte (20 min) : le temps passe avant les 3 séries du
+        // mouvement principal, qui peut alors descendre à 2.
+        if (adjustable.length === 0) adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets > 2);
         if (adjustable.length > 0) {
-          adjustable.sort((a, b) => Number(visePointFaible(a.name)) - Number(visePointFaible(b.name)) || b.sets - a.sets);
+          adjustable.sort((a, b) => Number(estPrincipal(a.name)) - Number(estPrincipal(b.name)) || Number(visePointFaible(a.name)) - Number(visePointFaible(b.name)) || b.sets - a.sets);
           adjustable[0].sets -= 1;
         } else {
           // Last resort: reduce the round count of a duration-based drill
@@ -842,9 +1056,19 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
           // rest are technique/recovery constants; round COUNT is the one
           // thing that legitimately scales down with less time available.
           const roundBased = exercises.filter(ex => isDurationBasedReps(ex.reps) && ex.sets > 1);
-          if (roundBased.length === 0) break;
-          roundBased.sort((a, b) => b.sets - a.sets);
-          roundBased[0].sets -= 1;
+          if (roundBased.length > 0) {
+            roundBased.sort((a, b) => b.sets - a.sets);
+            roundBased[0].sets -= 1;
+          } else {
+            // Plus rien à réduire : on retire quand même le moins important.
+            const dernier = exercises
+              .map((e, i) => ({ e, i }))
+              .filter(({ e }) => getExerciseMeta(e.name).role !== 'principal')
+              .sort((a, b) => ROLE_PRIORITY[getExerciseMeta(b.e.name).role] - ROLE_PRIORITY[getExerciseMeta(a.e.name).role] || b.i - a.i)[0];
+            if (!dernier || exercises.length <= MIN_EXERCISES) break;
+            restFloors.splice(dernier.i, 1);
+            exercises.splice(dernier.i, 1);
+          }
         }
       }
     } else {
@@ -861,7 +1085,7 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
       if (isLightPhase && mobilityAdded < 2) {
         const ctx = currentContext([]);
         const used = new Set(exercises.map(e => e.name));
-        const mob = LIGHT_PHASE_MOBILITY.find(m => !used.has(m.name) && !ctx.excluded.has(m.name.toLowerCase())
+        const mob = mobiliteSelonSeance(exercises).find(m => !used.has(m.name) && !ctx.excluded.has(m.name.toLowerCase())
           && !isHealthSensitive(m.name, ctx.healthCategories, ctx.ageCaution));
         mobilityAdded++;
         if (mob) {
@@ -874,12 +1098,30 @@ function refitPeriodizedSession(session: Seance, targetMinutes: number, isLightP
       // Rest ceilings by role (a plank never needs 3 minutes of rest), a bit
       // more generous in light weeks.
       const restCap = (ex: Exercice) => restCeiling(ex.name) + (isLightPhase ? 15 : 0);
-      const restRoom = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.rest_seconds < restCap(ex));
-      if (restRoom.length > 0) {
+      // Les étirements gardent 15 s entre deux séries : rallonger leur repos
+      // ne sert à rien.
+      const restRoom = exercises.filter(ex => !isDurationBasedReps(ex.reps) && getExerciseMeta(ex.name).role !== 'mobilite' && ex.rest_seconds < restCap(ex));
+      // Il reste du temps et un muscle n'a pas son volume minimum : une
+      // série en plus pour lui avant d'allonger les repos. Avant, le temps
+      // libre partait d'abord en repos (3 min 45 sur un développé en sèche)
+      // pendant que les quadriceps restaient sous leur minimum.
+      const manquants = !decharge && garde?.manque
+        ? exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < setCapFor(ex.name) && garde.manque!(ex.name) && garde.peutAjouter(ex.name) && sousPrincipalSeance(exercises, ex))
+        : [];
+      if (manquants.length > 0) {
+        manquants.sort((a, b) => a.sets - b.sets || ROLE_PRIORITY[getExerciseMeta(a.name).role] - ROLE_PRIORITY[getExerciseMeta(b.name).role]);
+        manquants[0].sets += 1;
+        garde!.ajoute(manquants[0].name);
+      } else if (decharge && garde) {
+        // Semaine de décharge : la séance est plus courte, c'est le but. On
+        // ne rajoute ni les séries qu'on vient d'enlever, ni des repos à
+        // rallonge pour faire durer.
+        break;
+      } else if (restRoom.length > 0) {
         restRoom.sort((a, b) => a.rest_seconds - b.rest_seconds);
         restRoom[0].rest_seconds += 15;
       } else {
-        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && ex.sets < setCapFor(ex.name) && (!garde || garde.peutAjouter(ex.name)));
+        const adjustable = exercises.filter(ex => !isDurationBasedReps(ex.reps) && getExerciseMeta(ex.name).role !== 'mobilite' && ex.sets < setCapFor(ex.name) && sousPrincipalSeance(exercises, ex) && (!garde || garde.peutAjouter(ex.name)));
         if (adjustable.length > 0) {
           adjustable.sort((a, b) => (a.sets + ROLE_PRIORITY[getExerciseMeta(a.name).role]) - (b.sets + ROLE_PRIORITY[getExerciseMeta(b.name).role]));
           adjustable[0].sets += 1;
@@ -1188,6 +1430,9 @@ function buildSemaines(
       }),
     }));
     let sessionsForWeek = appliquerProgression(phasedSessions, phase, weekInPhase);
+    if (cibles) {
+      sessionsForWeek = sessionsForWeek.map(s => ({ ...s, exercises: protegerPrincipaux(s.exercises, phase) }));
+    }
     if (constraints) {
       const leger = phase === 0 || phase === 3;
       if (!cibles) {
@@ -1212,11 +1457,13 @@ function buildSemaines(
             for (const m of meta.primary) vol[m] += 1;
             for (const m of meta.secondary) vol[m] += 0.5;
           },
+          manque: name => getExerciseMeta(name).primary.some(m => cibles[m] !== undefined && vol[m] < cibles[m]![0]),
         };
-        sessionsForWeek = sessionsForWeek.map(s => refitPeriodizedSession(s, constraints.sessionDurationMinutes, leger, garde));
+        sessionsForWeek = sessionsForWeek.map(s => refitPeriodizedSession(s, constraints.sessionDurationMinutes, leger, garde, phase === 3));
         // Le recalage a pu retirer des exercices trop longs ; un dernier
         // passage garantit le plafond.
-        sessionsForWeek = plafonnerVolume(sessionsForWeek, plafonds, cibles)
+        sessionsForWeek = equilibrerDurees(plafonnerVolume(sessionsForWeek, plafonds, cibles), constraints.sessionDurationMinutes)
+          .map(s => ({ ...s, exercises: ordonnerSeance(accessoiresSousPrincipal(s.exercises)) }))
           .map(s => ({ ...s, duration_minutes: recalculateSessionDuration(s.exercises) }));
       }
     }
@@ -1466,8 +1713,12 @@ function getSessions(
       // person's equipment has no conventional gym gear at all, a
       // calisthenics-style program matches what they can train with far
       // better than a barbell-shaped split full of substitutions.
+      // Sans matériel de salle : séances complètes au poids du corps (le
+      // modèle calisthénie, en poussée / tirage / jambes, laissait le dos et
+      // les jambes à une seule séance, voire zéro à deux séances par
+      // semaine, et remplaçait les tractions par des pompes sans barre).
       if (isCalisthenicsEquipmentProfile(equipment)) {
-        return sportSchedule(sessionsCalisthenie(), freq, preferredDays);
+        return buildWeeklySchedule(sessionsPoidsDuCorps(equipment), freq, preferredDays);
       }
       return buildWeeklySchedule(
         sessionsSelonFrequence(preferredDays && preferredDays.length > 0 ? preferredDays.length : freq, level),
@@ -1654,7 +1905,7 @@ const NATURAL_REPS: Record<string, string> = {
   'Pont Fessier Unilatéral': '10-12 par jambe', 'Traction Australienne': '8-12', 'Traction Assistée Élastique': '6-10',
   'Squat Jump': '8', 'Fentes Sautées': '8 par jambe', 'Box Jump': '5-6', 'Kettlebell Swing': '15',
   'Burpees': '10', 'Mountain Climber': '20', 'Jumping Jacks': '30s', 'High Knees': '20s',
-  'Leg Curl Assis': '10-12', 'Leg Curl': '10-12', 'Y-T-W Raises (dos nageur)': '8-12 par lettre',
+  'Leg Curl Assis': '10-12', 'Leg Curl': '10-12', 'Leg Curl Glissé': '8-12', 'Rowing sous Table': '8-12', 'Y-T-W Raises (dos nageur)': '8-12 par lettre',
 };
 
 function fillerReps(name: string, srcReps: string, srcName?: string): string {
@@ -1708,6 +1959,9 @@ function buildFocusFillers(exercises: Exercice[], ctx: GenContext, used: Readonl
       const candMeta = getExerciseMeta(name);
       const candRole = candMeta.role;
       if (candRole === 'principal' || candRole === 'technique' || candRole === 'cardio' || candRole === 'mobilite') continue; // never a second heavy main lift, nor a skill/drill as filler
+      // Pas de sauts ajoutés pour remplir une séance, sauf objectif explosif :
+      // un squat sauté 4x8 n'a rien à faire dans une prise de masse de débutant.
+      if (candRole === 'plio' && ctx.archetype !== 'explosivite') continue;
       // No third incline press on push day: one exercise per family per
       // session, and no bodyweight filler next to loaded work.
       if (familiesInSession.has(candMeta.family)) continue;
@@ -1880,7 +2134,7 @@ function adjustSessionForTime(session: Seance, targetMinutes: number, userEquipm
         .filter(({ e }) => {
           const r = roleOf(e.name);
           if (r === 'core') return coreCount() > 1;
-          return r === 'isolation' || r === 'mobilite';
+          return (r === 'isolation' || r === 'mobilite') && !seulGrandGroupe(e, exercises);
         })
         .sort((a, b) => ROLE_PRIORITY[roleOf(b.e.name)] - ROLE_PRIORITY[roleOf(a.e.name)] || b.i - a.i)[0];
       if (dispensable) {
@@ -2075,10 +2329,41 @@ const STANDING_DEPENDENT_KEYWORDS = [
 // second time on an already-adjusted session — several of its branches
 // (e.g. 'dos', 'hanche', age/cardio caution) reduce sets/increase rest
 // every time they run, so a second pass would double-apply that reduction.
+/** Seul exercice de la séance pour un grand groupe musculaire (pectoraux,
+ * dos, quadriceps, ischios, fessiers) : on ne le retire pas pour gagner du
+ * temps, on enlève plutôt des séries ailleurs. */
+function seulGrandGroupe(e: Exercice, exercises: Exercice[]): boolean {
+  const m = getExerciseMeta(e.name).primary[0];
+  const grands: VolumeMuscle[] = ['Pectoraux', 'Dos', 'Quadriceps', 'Ischio-jambiers', 'Fessiers'];
+  return !!m && grands.includes(m) && !exercises.some(o => o !== e && getExerciseMeta(o.name).primary[0] === m);
+}
+
+/**
+ * Rowings où le buste penché en avant tient la charge avec les lombaires.
+ * Les autres (un bras appuyé sur un banc, assis à la poulie, sous une table,
+ * à la machine) ne chargent pas le bas du dos et restent permis avec un mal
+ * de dos. Avant, tout ce qui contenait « rowing » était écarté, et sans
+ * matériel la séance n'avait plus aucun tirage.
+ */
+function estRowingPenche(nomMinuscule: string): boolean {
+  return /buste penché|pendlay|landmine|t-bar|tirage horizontal barre|rowing barre|rowing kettlebell|renegade/.test(nomMinuscule);
+}
+
+// Remplaçants sûrs quand un exercice est écarté pour raison de santé et que
+// rien de compatible n'existe dans son propre schéma de mouvement : avant,
+// l'exercice disparaissait, et une séance pouvait perdre tout son travail
+// de jambes (genou) ou de dos (lombaires).
+const SUBSTITUTS_SANTE: { si: (n: string) => boolean; noms: string[] }[] = [
+  { si: n => /squat|fente|step up|box jump|pistol/.test(n), noms: ['Leg Press', 'Leg Extension', 'Chaise (Wall Sit)', 'Pont Fessier (Glute Bridge)', 'Pont Fessier Unilatéral'] },
+  { si: n => /soulevé|deadlift|good morning/.test(n), noms: ['Leg Curl Assis', 'Leg Curl', 'Leg Curl Glissé', 'Hip Thrust', 'Pont Fessier (Glute Bridge)', 'Pont Fessier Unilatéral'] },
+  { si: n => /rowing|tirage horizontal/.test(n), noms: ['Rowing Haltère Un Bras', 'Tirage Horizontal', 'Rowing sous Table', 'Lat Pulldown', 'Tirage Élastique Horizontal'] },
+];
+
 function isHealthSensitive(exerciseName: string, categories: HealthCategory[], ageCaution: boolean): boolean {
   if (categories.length === 0 && !ageCaution) return false;
   const n = exerciseName.toLowerCase();
-  if (categories.includes('dos') && (n.includes('soulevé') || n.includes('deadlift') || n.includes('rowing'))) return true;
+  if (categories.includes('dos') && (n.includes('soulevé') || n.includes('deadlift') || estRowingPenche(n) || n.includes('good morning'))) return true;
+  if (categories.includes('genou') && (n.includes('jump') || n.includes('sauté') || n.includes('burpee'))) return true;
   if ((categories.includes('epaule') || categories.includes('clavicule')) && (n.includes('développé') || n.includes('bench') || n.includes('dips'))) return true;
   if (categories.includes('genou') && (n.includes('squat') || n.includes('fente') || n.includes('step up') || n.includes('box jump'))) return true;
   if (categories.includes('poignet') && (n.includes('pompes') || n.includes('push'))) return true;
@@ -2113,8 +2398,11 @@ function enforceHealthSafety(exercises: Exercice[], healthIssues: string, userEq
       result.push(ex);
       continue;
     }
+    const nom = ex.name.toLowerCase();
     const alt = getPatternAlternatives(ex.name, userEquipment, used, 8).find(
       name => !isHealthSensitive(name, categories, ageCaution)
+    ) ?? SUBSTITUTS_SANTE.filter(r => r.si(nom)).flatMap(r => r.noms).find(
+      name => !used.has(name) && hasRequiredEquipment(name, userEquipment) && !isHealthSensitive(name, categories, ageCaution)
     );
     if (alt) {
       used.add(alt);
@@ -2175,7 +2463,9 @@ export function isExcludedForHealth(exerciseName: string, categories: HealthCate
   // guessed at, same reasoning as coude's curl/traction exclusion above.
   if (categories.includes('clavicule') && nameLower.includes('dips')) return true;
   const isJumpBased = nameLower.includes('jump') || nameLower.includes('sauté') || nameLower.includes('sautée') || nameLower.includes('burpee');
-  if ((categories.includes('cheville') || categories.includes('condition_grave') || categories.includes('mollet') || categories.includes('pied') || ageCaution) && isJumpBased) return true;
+  // Genou douloureux : pas de sauts ni de burpees (réception = gros choc
+  // sur le genou), comme pour la cheville.
+  if ((categories.includes('cheville') || categories.includes('genou') || categories.includes('condition_grave') || categories.includes('mollet') || categories.includes('pied') || ageCaution) && isJumpBased) return true;
   // Running/sprinting is excluded outright (rather than reduced) for these
   // four categories: there's no lighter "regression" version of a sprint
   // the way there is for, say, a squat, so the safest default is to drop
@@ -2233,8 +2523,19 @@ export function adjustForHealthIssues(exercises: Exercice[], healthIssues: strin
 
     // Back issues
     if (categories.includes('dos')) {
-      if (nameLower.includes('soulevé') || nameLower.includes('deadlift') || nameLower.includes('rowing')) {
-        modifiedEx.name = ex.name.includes('Soulevé') ? 'Hip Thrust' : ex.name;
+      if (nameLower.includes('soulevé') || nameLower.includes('deadlift') || estRowingPenche(nameLower) || nameLower.includes('good morning')) {
+        if (ex.name.includes('Soulevé') || nameLower.includes('good morning')) {
+          // Le soulevé de terre classique devient un hip thrust (fessiers),
+          // mais un soulevé roumain travaille surtout les ischios : avant,
+          // il devenait lui aussi un hip thrust et les ischios tombaient à
+          // 4 séries par semaine. On prend un leg curl, qui ne charge pas
+          // la colonne.
+          const ischios = ['Leg Curl Assis', 'Leg Curl', 'Leg Curl Glissé', 'Pont Fessier Unilatéral'];
+          const candidats = ex.name === 'Soulevé de Terre' ? ['Hip Thrust', ...ischios] : [...ischios, 'Hip Thrust'];
+          const choix = candidats.find(n => !allNames.has(n) && hasRequiredEquipment(n, userEquipment));
+          modifiedEx.name = choix ?? 'Hip Thrust';
+          allNames.add(modifiedEx.name);
+        }
         modifiedEx.sets = Math.max(2, modifiedEx.sets - 1);
       }
     }
@@ -2273,9 +2574,16 @@ export function adjustForHealthIssues(exercises: Exercice[], healthIssues: strin
     // Knee issues
     if (categories.includes('genou')) {
       if (nameLower.includes('squat') || nameLower.includes('fente') || nameLower.includes('step up') || nameLower.includes('box jump')) {
+        // Presse à cuisses si on en a une ; sinon un pont fessier, qui garde
+        // le travail des hanches sans flexion du genou sous charge. Avant, on
+        // mettait la presse à tout le monde, et le filtre de matériel la
+        // remplaçait ensuite par... un squat.
+        const choix = ['Leg Press', 'Leg Extension', 'Chaise (Wall Sit)', 'Pont Fessier (Glute Bridge)', 'Pont Fessier Unilatéral']
+          .find(n => !allNames.has(n) && hasRequiredEquipment(n, userEquipment)) ?? 'Pont Fessier (Glute Bridge)';
+        allNames.add(choix);
         modifiedEx = {
           ...ex,
-          name: 'Leg Press',
+          name: choix,
           sets: 3,
           reps: '12-15',
           rest_seconds: 75,

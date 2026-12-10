@@ -147,6 +147,7 @@ export const EXERCISE_EQUIPMENT_REQUIREMENTS: Record<string, string[][]> = {
   'Burpees': [['poids_corps']],
   'Squat Jump': [['poids_corps'], ['box_jump']],
   'Squat': [['poids_corps']],
+  'Chaise (Wall Sit)': [['poids_corps']],
   'Pistol Squat': [['poids_corps']],
   'Pistol Squat Assisté': [['trx'], ['anneaux'], ['elastiques']],
   'Fentes': [['poids_corps'], ['halteres'], ['barre']],
@@ -201,9 +202,15 @@ export const EXERCISE_EQUIPMENT_REQUIREMENTS: Record<string, string[][]> = {
   'Jab Cross': [['poids_corps'], ['punching_bag']],
   'Hook Uppercut': [['poids_corps'], ['punching_bag']],
   'Kick Drill': [['poids_corps'], ['punching_bag']],
+  'Kick Drill (Muay Thaï)': [['poids_corps'], ['punching_bag']],
+  'Jab Cross (Boxe Française)': [['poids_corps'], ['punching_bag']],
+  'Kick Drill (Boxe Française)': [['poids_corps'], ['punching_bag']],
+  'Kick Drill (Kickboxing)': [['poids_corps'], ['punching_bag']],
   'Defense Slip': [['poids_corps']],
   'Calf Raises Excentrique': [['poids_corps'], ['machines']],
   'Nordic Hamstring': [['poids_corps'], ['machines'], ['banc_lombaire']],
+  'Leg Curl Glissé': [['poids_corps']],
+  'Rowing sous Table': [['poids_corps']],
   // CORRECTION: nécessite réellement une roue abdominale, pas seulement le
   // poids de corps (sinon l'exercice était proposé sans que l'utilisateur
   // possède l'accessoire correspondant).

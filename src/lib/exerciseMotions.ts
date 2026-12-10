@@ -1328,7 +1328,7 @@ for (const [name, cue] of Object.entries(HOLD_CUE)) {
 // wrong animation as the catalogue grows).
 const EXACT: Record<string, string> = {
   // squat
-  'Squat': 'squat', 'Squat Lesté (gilet)': 'squat', 'Squat Barre': 'squat_back', 'Box Squat': 'squat_back',
+  'Squat': 'squat', 'Chaise (Wall Sit)': 'squat', 'Squat Lesté (gilet)': 'squat', 'Squat Barre': 'squat_back', 'Box Squat': 'squat_back',
   'Zercher Squat': 'squat_goblet', 'Squat Avant': 'squat_front', 'Squat Overhead': 'squat_overhead',
   'Squat Goblet': 'squat_goblet', 'Squat Goblet Lent': 'squat_goblet', 'Goblet Squat Kettlebell': 'squat_goblet',
   'Sandbag Squat': 'squat_goblet', 'Landmine Squat': 'squat_goblet', 'Squat Machine': 'squat_machine',
@@ -1359,7 +1359,7 @@ const EXACT: Record<string, string> = {
   'Rowing Haltères Buste Penché': 'row_bent_db', 'Rowing Haltère Un Bras': 'row_one_arm', 'Rowing Kettlebell': 'row_one_arm',
   'Rowing Sac de Sable': 'row_bent', 'Renegade Row': 'plank_dynamic', 'Tirage Horizontal': 'seated_row',
   'Tirage Élastique Horizontal': 'seated_row', 'Rowing Assis Élastique': 'seated_row', 'Tirage Élastique Nage': 'straight_arm_pulldown',
-  'Face Pull': 'face_pull', 'Y-T-W Raises (dos nageur)': 'ytw', 'Traction Australienne': 'inverted_row',
+  'Face Pull': 'face_pull', 'Y-T-W Raises (dos nageur)': 'ytw', 'Traction Australienne': 'inverted_row', 'Rowing sous Table': 'inverted_row',
   'Traction Pronation': 'pullup', 'Traction Supination': 'pullup', 'Pull-up Ladder': 'pullup', 'Traction Pronation Lestée': 'pullup_weighted',
   'Traction Assistée Élastique': 'pullup_band', 'Lat Pulldown': 'lat_pulldown', 'Tirage Poulie Haute': 'lat_pulldown', 'Tirage Nuque Poulie': 'lat_pulldown',
   'Traction Élastique Assise': 'lat_pulldown', 'Pull-down': 'straight_arm_pulldown', 'Muscle-up': 'pullup', 'Deadhang': 'deadhang',
@@ -1371,7 +1371,7 @@ const EXACT: Record<string, string> = {
   'Wrist Curl': 'wrist_curl', 'Wrist Curl Inversé': 'wrist_curl',
   // legs isolation
   'Mollets Debout': 'calf_raise', 'Calf Raise Machine': 'calf_raise', 'Calf Raises Excentrique': 'calf_raise',
-  'Leg Curl': 'leg_curl_lying', 'Leg Curl Assis': 'leg_curl_seated', 'Leg Extension': 'leg_extension', 'Nordic Hamstring': 'nordic',
+  'Leg Curl': 'leg_curl_lying', 'Leg Curl Assis': 'leg_curl_seated', 'Leg Extension': 'leg_extension', 'Nordic Hamstring': 'nordic', 'Leg Curl Glissé': 'glute_bridge',
   // core
   'Gainage Planche': 'plank', 'Gainage Assis': 'breathing', 'Hollow Body Hold': 'hollow_hold', 'Gainage Latéral': 'side_plank',
   'Gainage Dynamique': 'plank_dynamic', 'Plank Up-Down': 'plank_dynamic', 'Plank Shoulder Tap': 'shoulder_tap',

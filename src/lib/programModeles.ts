@@ -176,6 +176,57 @@ export const fullBodyC = (): Seance => ({
   ],
 });
 
+// ── Musculation au poids du corps ───────────────────────────────────────
+// Pour quelqu'un sans haltères ni machines. Trois séances complètes, pour
+// que chaque muscle soit travaillé au moins deux fois par semaine dès deux
+// séances. Le tirage dépend de ce qu'on a : barre de traction ou anneaux
+// si possible, sinon une table solide (rowing sous table), jamais des pompes
+// à la place d'un tirage.
+export const sessionsPoidsDuCorps = (equipment: string[] = []): Seance[] => {
+  const barre = equipment.includes('pullup_bar') || equipment.includes('anneaux');
+  const basse = barre || equipment.includes('trx');
+  const tirageA = basse ? ex('Traction Australienne', 3, '8-12', 90) : ex('Rowing sous Table', 3, '8-12', 90);
+  const tirageB = barre ? ex('Traction Pronation', 3, '5-8', 120) : ex('Rowing sous Table', 3, '10-12', 90);
+  const tirageC = barre ? ex('Traction Supination', 3, '6-10', 120) : ex('Rowing sous Table', 3, '8-12', 90);
+  return [
+    {
+      day: 'Lundi', session_type: 'Full Body A', duration_minutes: 45,
+      exercises: [
+        ex('Squat', 3, '12-15', 75),
+        ex('Pompes', 3, '10-15', 90),
+        tirageA,
+        ex('Pont Fessier (Glute Bridge)', 3, '12-15', 60),
+        ex('Pompes Épaules', 2, '8-10', 75),
+        ex('Gainage Planche', 3, '40s', 45),
+      ],
+    },
+    {
+      day: 'Mercredi', session_type: 'Full Body B', duration_minutes: 45,
+      exercises: [
+        ex('Fentes', 3, '10 par jambe', 75),
+        tirageB,
+        ex('Pompes Inclinées', 3, '12-15', 75),
+        ex('Leg Curl Glissé', 3, '8-12', 75),
+        ex('Y-T-W Raises (dos nageur)', 2, '8-12 par lettre', 45),
+        ex('Mollets Debout', 3, '15-20', 45),
+        ex('Dead Bug', 3, '10 par côté', 45),
+      ],
+    },
+    {
+      day: 'Vendredi', session_type: 'Full Body C', duration_minutes: 45,
+      exercises: [
+        ex('Fentes Marchées', 3, '10 par jambe', 75),
+        ex('Pompes Diamant', 3, '8-12', 90),
+        tirageC,
+        ex('Pont Fessier Unilatéral', 3, '10-12 par jambe', 60),
+        ex('Superman', 2, '12', 45),
+        ex('Mollets Debout', 2, '15-20', 45),
+        ex('Gainage Latéral', 3, '30s par côté', 45),
+      ],
+    },
+  ];
+};
+
 // Kept for backward compatibility with code/tests that import the old names.
 export const sessionsPPL = (): Seance[] => [pushA(), pullA(), legsA()];
 export const sessionsFullBody = (): Seance[] => [fullBodyA(), fullBodyB(), fullBodyC()];

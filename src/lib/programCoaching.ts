@@ -178,6 +178,11 @@ export const VOLUME_MUSCLES: VolumeMuscle[] = [
 ];
 
 interface ExLike { name: string; sets: number; reps: string }
+
+/** Les mouvements principaux sont les derniers à perdre une série. */
+function estPrincipal(e: ExLike): boolean {
+  return getExerciseMeta(e.name).role === 'principal';
+}
 interface SessionLike<E extends ExLike = ExLike> { exercises: E[] }
 
 /** Hard sets per muscle for one week (primary = 1 set, secondary = 0.5). */
@@ -297,7 +302,7 @@ export function balanceWeeklyVolume<E extends ExLike, S extends SessionLike<E>>(
             const prim = getExerciseMeta(e.name).primary;
             return prim.length > 0 && prim.every(m => !getExerciseMeta(receiver.name).primary.includes(m) && roomAbove(m) >= 1.5);
           })
-          .sort((a, b) => Math.min(...getExerciseMeta(b.name).primary.map(roomAbove)) - Math.min(...getExerciseMeta(a.name).primary.map(roomAbove)))[0];
+          .sort((a, b) => (Number(estPrincipal(a)) - Number(estPrincipal(b))) || Math.min(...getExerciseMeta(b.name).primary.map(roomAbove)) - Math.min(...getExerciseMeta(a.name).primary.map(roomAbove)))[0];
         if (!donor) continue;
         donor.sets -= 1;
         receiver.sets += 1;
@@ -318,7 +323,7 @@ export function balanceWeeklyVolume<E extends ExLike, S extends SessionLike<E>>(
         const donor = s.exercises
           .filter(e => isAdjustable(e) && getExerciseMeta(e.name).primary.includes(muscle) && e.sets > MIN_SETS_BY_ROLE[getExerciseMeta(e.name).role])
           .filter(e => getExerciseMeta(e.name).primary.every(m => m === muscle || !targets[m] || vol[m] - 1 >= targets[m]![0]))
-          .sort((a, b) => b.sets - a.sets)[0];
+          .sort((a, b) => (Number(estPrincipal(a)) - Number(estPrincipal(b))) || b.sets - a.sets)[0];
         if (!donor) continue;
         const receiver = s.exercises
           .filter(e => e !== donor && isAdjustable(e) && e.sets < MAX_SETS_BY_ROLE[getExerciseMeta(e.name).role])
@@ -417,9 +422,17 @@ export function plafonnerVolume<E extends ExLike, S extends SessionLike<E>>(
     const protege = (e: ExLike, muscle: VolumeMuscle) => getExerciseMeta(e.name).primary
       .every(m => m === muscle || !targets[m] || vol[m] - 1 >= targets[m]![0]);
     let fait = false;
+    // À égalité, on retire dans la séance la plus chargée : avant, c'était
+    // toujours la première de la semaine qui perdait ses exercices (une
+    // séance de poussée réduite à 3 exercices, l'autre en gardant 6).
+    const charge = new Map<ExLike, number>();
+    for (const s of out) {
+      const total = s.exercises.reduce((n, e) => n + e.sets, 0);
+      for (const e of s.exercises) charge.set(e, total);
+    }
     for (const muscle of depasse) {
       const tous = out.flatMap(s => s.exercises).filter(e => reductible(e) && protege(e, muscle));
-      const ordre = (a: ExLike, b: ExLike) => (b.sets - a.sets) || (ROLE_PRIORITY[getExerciseMeta(b.name).role] - ROLE_PRIORITY[getExerciseMeta(a.name).role]);
+      const ordre = (a: ExLike, b: ExLike) => (Number(estPrincipal(a)) - Number(estPrincipal(b))) || (b.sets - a.sets) || ((charge.get(b) ?? 0) - (charge.get(a) ?? 0)) || (ROLE_PRIORITY[getExerciseMeta(b.name).role] - ROLE_PRIORITY[getExerciseMeta(a.name).role]);
       const cible = tous.filter(e => getExerciseMeta(e.name).primary.includes(muscle)).sort(ordre)[0]
         ?? tous.filter(e => getExerciseMeta(e.name).secondary.includes(muscle)).sort(ordre)[0];
       if (cible) {
@@ -432,20 +445,29 @@ export function plafonnerVolume<E extends ExLike, S extends SessionLike<E>>(
       // D'abord un accessoire où le muscle est principal, sinon un où il est
       // secondaire (souvent un remplissage hors thème, des pompes un jour de
       // tirage par exemple).
+      // Parmi toutes les séances, on retire l'accessoire le plus redondant :
+      // celui dont le muscle principal est déjà travaillé par le plus
+      // d'autres exercices de la même séance (quatre exercices de pectoraux
+      // le jeudi, deux le lundi : on retire le jeudi). Avant, on prenait la
+      // première séance de la semaine, qui finissait avec 3 exercices.
+      type Cand = { s: S; i: number; prim: boolean; redondance: number; taille: number; prio: number };
+      const cands: Cand[] = [];
       for (const s of out) {
         if (s.exercises.length <= 4) continue;
-        const candidats = s.exercises
-          .map((e, i) => ({ e, i, meta: getExerciseMeta(e.name) }))
-          .filter(({ e, meta }) => meta.role !== 'principal' && !/\d+\s*min\b/i.test(e.reps) &&
-            (meta.primary.includes(muscle) || meta.secondary.includes(muscle)) &&
-            meta.primary.every(m => m === muscle || !targets[m] || vol[m] - e.sets >= targets[m]![0]))
-          .sort((a, b) => (Number(b.meta.primary.includes(muscle)) - Number(a.meta.primary.includes(muscle))) ||
-            (ROLE_PRIORITY[b.meta.role] - ROLE_PRIORITY[a.meta.role]));
-        const idx = candidats[0]?.i;
-        if (idx === undefined) continue;
-        s.exercises.splice(idx, 1);
+        s.exercises.forEach((e, i) => {
+          const meta = getExerciseMeta(e.name);
+          if (meta.role === 'principal' || /\d+\s*min\b/i.test(e.reps)) return;
+          if (!meta.primary.includes(muscle) && !meta.secondary.includes(muscle)) return;
+          if (!meta.primary.every(m => m === muscle || !targets[m] || vol[m] - e.sets >= targets[m]![0])) return;
+          const m0 = meta.primary[0];
+          const redondance = s.exercises.filter(x => x !== e && getExerciseMeta(x.name).primary[0] === m0).length;
+          cands.push({ s, i, prim: meta.primary.includes(muscle), redondance, taille: s.exercises.length, prio: ROLE_PRIORITY[meta.role] });
+        });
+      }
+      cands.sort((a, b) => Number(b.prim) - Number(a.prim) || b.redondance - a.redondance || b.taille - a.taille || b.prio - a.prio);
+      if (cands[0]) {
+        cands[0].s.exercises.splice(cands[0].i, 1);
         fait = true;
-        break;
       }
       if (fait) break;
     }
