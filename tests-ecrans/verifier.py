@@ -11,6 +11,9 @@ with sync_playwright() as p:
     b, pg, erreurs = ouvrir(p)
     pg.goto('http://localhost:5199/'); pg.wait_for_timeout(3000)
     pg.screenshot(path=f'{SORTIE}/accueil.png', full_page=True)
+    texte = pg.inner_text('main')
+    for attendu in ['Sommeil', 'Nuit courte (5,5 h)', 'Ta semaine']:
+        if attendu not in texte: erreurs.append(f'accueil : « {attendu} » absent')
     pg.click('nav[aria-label="Navigation rapide"] >> text=Séance'); pg.wait_for_timeout(1500)
     for choix in ['Bien dormi', 'Aucune', 'En forme']:
         pg.click(f'text={choix}')
@@ -19,10 +22,17 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Série terminée').click(); pg.wait_for_timeout(1000)
     pg.screenshot(path=f'{SORTIE}/repos.png')
     pg.goto('http://localhost:5199/'); pg.wait_for_timeout(2500)
+    pg.click('nav[aria-label="Navigation rapide"] >> text=Programme'); pg.wait_for_timeout(2000)
+    pg.screenshot(path=f'{SORTIE}/programme.png', full_page=True)
+    if 'Tes programmes' not in pg.inner_text('main'): erreurs.append('programme : historique absent')
     for page in ['Graphiques', 'Export', 'Mesures']:
         pg.click('nav[aria-label="Navigation rapide"] >> text=Plus'); pg.wait_for_timeout(400)
         pg.locator('aside').get_by_text(page, exact=True).click(); pg.wait_for_timeout(2000)
         pg.screenshot(path=f'{SORTIE}/{page.lower()}.png', full_page=True)
+        if page == 'Graphiques':
+            texte = pg.inner_text('main')
+            for attendu in ['Sommeil', 'Voir les valeurs', 'par nuit en moyenne']:
+                if attendu not in texte: erreurs.append(f'graphiques : « {attendu} » absent')
     b.close()
     if erreurs:
         print('Erreurs :', *erreurs, sep='\n'); sys.exit(1)

@@ -16,7 +16,7 @@ import { notifierFinRepos, programmerFinRepos, annulerFinRepos } from '../lib/pu
 import { useEcranAllume } from '../lib/ecranAllume';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { getExerciseMeta } from '../lib/exerciseMeta';
-import type { RoutineMobilite } from '../lib/mobilityTemplates';
+import { genererRoutineMobilite, type RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import { recordWorkoutAndCheckAchievements, checkPersonalRecords, formatBadgeUnlockedMessage } from '../lib/achievements';
 import ExercisePictogram, { ExerciseCoach } from '../components/ExercisePictogram';
@@ -272,9 +272,16 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           : null;
         setTodaysSession(session);
         setProgrammeId(programme?.id ?? null);
-        setMobilityRoutine(mobilite?.enabled ? mobilite.routine_data : null);
-        if (session && !mobilite?.enabled) setSelectedKind('training');
-        else if (!session && mobilite?.enabled) setSelectedKind('mobility');
+        // Jour de repos sans routine de mobilité activée : on propose 10
+        // minutes de mobilité au poids du corps, avec les mêmes exclusions
+        // santé que le programme.
+        const routineRepos = !session && !mobilite?.enabled && programme
+          ? { ...genererRoutineMobilite({ dureeMinutes: 10, equipment: [], healthIssues: String(programme.program_data?.constraints?.healthIssues ?? '') }), title: 'Mobilité du jour de repos' }
+          : null;
+        const routine = mobilite?.enabled ? mobilite.routine_data : routineRepos;
+        setMobilityRoutine(routine);
+        if (session && !routine) setSelectedKind('training');
+        else if (!session && routine) setSelectedKind('mobility');
 
         // Bilans de forme des dernières semaines : trois mauvais d'affilée
         // déclenchent la proposition d'une semaine de décharge.

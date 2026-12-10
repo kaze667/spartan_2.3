@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, LineChart, Line, ReferenceLine } from 'recharts';
-import { TrendingUp, CircleAlert as AlertCircle, Weight, Activity, Medal, Apple, Target, Flame } from 'lucide-react';
+import { TrendingUp, CircleAlert as AlertCircle, Weight, Activity, Medal, Apple, Target, Flame, Moon } from 'lucide-react';
+import DonneesGraphique from '../components/DonneesGraphique';
 import { dateLocale } from '../lib/dates';
 
 type PlageTemps = 'semaine' | 'mois' | 'tout';
@@ -34,6 +35,8 @@ const PLAGES: { val: PlageTemps; label: string; jours: number | null }[] = [
   { val: 'tout', label: 'Tout', jours: null },
 ];
 
+const virgule = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+
 function ChartSkeleton({ hauteur = 300 }: { hauteur?: number }) {
   return (
     <div className="animate-pulse rounded-xl" style={{ height: hauteur, background: 'rgba(255,255,255,0.03)' }} />
@@ -50,6 +53,7 @@ export default function ChartsPage() {
   const [calorieTarget, setCalorieTarget] = useState<number | null>(null);
   const [joursLogges, setJoursLogges] = useState(0);
   const [tauxAdherence, setTauxAdherence] = useState<number | null>(null);
+  const [donneesSommeil, setDonneesSommeil] = useState<{ date: string; heures: number }[]>([]);
   const [loading, setLoading] = useState(true);
   const [erreur, setErreur] = useState('');
   const [plage, setPlage] = useState<PlageTemps>('mois');
@@ -70,14 +74,17 @@ export default function ChartsPage() {
       const perfsQuery = supabase.from('exercise_performances').select('exercise_name, weight_kg, training_date, sets_reps, sets_data').eq('user_id', user.id).order('training_date', { ascending: true });
       const nutritionQuery = supabase.from('meal_log_entries').select('log_date, calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).order('log_date', { ascending: true });
       const planQuery = supabase.from('calorie_plans').select('daily_calories').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const sommeilQuery = supabase.from('sleep_log').select('log_date, hours').eq('user_id', user.id).order('log_date', { ascending: true });
       const profilQuery = supabase.from('profiles').select('physical_goal, target_weight_kg, weight_kg').eq('id', user.id).maybeSingle();
 
-      const [{ data: poids, error: e1 }, { data: perfs, error: e2 }, { data: nutritionLogs, error: e3 }, { data: plan }, { data: profil }] = await Promise.all([
+      const [{ data: poids, error: e1 }, { data: perfs, error: e2 }, { data: nutritionLogs, error: e3 }, { data: plan }, { data: profil }, { data: sommeil }] = await Promise.all([
         dateStr ? poidsQuery.gte('logged_at', dateStr) : poidsQuery,
         dateStr ? perfsQuery.gte('training_date', dateStr) : perfsQuery,
         dateStr ? nutritionQuery.gte('log_date', dateStr) : nutritionQuery,
         planQuery,
         profilQuery,
+        // Pas d'erreur bloquante si la table du sommeil n'existe pas encore.
+        dateStr ? sommeilQuery.gte('log_date', dateStr) : sommeilQuery,
       ]);
 
       setProfilObjectif({
@@ -101,6 +108,13 @@ export default function ChartsPage() {
           weight: w.weight_kg,
         }))
       );
+
+      setDonneesSommeil((sommeil ?? []).map((n: { log_date: string; hours: number }) => ({
+        date: new Date(n.log_date + 'T12:00:00').toLocaleDateString('fr-FR', inclureAnnee
+          ? { month: 'short', day: 'numeric', year: '2-digit' }
+          : { month: 'short', day: 'numeric' }),
+        heures: Number(n.hours),
+      })));
 
       setPerfsRaw(perfs ?? []);
       if (perfs) {
@@ -346,6 +360,8 @@ export default function ChartsPage() {
           <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Évolution du poids</h2>
         </div>
         {loading ? <ChartSkeleton /> : donneesPoidsRaw.length > 0 ? (
+          <>
+          <div aria-hidden="true">
           <ResponsiveContainer width="100%" height={280}>
             <AreaChart data={donneesPoidsRaw}>
               <defs>
@@ -364,11 +380,18 @@ export default function ChartsPage() {
               <Area type="monotone" dataKey="weight" name="Poids (kg)" stroke="#00c8ff" fill="url(#gradPoids)" strokeWidth={2} dot={false} />
             </AreaChart>
           </ResponsiveContainer>
+          </div>
+          <DonneesGraphique
+            resume={donneesPoidsRaw.length === 1
+              ? `Une pesée : ${virgule(donneesPoidsRaw[0].weight)} kg le ${donneesPoidsRaw[0].date}.`
+              : `De ${virgule(donneesPoidsRaw[0].weight)} kg le ${donneesPoidsRaw[0].date} à ${virgule(donneesPoidsRaw[donneesPoidsRaw.length - 1].weight)} kg le ${donneesPoidsRaw[donneesPoidsRaw.length - 1].date}, ${donneesPoidsRaw.length} pesées.`}
+            colonnes={['Date', 'Poids (kg)']} lignes={donneesPoidsRaw.map(d => [d.date, d.weight])} />
+          </>
         ) : (
           <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#8d90ad' }}>
             <Weight className="w-8 h-8" />
             <p className="text-sm">Aucun journal de poids sur cette période</p>
-            <p className="text-xs">Ajoutez des entrées dans "Progression" pour voir le graphique</p>
+            <p className="text-xs">Ajoute des pesées dans « Progression » pour voir le graphique</p>
           </div>
         )}
       </div>
@@ -409,6 +432,7 @@ export default function ChartsPage() {
                 <p className="text-sm font-black" style={{ color: '#d8daf0' }}>{progressionExercice.nbRecords}</p>
               </div>
             </div>
+            <div aria-hidden="true">
             <ResponsiveContainer width="100%" height={260}>
               <LineChart data={progressionExercice.serie}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
@@ -426,6 +450,11 @@ export default function ChartsPage() {
                   }} />
               </LineChart>
             </ResponsiveContainer>
+            </div>
+            <DonneesGraphique
+              resume={`${exerciceChoisi} : max estimé de ${virgule(progressionExercice.serie[0].estimation1RM)} kg à la première séance, ${virgule(progressionExercice.serie[progressionExercice.serie.length - 1].estimation1RM)} kg à la dernière, ${progressionExercice.nbRecords} record${progressionExercice.nbRecords > 1 ? 's' : ''} sur la période.`}
+              colonnes={['Date', 'Charge (kg)', 'Max estimé (kg)', 'Record']}
+              lignes={progressionExercice.serie.map(e => [e.date, e.poids, e.estimation1RM, e.record ? 'oui' : ''])} />
             <p className="text-xs mt-2" style={{ color: '#8d90ad' }}>
               Le max estimé est la charge que tu pourrais soulever une seule fois, calculée à partir de tes séries (formule d'Epley). C'est une estimation : elle sert à comparer tes séances entre elles. Les points dorés marquent un nouveau record.
             </p>
@@ -447,6 +476,8 @@ export default function ChartsPage() {
         {loading ? <ChartSkeleton /> : donneesExercices.length > 0 ? (
           // Barres horizontales : sur téléphone, les noms d'exercices sous des
           // barres verticales se chevauchaient et seuls deux restaient lisibles.
+          <>
+          <div aria-hidden="true">
           <ResponsiveContainer width="100%" height={Math.max(160, Math.min(8, donneesExercices.length) * 40)}>
             <BarChart data={donneesExercices.slice(0, 8)} layout="vertical" margin={{ left: 0, right: 12 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
@@ -456,6 +487,12 @@ export default function ChartsPage() {
               <Bar dataKey="maxWeight" name="Charge max (kg)" fill="#00c8ff" radius={[0, 4, 4, 0]} barSize={18} />
             </BarChart>
           </ResponsiveContainer>
+          </div>
+          <DonneesGraphique
+            resume={`Les ${Math.min(8, donneesExercices.length)} exercices les plus pratiqués, avec la charge la plus lourde de la période.`}
+            colonnes={['Exercice', 'Charge max (kg)', 'Séances']}
+            lignes={donneesExercices.map(e => [e.name, e.maxWeight, e.totalSets])} />
+          </>
         ) : (
           <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#8d90ad' }}>
             <Activity className="w-8 h-8" />
@@ -503,6 +540,8 @@ export default function ChartsPage() {
           <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Tendance Nutrition (calories)</h2>
         </div>
         {loading ? <ChartSkeleton /> : donneesNutrition.length > 0 ? (
+          <>
+          <div aria-hidden="true">
           <ResponsiveContainer width="100%" height={280}>
             <AreaChart data={donneesNutrition}>
               <defs>
@@ -521,14 +560,49 @@ export default function ChartsPage() {
               <Area type="monotone" dataKey="calories" name="Calories (kcal)" stroke="#4de8ff" fill="url(#gradNutrition)" strokeWidth={2} dot={false} />
             </AreaChart>
           </ResponsiveContainer>
+          </div>
+          <DonneesGraphique
+            resume={`${Math.round(donneesNutrition.reduce((t, d) => t + d.calories, 0) / donneesNutrition.length)} kcal par jour en moyenne sur ${donneesNutrition.length} jour${donneesNutrition.length > 1 ? 's' : ''} notés${calorieTarget ? `, pour un objectif de ${calorieTarget} kcal` : ''}.`}
+            colonnes={['Date', 'Calories', 'Protéines (g)', 'Glucides (g)', 'Lipides (g)']}
+            lignes={donneesNutrition.map(d => [d.date, d.calories, d.protein, d.carbs, d.fat])} />
+          </>
         ) : (
           <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#8d90ad' }}>
             <Apple className="w-8 h-8" />
-            <p className="text-sm">Aucun repas enregistre sur cette periode</p>
-            <p className="text-xs">Utilisez le journal alimentaire dans "Nutrition" pour voir vos tendances</p>
+            <p className="text-sm">Aucun repas enregistré sur cette période</p>
+            <p className="text-xs">Note tes repas dans « Nutrition » pour voir tes tendances</p>
           </div>
         )}
       </div>
+
+      {/* Graphique sommeil */}
+      {(loading || donneesSommeil.length > 0) && (
+        <div className="card">
+          <div className="flex items-center gap-2 mb-4">
+            <Moon className="w-4 h-4" style={{ color: '#8da2ff' }} />
+            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Sommeil</h2>
+          </div>
+          {loading ? <ChartSkeleton hauteur={220} /> : (
+            <>
+              <div aria-hidden="true">
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={donneesSommeil}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                    <XAxis dataKey="date" stroke="#8083a9" tick={{ fontSize: 12 }} />
+                    <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} width={28} domain={[0, (max: number) => Math.max(10, Math.ceil(max))]} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <ReferenceLine y={7} stroke="#c8a060" strokeDasharray="4 4" label={{ value: '7 h', position: 'insideTopRight', fill: '#c8a060', fontSize: 12 }} />
+                    <Bar dataKey="heures" name="Sommeil (h)" fill="#8da2ff" radius={[3, 3, 0, 0]} maxBarSize={28} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <DonneesGraphique
+                resume={`${virgule(donneesSommeil.reduce((t, d) => t + d.heures, 0) / donneesSommeil.length)} h par nuit en moyenne sur ${donneesSommeil.length} nuit${donneesSommeil.length > 1 ? 's' : ''} notée${donneesSommeil.length > 1 ? 's' : ''}, dont ${donneesSommeil.filter(d => d.heures < 7).length} sous les 7 h.`}
+                colonnes={['Nuit', 'Heures']} lignes={donneesSommeil.map(d => [d.date, d.heures])} />
+            </>
+          )}
+        </div>
+      )}
 
       {!loading && donneesPoidsRaw.length === 0 && donneesExercices.length === 0 && donneesNutrition.length === 0 && !erreur && (
         <div className="flex items-center gap-3 p-4 rounded-xl text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>

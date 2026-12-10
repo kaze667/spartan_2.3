@@ -54,10 +54,11 @@ interface CaloriePlan {
 }
 
 const EXPORTS_CSV = [
-  { table: 'exercise_performances', fichier: 'seances', label: 'Séances' },
-  { table: 'body_measurements', fichier: 'mesures', label: 'Mesures' },
-  { table: 'progress_logs', fichier: 'pesees', label: 'Pesées' },
-  { table: 'meal_log_entries', fichier: 'repas', label: 'Repas' },
+  { table: 'exercise_performances', fichier: 'seances', label: 'Séances', tri: 'training_date' },
+  { table: 'body_measurements', fichier: 'mesures', label: 'Mesures', tri: 'measured_at' },
+  { table: 'progress_logs', fichier: 'pesees', label: 'Pesées', tri: 'logged_at' },
+  { table: 'meal_log_entries', fichier: 'repas', label: 'Repas', tri: 'log_date' },
+  { table: 'sleep_log', fichier: 'sommeil', label: 'Sommeil', tri: 'log_date' },
 ];
 
 export default function ExportPage() {
@@ -71,12 +72,11 @@ export default function ExportPage() {
   const [erreur, setErreur] = useState('');
   const [exportCsv, setExportCsv] = useState<string | null>(null);
 
-  const exporterCsv = async (table: string, fichier: string) => {
+  const exporterCsv = async (table: string, fichier: string, tri: string) => {
     if (!user) return;
     setExportCsv(table);
     setErreur('');
     try {
-      const tri = table === 'exercise_performances' ? 'training_date' : table === 'progress_logs' ? 'logged_at' : table === 'meal_log_entries' ? 'log_date' : 'measured_at';
       const { data, error } = await supabase.from(table).select('*').eq('user_id', user.id).order(tri, { ascending: true });
       if (error) throw error;
       const lignes = data ?? [];
@@ -227,7 +227,7 @@ export default function ExportPage() {
             </p>
             <div className="grid grid-cols-2 gap-2">
               {EXPORTS_CSV.map(e => (
-                <button key={e.table} onClick={() => exporterCsv(e.table, e.fichier)} disabled={exportCsv !== null}
+                <button key={e.table} onClick={() => exporterCsv(e.table, e.fichier, e.tri)} disabled={exportCsv !== null}
                   className="btn-secondary justify-center text-sm" style={{ minHeight: 44 }}>
                   {exportCsv === e.table
                     ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

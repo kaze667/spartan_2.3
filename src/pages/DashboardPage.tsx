@@ -10,8 +10,10 @@ import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import { Meander, ShieldRing } from '../components/Hud';
 import RappelMensurations from '../components/RappelMensurations';
 import BilanSemaineCarte from '../components/BilanSemaineCarte';
+import SommeilCarte from '../components/SommeilCarte';
+import { alerteForme, type NuitSommeil } from '../lib/sommeil';
 import type { PerfBilan } from '../lib/bilanSemaine';
-import { dateLocale } from '../lib/dates';
+import { dateLocale, ajouterJours } from '../lib/dates';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TABLEAU DE BORD "COCKPIT" (maquette validée, décembre 2026)
@@ -180,6 +182,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const [mange, setMange] = useState<Totaux>({ calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
   const [mobilite, setMobilite] = useState<{ faitAujourdhui: boolean; routine: RoutineMobilite | null } | null>(null);
   const [streak, setStreak] = useState<StreakRow | null>(null);
+  const [nuits, setNuits] = useState<NuitSommeil[]>([]);
+  const [joursRepas, setJoursRepas] = useState<string[]>([]);
   const [encouragement, setEncouragement] = useState('');
   const [loading, setLoading] = useState(true);
   const [erreur, setErreur] = useState('');
@@ -189,7 +193,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
     setErreur('');
     try {
       const today = isoDate(new Date());
-      const [{ data: prof }, { data: perfs }, { data: prog }, { data: planRow }, { data: repas }, { data: routine }, { data: streakRow }] = await Promise.all([
+      const ilYa14 = ajouterJours(today, -13);
+      const [{ data: prof }, { data: perfs }, { data: prog }, { data: planRow }, { data: repas }, { data: routine }, { data: streakRow }, { data: sommeil }, { data: repasSemaine }] = await Promise.all([
         supabase.from('profiles').select('full_name, physical_goal, weight_kg, target_weight_kg').eq('id', user.id).maybeSingle(),
         supabase.from('exercise_performances').select('exercise_name, training_date, weight_kg, sets_reps, target_sets, sets_data').eq('user_id', user.id),
         supabase.from('training_programs').select('program_data, duration_weeks, created_at').eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle(),
@@ -197,6 +202,10 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
         supabase.from('meal_log_entries').select('calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).eq('log_date', today),
         supabase.from('mobility_routines').select('enabled, routine_data, last_completed_at').eq('user_id', user.id).maybeSingle(),
         supabase.from('workout_streaks').select('current_streak, longest_streak, last_workout_date').eq('user_id', user.id).maybeSingle(),
+        // Le suivi du sommeil peut ne pas exister encore (migration pas
+        // lancée) : une erreur ici donne juste une liste vide.
+        supabase.from('sleep_log').select('log_date, hours, quality').eq('user_id', user.id).gte('log_date', ilYa14).order('log_date'),
+        supabase.from('meal_log_entries').select('log_date').eq('user_id', user.id).gte('log_date', ajouterJours(today, -6)),
       ]);
 
       setProfile(prof);
@@ -213,6 +222,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       }), { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }));
       setMobilite(routine?.enabled ? { faitAujourdhui: routine.last_completed_at === today, routine: routine.routine_data } : null);
       setStreak(streakRow ?? null);
+      setNuits((sommeil ?? []).map((n: NuitSommeil) => ({ ...n, hours: Number(n.hours) })));
+      setJoursRepas([...new Set((repasSemaine ?? []).map((r: { log_date: string }) => r.log_date))]);
       setEncouragement(pickEncouragement(contextFromStreak(streakRow, today), user.id));
     } catch {
       setErreur('Impossible de charger les données. Vérifie ta connexion.');
@@ -266,6 +277,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const serieJours = streak && (streak.last_workout_date === isoDate(now) || streak.last_workout_date === hier) ? streak.current_streak : 0;
 
   const seanceAffichee = duJour?.session ?? prochaine?.seance ?? null;
+  const alerte = alerteForme({ aujourdhui: isoDate(now), heure: now.getHours(), nuits, seanceAujourdhui: !!duJour, joursAvecRepas: joursRepas });
   const effort = seanceAffichee ? effortCible(seanceAffichee) : null;
 
   const volumeLignes = MUSCLES_SUIVIS.map(m => ({
@@ -319,6 +331,18 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
 
       {user && onNavigateMeasurements && !loading && <RappelMensurations userId={user.id} onOuvrir={onNavigateMeasurements} />}
 
+      {!loading && alerte && (
+        <div role="status" className="hud flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: '#6a4c20' }}>
+          <p className="m-0 text-sm" style={{ color: '#e0c080' }}>{alerte.message}</p>
+          {alerte.allegee && onNavigateGuidedLight && (
+            <button onClick={onNavigateGuidedLight} className="hud-btn-ghost" style={{ padding: '10px 14px', fontSize: 13 }}>Version allégée</button>
+          )}
+          {alerte.type === 'repas' && onNavigateNutrition && (
+            <button onClick={onNavigateNutrition} className="hud-btn-ghost" style={{ padding: '10px 14px', fontSize: 13 }}>Noter un repas</button>
+          )}
+        </div>
+      )}
+
       {/* Séance du jour */}
       {loading ? <Skeleton h={300} /> : !programme ? (
         <section className="hud flex flex-col gap-4" aria-label="Séance du jour">
@@ -355,6 +379,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                   )}
                   {onNavigateProgram && <button onClick={onNavigateProgram} className="hud-btn-ghost" style={{ padding: '14px 18px', fontSize: 14 }}>Voir le programme</button>}
                 </div>
+                {!duJour && onNavigateGuided && !mobilite?.faitAujourdhui && (
+                  <button onClick={onNavigateGuided} className="self-start text-[13px]" style={{ color: '#e0c080' }}>
+                    Jour de repos : {mobilite?.routine ? `ta routine de mobilité (${mobilite.routine.duration_minutes} min)` : 'environ 10 minutes de mobilité pour récupérer'}
+                  </button>
+                )}
                 {duJour && onNavigateGuidedLight && (
                   <button onClick={onNavigateGuidedLight} className="self-start text-[13px]" style={{ color: '#e0c080' }}>
                     Peu d'énergie aujourd'hui ? Lancer la version allégée
@@ -415,6 +444,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
           </>
         )}
       </div>
+
+      {!loading && user && (
+        <SommeilCarte userId={user.id} nuits={nuits} aujourdhui={isoDate(now)}
+          onEnregistre={n => setNuits(prev => [...prev.filter(x => x.log_date !== n.log_date), n].sort((a, b) => a.log_date.localeCompare(b.log_date)))} />
+      )}
 
       {!loading && (
         <BilanSemaineCarte perfs={journal} aujourdhui={isoDate(now)} lundi={isoDate(debutSemaine(now))}

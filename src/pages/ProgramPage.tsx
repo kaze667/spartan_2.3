@@ -12,6 +12,7 @@ import { getExerciseMeta } from '../lib/exerciseMeta';
 import { getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
 import { Meander, ShieldRing } from '../components/Hud';
 import ExportAgenda from '../components/ExportAgenda';
+import HistoriqueProgrammes from '../components/HistoriqueProgrammes';
 
 interface Exercice {
   name: string;
@@ -164,6 +165,10 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
           duration_weeks: programme.duration_weeks,
           program_data: { ...programme.program_data, weeks: nouvellesSemaines },
           ai_notes: programme.ai_notes ?? null,
+          // Même date de départ que la version d'avant : c'est elle qui
+          // donne la semaine en cours. Sans ça, un échange de séances en
+          // semaine 5 faisait repartir le programme en semaine 1.
+          created_at: programme.created_at,
         })
         .select()
         .single();
@@ -218,6 +223,10 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
           duration_weeks: programme.duration_weeks,
           program_data: { ...programme.program_data, weeks: nouvellesSemaines },
           ai_notes: programme.ai_notes ?? null,
+          // Même date de départ que la version d'avant : c'est elle qui
+          // donne la semaine en cours. Sans ça, un échange de séances en
+          // semaine 5 faisait repartir le programme en semaine 1.
+          created_at: programme.created_at,
         })
         .select()
         .single();
@@ -557,6 +566,8 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
       <p className="m-0 text-[13px]" style={{ color: '#8d90ad' }}>
         Le tag base marque les exercices polyarticulés qui ouvrent la séance : repos plus long et charge suivie d'une semaine sur l'autre. Touche un exercice pour voir sa démonstration, ses consignes ou le remplacer.
       </p>
+
+      {user && <HistoriqueProgrammes userId={user.id} />}
     </div>
   );
 }
