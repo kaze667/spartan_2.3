@@ -39,9 +39,12 @@ export interface SeanceLog {
   series?: SerieLog[];
   /** Bas de la fourchette de répétitions visée ce jour-là. */
   repsObjectif?: number | null;
+  /** Haut de la fourchette (double progression : on monte la charge quand
+   * toutes les séries l'atteignent). */
+  repsHaut?: number | null;
 }
 
-export type TypeObjectif = 'premiere' | 'hausse' | 'maintien' | 'decharge' | 'reprise';
+export type TypeObjectif = 'premiere' | 'hausse' | 'maintien' | 'decharge' | 'reprise' | 'baisse';
 
 export interface Objectif {
   kg: number | null;
@@ -106,15 +109,36 @@ export function objectifDeCharge(name: string, historique: SeanceLog[], aujourdh
   const derniere = valides[0];
   const kg = derniere.weight as number;
 
-  if (joursEntre(derniere.date, aujourdhui) > 21) {
-    const cible = arrondir(kg * 0.9, palier);
-    return { kg: cible, type: 'reprise', palier, raison: `Plus de 3 semaines sans cet exercice : reprise à ${fmt(cible)} kg (90 %).` };
+  // Reprise après une pause : plus elle est longue, plus on repart bas
+  // (environ 10 % de force perdue en 2 à 4 semaines, plus au-delà).
+  const pause = joursEntre(derniere.date, aujourdhui);
+  if (pause > 14) {
+    const pct = pause > 56 ? 0.7 : pause > 28 ? 0.8 : 0.9;
+    const cible = arrondir(kg * pct, palier);
+    const duree = pause > 56 ? 'Plus de 8 semaines' : pause > 28 ? 'Plus de 4 semaines' : 'Plus de 2 semaines';
+    return { kg: cible, type: 'reprise', palier, raison: `${duree} sans cet exercice : reprise à ${fmt(cible)} kg (${Math.round(pct * 100)} %).` };
   }
 
   const trois = valides.slice(0, 3);
   if (trois.length === 3 && trois.every(s => (s.weight as number) <= (trois[2].weight as number)) && trois.every(s => !reussie(s))) {
     const cible = arrondir(kg * 0.9, palier);
     return { kg: cible, type: 'decharge', palier, raison: `3 séances sans réussir à ${fmt(kg)} kg : décharge à ${fmt(cible)} kg, puis on remonte.` };
+  }
+
+  // Répétitions réellement notées (séance guidée) : double progression.
+  // On ajoute d'abord des répétitions, et la charge monte quand chaque série
+  // atteint le haut de la fourchette. Deux séances de suite avec une série
+  // sous le bas : la charge est trop lourde, on la baisse un peu.
+  const repsNotees = (s: SeanceLog) => !!s.series?.length && s.series.every(x => typeof x.reps === 'number');
+  const sousLeBas = (s: SeanceLog) => !!s.repsObjectif && !!s.series?.some(x => typeof x.reps === 'number' && x.reps < s.repsObjectif!);
+  if (repsNotees(derniere) && sousLeBas(derniere) && valides[1] && valides[1].weight === kg && sousLeBas(valides[1])) {
+    const cible = arrondir(kg * 0.95, palier);
+    if (cible < kg) {
+      return { kg: cible, type: 'baisse', palier, raison: `Deux séances sous ${derniere.repsObjectif} répétitions à ${fmt(kg)} kg : on passe à ${fmt(cible)} kg pour retrouver la bonne fourchette.` };
+    }
+  }
+  if (repsNotees(derniere) && derniere.repsHaut && reussie(derniere) && derniere.series!.some(x => (x.reps as number) < derniere.repsHaut!)) {
+    return { kg, type: 'maintien', palier, raison: `On garde ${fmt(kg)} kg : vise ${derniere.repsHaut} répétitions sur chaque série, la charge montera ensuite.` };
   }
 
   if (reussie(derniere)) {

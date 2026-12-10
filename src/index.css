@@ -851,3 +851,11 @@
    téléphone, sinon ils la recouvrent. */
 .toasts { bottom: calc(58px + env(safe-area-inset-bottom) + 0.75rem); }
 @media (min-width: 768px) { .toasts { bottom: 1rem; } }
+
+/* Séance guidée en cours : plein écran sur téléphone. */
+body[data-seance] .barre-haut,
+body[data-seance] .barre-bas { display: none; }
+@media (max-width: 767px) {
+  body[data-seance] .pt-header { padding-top: env(safe-area-inset-top); }
+  body[data-seance] .pb-nav { padding-bottom: env(safe-area-inset-bottom); }
+}

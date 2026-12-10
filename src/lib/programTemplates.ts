@@ -12,8 +12,8 @@ import { EXERCISE_META } from './exerciseMeta';
 import {
   pushA, pullA, legsA, pushB, pullB, legsB, hautA, basA, hautB, basB, fullBodyA, fullBodyB, fullBodyC, sessionsPoidsDuCorps, sessionsAdaptees, sessionsAthlSportCollectif, sessionsRunning, sessionsArtsMartiaux, sessionsBoxeAnglaise, sessionsBoxeThai, sessionsBoxeFrancaise, sessionsKickboxing, sessionsEscalade, sessionsCalisthenie, sessionsYogaPilates, sessionsCrossfit, sessionsCyclisme, sessionsGolf, sessionsNatation, sessionsAviron,
 } from './programModeles';
-import { detectRedFlags, HEALTH_CATEGORY_LABELS, detectHealthCategories, type HealthCategory } from './programSante';
-export { detectRedFlags, HEALTH_CATEGORY_LABELS, HIGH_RISK_HEALTH_CATEGORIES, detectHealthCategories } from './programSante';
+import { detectRedFlags, HEALTH_CATEGORY_LABELS, detectHealthCategories, isExcludedForHealth, isHealthSensitive, estRowingPenche, SUBSTITUTS_SANTE, type HealthCategory } from './programSante';
+export { detectRedFlags, HEALTH_CATEGORY_LABELS, HIGH_RISK_HEALTH_CATEGORIES, detectHealthCategories, isExcludedForHealth } from './programSante';
 export type { HealthCategory } from './programSante';
 
 export interface Exercice {
@@ -947,13 +947,22 @@ function equilibrerDurees(sessions: Seance[], dureeMax: number): Seance[] {
               m.secondary.every(x => md.secondary.includes(x) || md.primary.includes(x));
           };
           const receveur = courte.s.exercises
-            .filter(e => !isDurationBasedReps(e.reps) && memesMuscles(e.name) &&
+            // Un mouvement principal peut aussi recevoir la série d'un
+            // accessoire du même muscle : ça débloque la séance courte dont
+            // le principal plafonnait les accessoires (soulevé de terre à 3
+            // séries, mollets bloqués à 3).
+            .filter(e => !isDurationBasedReps(e.reps) && (memesMuscles(e.name) || (estPrincipal(e.name) && getExerciseMeta(e.name).primary[0] === md.primary[0])) &&
               e.sets < setCapFor(e.name) && sousPrincipalSeance(courte.s.exercises, e))
-            .sort((a, b) => a.sets - b.sets)[0];
+            .sort((a, b) => Number(estPrincipal(b.name)) - Number(estPrincipal(a.name)) || a.sets - b.sets)[0];
           if (!receveur) continue;
+          const avant = computeWeeklyVolume(out);
           receveur.sets += 1;
-          if (duree(courte.s) > dureeMax) { receveur.sets -= 1; continue; }
           d.sets -= 1;
+          const apres = computeWeeklyVolume(out);
+          // Le principal peut avoir d'autres muscles secondaires que
+          // l'accessoire : on refuse l'échange si un muscle y gagne du volume.
+          const gonfle = Object.keys(apres).some(m => (apres[m as keyof typeof apres] ?? 0) > (avant[m as keyof typeof avant] ?? 0) + 1e-9);
+          if (gonfle || duree(courte.s) > dureeMax) { receveur.sets -= 1; d.sets += 1; continue; }
           fait = true;
           break;
         }
@@ -2311,24 +2320,6 @@ function adjustForFitnessLevel(exercises: Exercice[], level: string, userEquipme
 // excluded outright for mobilite_reduite. Deliberately broad: with no way
 // to know the specifics of someone's situation from free text, excluding
 // too much is the safer failure mode here, not too little.
-const STANDING_DEPENDENT_KEYWORDS = [
-  'squat', 'fente', 'soulevé', 'deadlift', 'leg press', 'leg curl', 'leg extension',
-  'mollet', 'calf', 'step up', 'step-up', 'course', 'running', 'sprint', 'marche',
-  'saut', 'jump', 'box jump', 'fentes', 'fartlek', 'tapis roulant',
-  'cycling', 'vélo', 'velo', 'rameur', 'rowing machine', 'elliptique', 'stepper',
-  // Floor/all-fours/standing-dependent stretches — same reasoning, different
-  // vocabulary (these are named in stretch/mobility terms, not exercise
-  // terms, so none of the keywords above would have caught them).
-  'cat-cow', 'quatre pattes', 'toucher orteils', 'hip flexor',
-];
-
-// Read-only mirror of every category-specific condition in
-// adjustForHealthIssues (rename, de-load, or outright exclude), used to
-// keep exercise rotation limited to candidates that function would have
-// left untouched. Rotation can't just call adjustForHealthIssues itself a
-// second time on an already-adjusted session — several of its branches
-// (e.g. 'dos', 'hanche', age/cardio caution) reduce sets/increase rest
-// every time they run, so a second pass would double-apply that reduction.
 /** Seul exercice de la séance pour un grand groupe musculaire (pectoraux,
  * dos, quadriceps, ischios, fessiers) : on ne le retire pas pour gagner du
  * temps, on enlève plutôt des séries ailleurs. */
@@ -2336,48 +2327,6 @@ function seulGrandGroupe(e: Exercice, exercises: Exercice[]): boolean {
   const m = getExerciseMeta(e.name).primary[0];
   const grands: VolumeMuscle[] = ['Pectoraux', 'Dos', 'Quadriceps', 'Ischio-jambiers', 'Fessiers'];
   return !!m && grands.includes(m) && !exercises.some(o => o !== e && getExerciseMeta(o.name).primary[0] === m);
-}
-
-/**
- * Rowings où le buste penché en avant tient la charge avec les lombaires.
- * Les autres (un bras appuyé sur un banc, assis à la poulie, sous une table,
- * à la machine) ne chargent pas le bas du dos et restent permis avec un mal
- * de dos. Avant, tout ce qui contenait « rowing » était écarté, et sans
- * matériel la séance n'avait plus aucun tirage.
- */
-function estRowingPenche(nomMinuscule: string): boolean {
-  return /buste penché|pendlay|landmine|t-bar|tirage horizontal barre|rowing barre|rowing kettlebell|renegade/.test(nomMinuscule);
-}
-
-// Remplaçants sûrs quand un exercice est écarté pour raison de santé et que
-// rien de compatible n'existe dans son propre schéma de mouvement : avant,
-// l'exercice disparaissait, et une séance pouvait perdre tout son travail
-// de jambes (genou) ou de dos (lombaires).
-const SUBSTITUTS_SANTE: { si: (n: string) => boolean; noms: string[] }[] = [
-  { si: n => /squat|fente|step up|box jump|pistol/.test(n), noms: ['Leg Press', 'Leg Extension', 'Chaise (Wall Sit)', 'Pont Fessier (Glute Bridge)', 'Pont Fessier Unilatéral'] },
-  { si: n => /soulevé|deadlift|good morning/.test(n), noms: ['Leg Curl Assis', 'Leg Curl', 'Leg Curl Glissé', 'Hip Thrust', 'Pont Fessier (Glute Bridge)', 'Pont Fessier Unilatéral'] },
-  { si: n => /rowing|tirage horizontal/.test(n), noms: ['Rowing Haltère Un Bras', 'Tirage Horizontal', 'Rowing sous Table', 'Lat Pulldown', 'Tirage Élastique Horizontal'] },
-];
-
-function isHealthSensitive(exerciseName: string, categories: HealthCategory[], ageCaution: boolean): boolean {
-  if (categories.length === 0 && !ageCaution) return false;
-  const n = exerciseName.toLowerCase();
-  if (categories.includes('dos') && (n.includes('soulevé') || n.includes('deadlift') || estRowingPenche(n) || n.includes('good morning'))) return true;
-  if (categories.includes('genou') && (n.includes('jump') || n.includes('sauté') || n.includes('burpee'))) return true;
-  if ((categories.includes('epaule') || categories.includes('clavicule')) && (n.includes('développé') || n.includes('bench') || n.includes('dips'))) return true;
-  if (categories.includes('genou') && (n.includes('squat') || n.includes('fente') || n.includes('step up') || n.includes('box jump'))) return true;
-  if (categories.includes('poignet') && (n.includes('pompes') || n.includes('push'))) return true;
-  if (categories.includes('hanche') && (n.includes('fente') || n.includes('squat') || n.includes('hip thrust') || n.includes('step up'))) return true;
-  if (categories.includes('nuque') && (n.includes('tirage nuque') || n.includes('shrugs'))) return true;
-  if (categories.includes('ischio_jambiers') && (n.includes('soulevé') || n.includes('deadlift') || n.includes('leg curl') || n.includes('good morning') || n.includes('nordic'))) return true;
-  if (categories.includes('mollet') && (n.includes('mollet') || n.includes('calf'))) return true;
-  if (categories.includes('aine') && (n.includes('sumo') || n.includes('fente latérale') || n.includes('adduct') || n.includes('abduct'))) return true;
-  if (categories.includes('cotes') && (n.includes('développé') || n.includes('bench') || n.includes('russian twist') || n.includes('wood chop') || n.includes('rotation'))) return true;
-  if (
-    (categories.includes('cardio_respiratoire') || categories.includes('condition_grave') || categories.includes('mollet') || categories.includes('pied') || categories.includes('cotes') || ageCaution) &&
-    (n.includes('jump') || n.includes('sprint') || n.includes('burpee') || n.includes('sauté') || n.includes('sautée'))
-  ) return true;
-  return isExcludedForHealth(exerciseName, categories, ageCaution);
 }
 
 // Last-resort correction pass — see the call site in creerProgramme for why
@@ -2451,33 +2400,6 @@ function excludeDislikedExercises(exercises: Exercice[], excludedNames: string[]
   }
 
   return result;
-}
-
-export function isExcludedForHealth(exerciseName: string, categories: HealthCategory[], ageCaution = false): boolean {
-  if (categories.length === 0 && !ageCaution) return false;
-  const nameLower = exerciseName.toLowerCase();
-  if (categories.includes('coude') && (nameLower.includes('curl') || nameLower.includes('traction'))) return true;
-  // Dips load the shoulder girdle/collarbone directly through a compressed
-  // range with no easy way to reduce that load (unlike a bench/overhead
-  // press, which has a dumbbell regression) — excluded outright rather than
-  // guessed at, same reasoning as coude's curl/traction exclusion above.
-  if (categories.includes('clavicule') && nameLower.includes('dips')) return true;
-  const isJumpBased = nameLower.includes('jump') || nameLower.includes('sauté') || nameLower.includes('sautée') || nameLower.includes('burpee');
-  // Genou douloureux : pas de sauts ni de burpees (réception = gros choc
-  // sur le genou), comme pour la cheville.
-  if ((categories.includes('cheville') || categories.includes('genou') || categories.includes('condition_grave') || categories.includes('mollet') || categories.includes('pied') || ageCaution) && isJumpBased) return true;
-  // Running/sprinting is excluded outright (rather than reduced) for these
-  // four categories: there's no lighter "regression" version of a sprint
-  // the way there is for, say, a squat, so the safest default is to drop
-  // it and let the session's other cardio/strength work carry the load.
-  const isRunBased = nameLower.includes('course') || nameLower.includes('running') || nameLower.includes('sprint') || nameLower.includes('fartlek') || nameLower.includes('tapis roulant');
-  if ((categories.includes('ischio_jambiers') || categories.includes('mollet') || categories.includes('pied') || categories.includes('aine')) && isRunBased) return true;
-  if (
-    categories.includes('grossesse') &&
-    (isJumpBased || nameLower.includes('russian twist') || nameLower.includes('ab wheel'))
-  ) return true;
-  if (categories.includes('mobilite_reduite') && STANDING_DEPENDENT_KEYWORDS.some(kw => nameLower.includes(kw))) return true;
-  return false;
 }
 
 // Fallback pool for mobilite_reduite: the app's exercise database is built

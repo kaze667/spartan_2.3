@@ -9,6 +9,8 @@ import type { RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import { Meander, ShieldRing } from '../components/Hud';
 import RappelMensurations from '../components/RappelMensurations';
+import BilanSemaineCarte from '../components/BilanSemaineCarte';
+import type { PerfBilan } from '../lib/bilanSemaine';
 import { dateLocale } from '../lib/dates';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -39,8 +41,10 @@ interface Plan {
 }
 
 interface Totaux { calories: number; protein_g: number; carbs_g: number; fat_g: number }
-
+interface Journal { exercise_name: string; training_date: string; weight_kg: number | null; sets_reps?: string | null; target_sets?: number | null; sets_data?: PerfBilan['sets_data'] }
 interface Journal { exercise_name: string; training_date: string }
+
+const JOURS_SEMAINE = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
 interface StreakRow { current_streak: number; longest_streak: number; last_workout_date: string }
 
@@ -187,7 +191,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       const today = isoDate(new Date());
       const [{ data: prof }, { data: perfs }, { data: prog }, { data: planRow }, { data: repas }, { data: routine }, { data: streakRow }] = await Promise.all([
         supabase.from('profiles').select('full_name, physical_goal, weight_kg, target_weight_kg').eq('id', user.id).maybeSingle(),
-        supabase.from('exercise_performances').select('exercise_name, training_date').eq('user_id', user.id),
+        supabase.from('exercise_performances').select('exercise_name, training_date, weight_kg, sets_reps, target_sets, sets_data').eq('user_id', user.id),
         supabase.from('training_programs').select('program_data, duration_weeks, created_at').eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('calorie_plans').select('daily_calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('meal_log_entries').select('calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).eq('log_date', today),
@@ -248,6 +252,12 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const duJour = programme ? findTodaysSession(programme.weeks, programme.duration_weeks, programme.created_at, now) : null;
   const prochaine = programme && semaineCourante ? prochaineSeance(programme.weeks, semaineCourante, now) : null;
   const seancesParSemaine = semaine?.sessions.length ?? 0;
+  // Séances prévues de lundi à aujourd'hui : en milieu de semaine, celles de
+  // samedi ne sont pas encore « manquées ».
+  const seancesPrevuesJusquIci = useMemo(() => {
+    const rang = (now.getDay() + 6) % 7;
+    return (semaine?.sessions ?? []).filter(se => JOURS_SEMAINE.indexOf(se.day) !== -1 && JOURS_SEMAINE.indexOf(se.day) <= rang).length;
+  }, [semaine, now]);
   const jourProgramme = programme ? Math.max(1, Math.floor((now.getTime() - new Date(programme.created_at).getTime()) / 86_400_000) + 1) : null;
   const phases = programme ? regrouperPhases(programme.weeks) : [];
   const volume = useMemo(() => volumeParMuscle(semaine), [semaine]);
@@ -405,6 +415,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
           </>
         )}
       </div>
+
+      {!loading && (
+        <BilanSemaineCarte perfs={journal} aujourdhui={isoDate(now)} lundi={isoDate(debutSemaine(now))}
+          seancesPrevues={seancesPrevuesJusquIci} />
+      )}
 
       {/* Volume et nutrition */}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>

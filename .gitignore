@@ -21,3 +21,6 @@ dist-ssr
 *.sln
 *.sw?
 .env
+tests-ecrans/captures/
+tests-ecrans/__pycache__/
+tests-ecrans/programme.json

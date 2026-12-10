@@ -1,0 +1,62 @@
+# Banc d'essai des écrans connectés, avec des données fictives.
+#
+# Les requêtes vers Supabase sont interceptées et reçoivent un faux profil,
+# un programme et un historique (rien ne part vers la vraie base). Sert à
+# voir et vérifier les écrans qui demandent d'être connecté.
+#
+# Utilisation (Python + Playwright) :
+#   npx tsx tests-ecrans/programme.ts      # régénère programme.json
+#   npx vite --port 5199 &                 # lance l'appli
+#   python3 tests-ecrans/verifier.py       # parcourt les écrans
+import json, re, time, base64, subprocess, os, sys
+from playwright.sync_api import sync_playwright
+PROJ=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+env=dict(l.split('=',1) for l in open(PROJ+'/.env').read().splitlines() if '=' in l)
+URL=env['VITE_SUPABASE_URL'].strip(); REF=re.search(r'https://([a-z0-9]+)\.',URL).group(1)
+prog=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'programme.json')))
+UID='11111111-1111-1111-1111-111111111111'
+def b64(o): return base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
+exp=int(time.time())+3600*24
+jwt=b64({'alg':'HS256','typ':'JWT'})+'.'+b64({'sub':UID,'exp':exp,'role':'authenticated','aud':'authenticated','email':'lucas@test.fr'})+'.sig'
+user={'id':UID,'aud':'authenticated','role':'authenticated','email':'lucas@test.fr','app_metadata':{},'user_metadata':{},'created_at':'2026-09-01T00:00:00Z'}
+session={'access_token':jwt,'refresh_token':'r','expires_at':exp,'expires_in':86400,'token_type':'bearer','user':user}
+hautB=next(s for s in prog['weeks'][2]['sessions'] if s['day']=='Jeudi')
+perfs=[]
+for i,(d,f) in enumerate([('2026-12-03',1.0),('2026-11-26',0.95),('2026-11-19',0.9)]):
+    for ex in hautB['exercises']:
+        if ex['name'] in ('Étirements Poitrine','Rotation Thoracique','Cat-Cow','Gainage Planche','Dead Bug'): continue
+        kg=round(40*f*2)/2
+        perfs.append({'id':f'p{i}{ex["name"]}','user_id':UID,'exercise_name':ex['name'],'training_date':d,'weight_kg':kg,'sets_reps':f"{ex['sets']}×{ex['reps']}",'target_sets':ex['sets'],'target_reps':ex['reps'],
+          'sets_data':{'completed':True,'series':[{'kg':kg,'reps':10-j,'ressenti':'correct'} for j in range(ex['sets'])],'reps_objectif':8,'reps_haut':10}})
+TABLES={
+ 'profiles':[{'id':UID,'full_name':'Lucas','onboarding_completed':True,'gender':'homme','weight_kg':72,'target_weight_kg':75,'height_cm':178,'age':20,'physical_goal':'Prise de masse','training_frequency':4,'sport_discipline':'musculation','fitness_level':'intermediaire'}],
+ 'training_programs':[{'id':'prog1','user_id':UID,'is_active':True,'version':1,'title':'Programme Hypertrophie','duration_weeks':8,'created_at':'2026-11-23T08:00:00Z','program_data':prog,'ai_notes':''}],
+ 'exercise_performances':perfs,
+ 'progress_logs':[{'id':'w1','user_id':UID,'logged_at':'2026-11-20','weight_kg':71.2},{'id':'w2','user_id':UID,'logged_at':'2026-12-05','weight_kg':72.0}],
+ 'workout_streaks':[{'user_id':UID,'current_streak':3,'longest_streak':5,'last_workout_date':'2026-12-08'}],
+}
+def handler(route, request):
+    u=request.url
+    if '/auth/v1/user' in u: return route.fulfill(status=200, content_type='application/json', body=json.dumps(user))
+    if '/auth/v1/token' in u: return route.fulfill(status=200, content_type='application/json', body=json.dumps(session))
+    m=re.search(r'/rest/v1/([a-z_]+)',u)
+    if m:
+        if request.method!='GET': return route.fulfill(status=201, content_type='application/json', body='[]')
+        rows=TABLES.get(m.group(1),[])
+        acc=request.headers.get('accept','')
+        if 'vnd.pgrst.object' in acc:
+            if rows: return route.fulfill(status=200, content_type='application/json', body=json.dumps(rows[0]))
+            return route.fulfill(status=406, content_type='application/json', body=json.dumps({'code':'PGRST116','message':'0 rows','details':'','hint':None}))
+        return route.fulfill(status=200, content_type='application/json', body=json.dumps(rows), headers={'content-range':f'0-{max(len(rows)-1,0)}/{len(rows)}'})
+    if '/functions/v1/' in u: return route.fulfill(status=202, body='{}')
+    return route.fulfill(status=200, body='{}')
+
+def ouvrir(p, w=390, h=844):
+    b=p.chromium.launch()
+    ctx=b.new_context(viewport={'width':w,'height':h}, device_scale_factor=2, timezone_id='Indian/Reunion', locale='fr-FR')
+    ctx.add_init_script(f"localStorage.setItem('sb-{REF}-auth-token', {json.dumps(json.dumps(session))});")
+    ctx.route(re.compile(r'.*supabase\.co.*'), handler)
+    pg=ctx.new_page(); errs=[]
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.on('console', lambda m: errs.append('console '+m.text) if m.type=='error' else None)
+    return b, pg, errs

@@ -236,7 +236,7 @@ export default function ChartsPage() {
     const prog = donneesPoidsRaw.length >= 2
       ? donneesPoidsRaw[donneesPoidsRaw.length - 1].weight - donneesPoidsRaw[0].weight
       : null;
-    return { moy: moy.toFixed(1), progression: prog !== null ? prog.toFixed(1) : null };
+    return { moy: moy.toFixed(1).replace('.', ','), progression: prog !== null ? prog.toFixed(1) : null };
   }, [donneesPoidsRaw]);
 
   const tooltipStyle = {
@@ -317,7 +317,7 @@ export default function ChartsPage() {
                       <p className="stat-label">Évolution</p>
                     </div>
                     <p className="stat-value" style={{ color: couleur }}>
-                      {val !== null ? `${val > 0 ? '+' : ''}${stats.progression} kg` : '—'}
+                      {val !== null ? `${val > 0 ? '+' : ''}${(stats.progression ?? '').replace('.', ',')} kg` : '—'}
                     </p>
                     {enBonneVoie !== null && (
                       <p className="text-xs mt-1" style={{ color: '#8d90ad' }}>
@@ -356,7 +356,10 @@ export default function ChartsPage() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
               <XAxis dataKey="date" stroke="#8083a9" tick={{ fontSize: 12 }} />
-              <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} />
+              {/* Axe resserré autour des pesées : partir de 0 écrasait la
+                  courbe en une ligne plate (72 kg sur une échelle de 0 à 80). */}
+              <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} width={36}
+                domain={[(min: number) => Math.floor(min - 2), (max: number) => Math.ceil(max + 2)]} allowDecimals={false} />
               <Tooltip contentStyle={tooltipStyle} />
               <Area type="monotone" dataKey="weight" name="Poids (kg)" stroke="#00c8ff" fill="url(#gradPoids)" strokeWidth={2} dot={false} />
             </AreaChart>
@@ -395,11 +398,11 @@ export default function ChartsPage() {
             <div className="flex flex-wrap gap-3 mb-4">
               <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(160,120,64,0.08)', border: '1px solid rgba(160,120,64,0.22)' }}>
                 <p className="text-xs" style={{ color: '#8d90ad' }}>Record personnel</p>
-                <p className="text-sm font-black" style={{ color: '#c8a060' }}>{progressionExercice.pr} kg</p>
+                <p className="text-sm font-black" style={{ color: '#c8a060' }}>{String(progressionExercice.pr).replace('.', ',')} kg</p>
               </div>
               <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(0,200,255,0.06)', border: '1px solid rgba(0,200,255,0.14)' }}>
                 <p className="text-xs" style={{ color: '#8d90ad' }}>Max estimé sur 1 répétition</p>
-                <p className="text-sm font-black" style={{ color: '#4de8ff' }}>{progressionExercice.meilleur1RM} kg</p>
+                <p className="text-sm font-black" style={{ color: '#4de8ff' }}>{String(progressionExercice.meilleur1RM).replace('.', ',')} kg</p>
               </div>
               <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid #1f2535' }}>
                 <p className="text-xs" style={{ color: '#8d90ad' }}>Records battus</p>
@@ -439,16 +442,18 @@ export default function ChartsPage() {
       <div className="card">
         <div className="flex items-center gap-2 mb-4">
           <Activity className="w-4 h-4" style={{ color: '#c8a060' }} />
-          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Top Exercices (charge max)</h2>
+          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Charge maximale par exercice</h2>
         </div>
         {loading ? <ChartSkeleton /> : donneesExercices.length > 0 ? (
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={donneesExercices.slice(0, 8)}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-              <XAxis dataKey="name" stroke="#8083a9" tick={{ fontSize: 12 }} />
-              <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} />
+          // Barres horizontales : sur téléphone, les noms d'exercices sous des
+          // barres verticales se chevauchaient et seuls deux restaient lisibles.
+          <ResponsiveContainer width="100%" height={Math.max(160, Math.min(8, donneesExercices.length) * 40)}>
+            <BarChart data={donneesExercices.slice(0, 8)} layout="vertical" margin={{ left: 0, right: 12 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
+              <XAxis type="number" stroke="#8083a9" tick={{ fontSize: 12 }} />
+              <YAxis type="category" dataKey="name" stroke="#8083a9" tick={{ fontSize: 12 }} width={130} />
               <Tooltip contentStyle={tooltipStyle} />
-              <Bar dataKey="maxWeight" name="Charge max (kg)" fill="#00c8ff" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="maxWeight" name="Charge max (kg)" fill="#00c8ff" radius={[0, 4, 4, 0]} barSize={18} />
             </BarChart>
           </ResponsiveContainer>
         ) : (
@@ -475,10 +480,10 @@ export default function ChartsPage() {
             <div className="card">
               <div className="flex items-center gap-2 mb-2">
                 <Target className="w-4 h-4" style={{ color: '#c8a060' }} />
-                <p className="stat-label">Taux d'adherence calorique</p>
+                <p className="stat-label">Respect de l'objectif calorique</p>
               </div>
               <p className="stat-value" style={{ color: '#c8a060' }}>{tauxAdherence !== null ? `${tauxAdherence}%` : '—'}</p>
-              <p className="text-xs mt-1" style={{ color: '#8d90ad' }}>Jours a ±15% de l'objectif</p>
+              <p className="text-xs mt-1" style={{ color: '#8d90ad' }}>Jours à ±15 % de l'objectif</p>
             </div>
             <div className="card">
               <div className="flex items-center gap-2 mb-2">

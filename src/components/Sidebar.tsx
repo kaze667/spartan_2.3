@@ -106,7 +106,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
   return (
     <>
       {/* En-tête mobile */}
-      <div className="md:hidden fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-4 py-3"
+      <div className="barre-haut md:hidden fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-4 py-3"
         style={{ background: 'rgba(12,14,21,0.96)', backdropFilter: 'blur(20px)', borderBottom: '1px solid #1a1f2d', paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center gap-3">
           <Logo size={32} />
@@ -122,7 +122,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
       {/* Barre du bas (téléphone) : les écrans du quotidien à portée de pouce.
           « Plus » ouvre le menu complet. Avant, tout passait par un menu en
           haut à droite, la zone la plus dure à atteindre d'une main. */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-[60] flex items-stretch justify-around"
+      <nav className="barre-bas md:hidden fixed bottom-0 left-0 right-0 z-[60] flex items-stretch justify-around"
         style={{ background: 'rgba(12,14,21,0.97)', backdropFilter: 'blur(20px)', borderTop: '1px solid #1a1f2d', paddingBottom: 'env(safe-area-inset-bottom)' }}
         aria-label="Navigation rapide">
         {BARRE_BAS.map(({ id, label, icon: Icon }) => {

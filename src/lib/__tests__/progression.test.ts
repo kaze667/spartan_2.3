@@ -30,7 +30,10 @@ describe('surcharge progressive', () => {
   it('décharge après 3 séances bloquées, reprise après 3 semaines', () => {
     const bloque = [s('2026-12-05', 70, false), s('2026-12-02', 70, false), s('2026-11-29', 70, false)];
     expect(objectifDeCharge('Développé Couché', bloque, J)).toMatchObject({ type: 'decharge', kg: 62.5 });
-    expect(objectifDeCharge('Développé Couché', [s('2026-11-01', 70, true)], J)).toMatchObject({ type: 'reprise', kg: 62.5 });
+    expect(objectifDeCharge('Développé Couché', [s('2026-11-20', 70, true)], J)).toMatchObject({ type: 'reprise', kg: 62.5 });
+    // Pause plus longue : on repart plus bas (80 % puis 70 %).
+    expect(objectifDeCharge('Développé Couché', [s('2026-11-01', 70, true)], J)).toMatchObject({ type: 'reprise', kg: 55 });
+    expect(objectifDeCharge('Développé Couché', [s('2026-09-01', 70, true)], J)).toMatchObject({ type: 'reprise', kg: 50 });
   });
 
   it('ignore les séances allégées', () => {
@@ -90,5 +93,23 @@ describe('répétitions faites (séance guidée)', () => {
     const ok: SeanceLog = { ...base, series: [{ kg: 60, reps: 10 }, { kg: 60, reps: 9 }, { kg: 60, reps: 8 }] };
     expect(objectifDeCharge('Développé Couché', [rate], '2026-12-04').type).not.toBe('hausse');
     expect(objectifDeCharge('Développé Couché', [ok], '2026-12-04').type).toBe('hausse');
+  });
+});
+
+describe('double progression', () => {
+  const seance = (date: string, kg: number, reps: number[]): SeanceLog =>
+    ({ date, weight: kg, completed: true, repsObjectif: 8, repsHaut: 10, series: reps.map(r => ({ kg, reps: r })) });
+
+  it('garde la charge tant que toutes les séries n\'atteignent pas le haut de la fourchette', () => {
+    expect(objectifDeCharge('Développé Couché', [seance('2026-12-01', 60, [10, 9, 8])], '2026-12-04')).toMatchObject({ type: 'maintien', kg: 60 });
+  });
+  it('monte quand chaque série atteint le haut', () => {
+    expect(objectifDeCharge('Développé Couché', [seance('2026-12-01', 60, [10, 10, 10])], '2026-12-04')).toMatchObject({ type: 'hausse', kg: 62.5 });
+  });
+  it('baisse après deux séances sous le bas de la fourchette', () => {
+    const h = [seance('2026-12-04', 60, [8, 7, 6]), seance('2026-12-01', 60, [8, 7, 7])];
+    expect(objectifDeCharge('Développé Couché', h, '2026-12-07')).toMatchObject({ type: 'baisse', kg: 57.5 });
+    // Une seule mauvaise séance : on garde.
+    expect(objectifDeCharge('Développé Couché', [h[0]], '2026-12-07')).toMatchObject({ type: 'maintien', kg: 60 });
   });
 });

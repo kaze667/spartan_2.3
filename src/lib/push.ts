@@ -102,6 +102,34 @@ export async function demanderPermissionNotifications(): Promise<NotificationPer
   return Notification.requestPermission();
 }
 
+/**
+ * Programme côté serveur la notification de fin de repos (fonction
+ * fin-repos), pour qu'elle arrive même téléphone verrouillé. Renvoie
+ * l'identifiant du minuteur, à annuler si le repos se termine appli ouverte.
+ * Ne fait rien sans notifications autorisées ni abonnement push.
+ */
+export async function programmerFinRepos(secondes: number, suite: string | null): Promise<string | null> {
+  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted' || !notifReposActive()) return null;
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+    if (!reg || !(await reg.pushManager.getSubscription())) return null;
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    const id = crypto.randomUUID();
+    const { error } = await supabase.from('rest_timers').insert({ id, user_id: user.id, fin_prevue: new Date(Date.now() + secondes * 1000).toISOString(), suite });
+    if (error) return null;
+    const { error: e2 } = await supabase.functions.invoke('fin-repos', { body: { id } });
+    return e2 ? null : id;
+  } catch {
+    return null;
+  }
+}
+
+export function annulerFinRepos(id: string | null): void {
+  if (!id) return;
+  void supabase.from('rest_timers').update({ annule: true }).eq('id', id);
+}
+
 export async function notifierFinRepos(suite: string | null): Promise<void> {
   if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted' || !notifReposActive()) return;
   const titre = 'Repos terminé';

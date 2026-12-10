@@ -1,3 +1,5 @@
+import { csvSeances, csvTable, telecharger } from '../lib/exportDonnees';
+import { dateLocale } from '../lib/dates';
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -51,6 +53,13 @@ interface CaloriePlan {
   notes?: string;
 }
 
+const EXPORTS_CSV = [
+  { table: 'exercise_performances', fichier: 'seances', label: 'Séances' },
+  { table: 'body_measurements', fichier: 'mesures', label: 'Mesures' },
+  { table: 'progress_logs', fichier: 'pesees', label: 'Pesées' },
+  { table: 'meal_log_entries', fichier: 'repas', label: 'Repas' },
+];
+
 export default function ExportPage() {
   const { user } = useAuth();
   const [programme, setProgramme] = useState<TrainingProgram | null>(null);
@@ -60,6 +69,25 @@ export default function ExportPage() {
   const [exporting, setExporting] = useState(false);
   const [succes, setSucces] = useState(false);
   const [erreur, setErreur] = useState('');
+  const [exportCsv, setExportCsv] = useState<string | null>(null);
+
+  const exporterCsv = async (table: string, fichier: string) => {
+    if (!user) return;
+    setExportCsv(table);
+    setErreur('');
+    try {
+      const tri = table === 'exercise_performances' ? 'training_date' : table === 'progress_logs' ? 'logged_at' : table === 'meal_log_entries' ? 'log_date' : 'measured_at';
+      const { data, error } = await supabase.from(table).select('*').eq('user_id', user.id).order(tri, { ascending: true });
+      if (error) throw error;
+      const lignes = data ?? [];
+      if (lignes.length === 0) { setErreur('Rien à exporter pour l\'instant dans cette catégorie.'); return; }
+      telecharger(`spartan-${fichier}-${dateLocale()}.csv`, table === 'exercise_performances' ? csvSeances(lignes) : csvTable(lignes));
+    } catch {
+      setErreur('Export impossible. Vérifie ta connexion et réessaie.');
+    } finally {
+      setExportCsv(null);
+    }
+  };
 
   const charger = useCallback(async () => {
     if (!user) return;
@@ -190,6 +218,25 @@ export default function ExportPage() {
               Créez un programme d'entraînement pour activer l'export
             </p>
           )}
+
+          {/* Données brutes en tableur */}
+          <div className="card">
+            <h2 className="text-sm font-bold mb-1" style={{ color: '#d8daf0' }}>Mes données en tableur</h2>
+            <p className="text-sm mb-3" style={{ color: '#a0a2b8' }}>
+              Fichiers CSV à ouvrir dans Excel, LibreOffice ou Google Sheets, pour garder une copie ou faire tes propres calculs.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {EXPORTS_CSV.map(e => (
+                <button key={e.table} onClick={() => exporterCsv(e.table, e.fichier)} disabled={exportCsv !== null}
+                  className="btn-secondary justify-center text-sm" style={{ minHeight: 44 }}>
+                  {exportCsv === e.table
+                    ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    : <Download className="w-4 h-4" />}
+                  {e.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="card-steel text-sm">
             <p className="font-semibold mb-1" style={{ color: '#c8a060' }}>Astuce</p>

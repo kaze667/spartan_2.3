@@ -86,6 +86,8 @@ self.addEventListener('push', (event) => {
       icon: BASE + 'IMG_1246.png',
       badge: BASE + 'IMG_1246.png',
       tag: data.tag || 'spartan',
+      renotify: data.tag === 'spartan-repos',
+      vibrate: [200, 100, 200],
       data: { view: data.view || 'dashboard' },
     })
   );

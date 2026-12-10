@@ -5,7 +5,9 @@
 //     programme actif, qu'aucune séance n'est encore enregistrée et que
 //     l'heure choisie est passée (fenêtre de 3 heures) ;
 //   - rappel de mobilité si la routine est activée, pas faite aujourd'hui
-//     et que l'heure choisie est passée.
+//     et que l'heure choisie est passée ;
+//   - bilan de la semaine le dimanche à partir de 19 h (une fois par
+//     semaine), si les rappels de séance sont activés.
 // Un seul envoi par type et par jour (dates mémorisées dans
 // reminder_settings). Les abonnements expirés (410/404) sont supprimés.
 //
@@ -54,10 +56,13 @@ Deno.serve(async (req) => {
   const parUser = new Map<string, { endpoint: string; p256dh: string; auth: string }[]>();
   for (const s of subs ?? []) parUser.set(s.user_id, [...(parUser.get(s.user_id) ?? []), s]);
 
+  // Ménage : les minuteurs de repos de la veille ne servent plus (fin-repos).
+  await db.from('rest_timers').delete().lt('created_at', new Date(Date.now() - 86_400_000).toISOString());
+
   let envoyes = 0;
   for (const [userId, appareils] of parUser) {
     const { data: reglages } = await db.from('reminder_settings').select('*').eq('user_id', userId).maybeSingle();
-    const r = reglages ?? { workout_enabled: true, workout_time: '18:00', mobility_enabled: true, timezone: 'Indian/Reunion', last_workout_notified: null, last_mobility_notified: null };
+    const r = reglages ?? { workout_enabled: true, workout_time: '18:00', mobility_enabled: true, timezone: 'Indian/Reunion', last_workout_notified: null, last_mobility_notified: null, last_weekly_notified: null };
     const { date, minutes, jour } = heureLocale(r.timezone || 'Indian/Reunion');
     const messages: { title: string; body: string; tag: string; view: string; champ: string }[] = [];
 
@@ -77,6 +82,24 @@ Deno.serve(async (req) => {
             messages.push({ title: 'Séance du jour', body: `${seance.session_type} t'attend. Peu d'énergie ? La version allégée est là.`, tag: 'workout', view: 'guided', champ: 'last_workout_notified' });
           }
         }
+      }
+    }
+
+    if (r.workout_enabled && jour === 'Dimanche' && r.last_weekly_notified !== date && dansFenetre(minutes, 19 * 60)) {
+      const debut = new Date(`${date}T12:00:00Z`);
+      debut.setUTCDate(debut.getUTCDate() - 6);
+      const { data: perfs } = await db.from('exercise_performances').select('training_date')
+        .eq('user_id', userId).gte('training_date', debut.toISOString().slice(0, 10)).lte('training_date', date);
+      const faites = new Set((perfs ?? []).map((p: { training_date: string }) => p.training_date)).size;
+      const { data: prog } = await db.from('training_programs').select('program_data, duration_weeks, created_at')
+        .eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const semaines = prog?.program_data?.weeks ?? [];
+      const prevues = semaines[0]?.sessions?.length ?? 0;
+      if (faites > 0 || prevues > 0) {
+        const corps = prevues > 0
+          ? `${faites} séance${faites > 1 ? 's' : ''} sur ${prevues} cette semaine. Ton bilan t'attend sur l'accueil.`
+          : `${faites} séance${faites > 1 ? 's' : ''} cette semaine. Ton bilan t'attend sur l'accueil.`;
+        messages.push({ title: 'Bilan de la semaine', body: corps, tag: 'weekly', view: 'dashboard', champ: 'last_weekly_notified' });
       }
     }
 

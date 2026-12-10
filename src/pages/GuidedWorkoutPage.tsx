@@ -12,7 +12,7 @@ import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement, type Exer
 import { findTodaysSession, alleger, type TodaysSession } from '../lib/workoutIntegration';
 import { objectifDeCharge, seriesEchauffement, conseillerAllegee, proposerDecharge, dechargeEnCours, demarrerDecharge, arreterDecharge, type Objectif, type Ressenti, type SeanceLog, type SerieEchauffement, type BilanForme, type BilanDate } from '../lib/progression';
 import { mettreEnAttente, estErreurReseau, avecIdentifiants, insererSansDoublon } from '../lib/offlineQueue';
-import { notifierFinRepos } from '../lib/push';
+import { notifierFinRepos, programmerFinRepos, annulerFinRepos } from '../lib/push';
 import { useEcranAllume } from '../lib/ecranAllume';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { getExerciseMeta } from '../lib/exerciseMeta';
@@ -225,6 +225,9 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [avecEchauffement, setAvecEchauffement] = useState(true);
   const [plan, setPlan] = useState<Record<number, SerieEchauffement[]>>({});
   const [remplacements, setRemplacements] = useState<Record<number, string>>({});
+  // Remplacement définitif : appliqué à tout le programme (machine absente
+  // de la salle, gêne durable), pas seulement à la séance du jour.
+  const [pourToujours, setPourToujours] = useState(false);
   const [materiel, setMateriel] = useState<string[] | null>(null);
   const [sexe, setSexe] = useState<string | null>(null);
   const [choixRemplacement, setChoixRemplacement] = useState(false);
@@ -313,11 +316,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           for (const log of logs ?? []) {
             const w = log.weight_kg === null || log.weight_kg === undefined ? null : Number(log.weight_kg);
             const sd = (log.sets_data && typeof log.sets_data === 'object' ? log.sets_data : {}) as {
-              rpe?: number | null; completed?: boolean; allegee?: boolean; series?: { kg: number | null; reps?: number | null; ressenti?: Ressenti }[]; reps_objectif?: number | null;
+              rpe?: number | null; completed?: boolean; allegee?: boolean; series?: { kg: number | null; reps?: number | null; ressenti?: Ressenti }[]; reps_objectif?: number | null; reps_haut?: number | null;
             };
             const entree: SeanceLog = {
               date: log.training_date, weight: w, completed: typeof sd.completed === 'boolean' ? sd.completed : null,
-              allegee: !!sd.allegee, rpe: sd.rpe ?? null, series: sd.series, repsObjectif: sd.reps_objectif ?? null,
+              allegee: !!sd.allegee, rpe: sd.rpe ?? null, series: sd.series, repsObjectif: sd.reps_objectif ?? null, repsHaut: sd.reps_haut ?? null,
             };
             const existant = map[log.exercise_name];
             if (!existant) {
@@ -375,6 +378,14 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const nextWork = phases.slice(phaseIndex + 1).find((p): p is Extract<Phase, { kind: 'work' }> => p.kind === 'work');
   const finished = started && phaseIndex >= phases.length;
   useEcranAllume(started && !finished);
+  // Pendant la séance, l'écran est à la séance : on masque l'en-tête et la
+  // barre du bas de l'appli (l'en-tête recouvrait le chrono et le bouton
+  // pour quitter, et la barre du bas se touchait par erreur).
+  useEffect(() => {
+    if (!started || finished) return;
+    document.body.dataset.seance = '1';
+    return () => { delete document.body.dataset.seance; };
+  }, [started, finished]);
   const isTraining = selectedKind === 'training';
 
   const finishedMessage = useMemo(() => {
@@ -540,8 +551,19 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
       notif = window.setTimeout(() => {
         if (document.visibilityState === 'hidden') void notifierFinRepos(nom);
       }, secondsLeft * 1000);
+      // Copie côté serveur pour le téléphone verrouillé (la page est alors
+      // en pause et le minuteur ci-dessus ne part pas). Annulée si le repos
+      // se termine ou est sauté appli ouverte.
+      if (secondsLeft >= 20) void programmerFinRepos(secondsLeft, nom).then(id => { minuteurServeur = id; if (fini) annulerFinRepos(id); });
     }
-    return () => { clearTimer(); if (notif !== undefined) clearTimeout(notif); };
+    let minuteurServeur: string | null = null;
+    let fini = false;
+    return () => {
+      clearTimer();
+      if (notif !== undefined) clearTimeout(notif);
+      fini = true;
+      if (document.visibilityState === 'visible') annulerFinRepos(minuteurServeur);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-armed manually via phaseIndex/paused/started, not secondsLeft (would restart the interval every tick)
   }, [phaseIndex, paused, started, finished]);
 
@@ -613,6 +635,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             allegee,
             series: sets.map(x => ({ kg: x.weight, reps: x.reps ?? null, ressenti: x.ressenti ?? 'correct' })),
             reps_objectif: bornesReps(ex.reps)?.bas ?? null,
+            reps_haut: bornesReps(ex.reps)?.haut ?? null,
             forme: QUESTIONS_FORME.every(q => bilan[q.cle] !== undefined) ? bilan : null,
           },
         };
@@ -910,8 +933,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
                   <span className="hud-num" style={{ fontSize: 16, color: '#a4a7c2' }}>{Math.max(1, ex.sets)} × {formatReps(ex.reps)}</span>
                   {isTraining && objectifs[ex.name]?.kg != null && (
                     <span className="flex items-center gap-1 text-xs mt-0.5" title={objectifs[ex.name].raison}
-                      style={{ color: objectifs[ex.name].type === 'hausse' && !allegee ? '#4de8ff' : objectifs[ex.name].type === 'decharge' || objectifs[ex.name].type === 'reprise' ? '#e0c080' : '#8d90ad' }}>
-                      {objectifs[ex.name].type === 'hausse' && !allegee ? <TrendingUp className="w-3 h-3" /> : objectifs[ex.name].type === 'decharge' || objectifs[ex.name].type === 'reprise' ? <TrendingDown className="w-3 h-3" /> : <Equal className="w-3 h-3" />}
+                      style={{ color: objectifs[ex.name].type === 'hausse' && !allegee ? '#4de8ff' : ['decharge', 'reprise', 'baisse'].includes(objectifs[ex.name].type) ? '#e0c080' : '#8d90ad' }}>
+                      {objectifs[ex.name].type === 'hausse' && !allegee ? <TrendingUp className="w-3 h-3" /> : ['decharge', 'reprise', 'baisse'].includes(objectifs[ex.name].type) ? <TrendingDown className="w-3 h-3" /> : <Equal className="w-3 h-3" />}
                       {formatKg(allegee && objectifs[ex.name].type === 'hausse' ? (derniers[ex.name]?.historique.find(h => h.weight && !h.allegee)?.weight ?? objectifs[ex.name].kg) : objectifs[ex.name].kg)} kg
                     </span>
                   )}
@@ -947,6 +970,26 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const peutRemplacer = !setsFaits.some(f => f.exerciseIndex === phase.exerciseIndex);
   const nomPrevu = activeContent?.exercises[phase.exerciseIndex]?.name ?? currentExercise.name;
   const optionsCourantes = optionsRemplacement(nomPrevu, materiel).filter(o => o !== currentExercise.name);
+
+  // Met à jour le programme enregistré : l'exercice est remplacé dans toutes
+  // les semaines (séries, répétitions et repos gardés, voir remplacerExercice).
+  async function remplacerDansProgramme(ancien: string, nouveau: string) {
+    if (!programmeId || !user) return;
+    try {
+      const { data, error } = await supabase.from('training_programs').select('program_data').eq('id', programmeId).eq('user_id', user.id).single();
+      if (error) throw error;
+      const pd = data.program_data as { weeks?: Semaine[] };
+      const weeks = (pd.weeks ?? []).map(w => ({
+        ...w,
+        sessions: w.sessions.map(se => ({ ...se, exercises: se.exercises.map(e => (e.name === ancien ? remplacerExercice(e, nouveau) : e)) })),
+      }));
+      const { error: e2 } = await supabase.from('training_programs').update({ program_data: { ...pd, weeks } }).eq('id', programmeId).eq('user_id', user.id);
+      if (e2) throw e2;
+      showToast(`${ancien} remplacé par ${nouveau} dans tout le programme.`, 'success');
+    } catch {
+      showToast('Le programme n\'a pas pu être modifié ; le remplacement vaut pour cette séance.', 'error');
+    }
+  }
   const consigneCourte = instructions ? (instructions.split(/(?<=\.)\s/)[0] ?? instructions) : '';
   const rir = rirCourt(currentExercise.intensite);
   const avecCharge = isTraining && porteCharge(currentExercise.name);
@@ -1089,15 +1132,25 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
         {choixRemplacement && peutRemplacer && (
           <div className="mt-3 p-3 rounded flex flex-col gap-2" style={{ background: '#0c0e15', border: '1px solid #2a3145' }}>
             <p className="m-0 text-xs" style={{ color: '#a4a7c2' }}>
-              Remplacer pour cette séance seulement{materiel ? ', avec ton matériel' : ''} :
+              Remplacer{materiel ? ' avec ton matériel' : ''} :
             </p>
+            {programmeId && (
+              <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: '#c0c2d8', minHeight: 32 }}>
+                <input type="checkbox" checked={pourToujours} onChange={e => setPourToujours(e.target.checked)} />
+                Pour toutes les séances du programme, pas seulement aujourd'hui
+              </label>
+            )}
             {optionsCourantes.length === 0 ? (
               <p className="m-0 text-xs" style={{ color: '#8083a9' }}>Pas d'équivalent connu pour cet exercice.</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {optionsCourantes.map(o => (
                   <button key={o} className="px-2.5 py-1.5 rounded text-xs font-semibold" style={{ border: '1px solid #2a3145', color: '#4de8ff', background: '#10121a' }}
-                    onClick={() => { setRemplacements(r => ({ ...r, [phase.exerciseIndex]: o })); setChoixRemplacement(false); }}>
+                    onClick={() => {
+                      setRemplacements(r => ({ ...r, [phase.exerciseIndex]: o }));
+                      setChoixRemplacement(false);
+                      if (pourToujours) void remplacerDansProgramme(nomPrevu, o);
+                    }}>
                     {o}
                   </button>
                 ))}
