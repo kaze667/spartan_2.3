@@ -2675,7 +2675,7 @@ function diversifyRepeatedSessions(sessions: Seance[], equipment: string[]): Sea
       used.add(alt);
       return renameExercise(ex, alt);
     });
-    return { ...session, session_type: session.session_type.replace(/ \(2\)$/, ' — variante B'), exercises };
+    return { ...session, session_type: session.session_type.replace(/ \(2\)$/, ', variante B'), exercises };
   });
 }
 
@@ -2842,8 +2842,8 @@ function creerProgrammeInterne(
       // creerProgramme, but generation itself must refuse too, in case
       // that gate is ever bypassed or a future caller forgets to check it.
       throw new Error(
-        "Ce que vous avez décrit ressemble à un symptôme nécessitant une attention médicale immédiate. " +
-        "Consultez un médecin ou les urgences avant toute activité physique. Aucun programme n'a été généré."
+        "Ce que tu as décrit ressemble à un symptôme qui demande de voir un médecin tout de suite. " +
+        "Va voir un médecin ou les urgences avant toute activité physique. Aucun programme n'a été généré."
       );
     }
   }
@@ -3094,10 +3094,10 @@ function creerProgrammeInterne(
       currentPhase = phase as 0 | 1 | 2 | 3;
     }
   }
-  const phasesStr = phaseRanges.join(' → ');
+  const phasesStr = phaseRanges.join(', puis ');
 
   return {
-    title: nom || `Programme ${disciplineLabel} — ${dureeWeeks} semaines`,
+    title: nom || `Programme ${disciplineLabel} sur ${dureeWeeks} semaines`,
     description: `Programme adapté à la discipline: ${disciplineLabel}. Objectifs: ${objectifsStr}.${constraints ? ` Durée séances: ${constraints.sessionDurationMinutes} min.` : ''}${pointsFaibles.length > 0 && !mobiliteReduiteDetectee ? ` Points faibles travaillés en priorité : ${pointsFaibles.join(', ').toLowerCase()}.` : ''}`,
     ai_notes: `Sport: ${disciplineLabel} | Objectifs: ${objectifsStr} | Fréquence: ${effectiveFreq}x/sem | Phases: ${phasesStr}${constraintNotes}.`,
     weeks,

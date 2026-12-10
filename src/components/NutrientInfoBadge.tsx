@@ -67,7 +67,7 @@ export default function NutrientInfoBadge({ nutrientKey }: NutrientInfoBadgeProp
                 <Icon className="w-4 h-4 flex-shrink-0" style={{ color: nutrient.couleur }} />
                 <span className="text-sm font-bold" style={{ color: nutrient.couleur }}>{nutrient.label}</span>
                 {nutrient.kcalParG !== null && (
-                  <span className="text-xs" style={{ color: '#8083a9' }}>· {nutrient.kcalParG} kcal/g</span>
+                  <span className="text-xs" style={{ color: '#8083a9' }}>{nutrient.kcalParG} kcal par gramme</span>
                 )}
               </div>
               <button

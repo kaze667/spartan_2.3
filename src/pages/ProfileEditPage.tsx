@@ -111,7 +111,7 @@ export default function ProfileEditPage() {
       return;
     }
     if (current.length >= MAX_JOURS_ENTRAINEMENT) {
-      setErreur(`Choisissez au maximum ${MAX_JOURS_ENTRAINEMENT} jours — gardez au moins un jour de repos complet.`);
+      setErreur(`Choisis ${MAX_JOURS_ENTRAINEMENT} jours au maximum, pour garder au moins un jour de repos complet.`);
       return;
     }
     const next = [...current, jour];
@@ -153,13 +153,13 @@ export default function ProfileEditPage() {
       }
       setProfil(form as Profile);
       if (alerte) setErreur(alerte);
-      setMessage('Profil mis à jour avec succès !');
+      setMessage('Profil enregistré.');
       // Le message en haut de page n'est pas visible quand on vient de cliquer
       // sur « Enregistrer », en bas d'un long formulaire.
       showToast('Profil enregistré', 'success');
       setTimeout(() => setMessage(''), 3000);
     } catch {
-      setErreur('Erreur lors de la sauvegarde. Réessayez.');
+      setErreur('L\'enregistrement a échoué. Réessaie.');
     } finally {
       setSauvegarde(false);
     }
@@ -245,8 +245,8 @@ export default function ProfileEditPage() {
 
         {form.sport_discipline === 'autre' && (
           <div>
-            <label htmlFor="sport_discipline_custom" className="stat-label mb-1 block">Précisez votre discipline</label>
-            <input id="sport_discipline_custom" type="text" value={form.sport_discipline_custom || ''} onChange={e => setForm(f => ({ ...f, sport_discipline_custom: e.target.value.slice(0, 100) }))} placeholder="Précisez votre discipline" maxLength={100} className="input" />
+            <label htmlFor="sport_discipline_custom" className="stat-label mb-1 block">Précise ta discipline</label>
+            <input id="sport_discipline_custom" type="text" value={form.sport_discipline_custom || ''} onChange={e => setForm(f => ({ ...f, sport_discipline_custom: e.target.value.slice(0, 100) }))} placeholder="Précise ta discipline" maxLength={100} className="input" />
           </div>
         )}
 
@@ -298,7 +298,7 @@ export default function ProfileEditPage() {
 
       {/* Activité */}
       <div className="card space-y-4">
-        <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Activité &amp; Entraînement</h2>
+        <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Activité et entraînement</h2>
         <div>
           <label htmlFor="activity_level" className="stat-label mb-1 block">Niveau d'activité général</label>
           <select id="activity_level" value={form.activity_level || ''} onChange={e => setForm(f => ({ ...f, activity_level: e.target.value }))} className="select">
@@ -320,7 +320,7 @@ export default function ProfileEditPage() {
               {[1,2,3,4,5,6].map(n => <option key={n} value={n}>{n}</option>)}
             </select>
             <p className="text-xs mt-1" style={{ color: '#8083a9' }}>
-              6 séances maximum par semaine — au moins un jour de repos complet est nécessaire.
+              6 séances par semaine au maximum, pour garder au moins un jour de repos complet.
             </p>
           </div>
           <div>
@@ -332,7 +332,7 @@ export default function ProfileEditPage() {
         <div>
           <span className="stat-label mb-2 block" id="training_days_label">Jours d'entraînement (optionnel)</span>
           <p className="text-xs mb-2" style={{ color: '#8083a9' }}>
-            6 jours maximum — au moins un jour de repos complet est nécessaire.
+            6 jours au maximum, pour garder au moins un jour de repos complet.
           </p>
           <div className="flex flex-wrap gap-2" role="group" aria-labelledby="training_days_label">
             {JOURS_SEMAINE.map(jour => {
@@ -365,8 +365,8 @@ export default function ProfileEditPage() {
           </div>
           <p className="text-xs mt-2" style={{ color: '#8083a9' }}>
             {(form.training_days ?? []).length > 0
-              ? "Votre programme sera calé exactement sur ces jours (la fréquence ci-dessus est déterminée automatiquement)."
-              : "Laissez vide pour laisser l'application choisir automatiquement les jours selon la fréquence choisie."}
+              ? "Le programme sera calé sur ces jours. Le nombre de séances par semaine en découle."
+              : "Laisse vide pour que l'appli choisisse les jours selon le nombre de séances choisi."}
           </p>
         </div>
 
@@ -388,7 +388,7 @@ export default function ProfileEditPage() {
 
       {/* Santé */}
       <div className="card space-y-4">
-        <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Santé &amp; Blessures</h2>
+        <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Santé et blessures</h2>
         <p className="text-xs -mt-2" style={{ color: '#8083a9' }}>Utilisé pour pré-remplir (et adapter automatiquement) le générateur de programme.</p>
         <label htmlFor="health_notes" className="sr-only">Blessures, douleurs chroniques, limitations physiques</label>
         <textarea id="health_notes" value={form.health_notes || ''} onChange={e => setForm(f => ({ ...f, health_notes: e.target.value.slice(0, 500) }))} placeholder="Blessures, douleurs chroniques, limitations physiques (optionnel)" rows={3} maxLength={500} className="input resize-none" />
@@ -407,12 +407,12 @@ export default function ProfileEditPage() {
         </button>
       </div>
       <p className="text-xs -mt-3" style={{ color: '#8083a9' }}>
-        N'oubliez pas d'enregistrer vos modifications avant de quitter cette page.
+        Enregistre tes modifications avant de quitter cette page.
       </p>
 
       <div className="card-steel text-sm" style={{ color: '#c8a060' }}>
         <p className="font-semibold mb-1">Conseil</p>
-        <p style={{ color: '#a0a2b8' }}>Après modification de votre discipline ou de vos objectifs, régénérez votre programme pour qu'il s'adapte à votre nouvelle configuration.</p>
+        <p style={{ color: '#a0a2b8' }}>Si tu changes de discipline ou d'objectifs, régénère ton programme pour qu'il en tienne compte.</p>
       </div>
     </div>
   );

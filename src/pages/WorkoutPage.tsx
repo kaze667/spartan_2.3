@@ -331,7 +331,7 @@ export default function WorkoutPage() {
       const message = pickEncouragement(context, user.id);
       showToast(`Séance enregistrée avec succès ! ${message}`, 'success');
     } catch {
-      showToast('Enregistrement échoué. Vérifiez votre connexion et réessayez.', 'error');
+      showToast('L\'enregistrement a échoué. Vérifie ta connexion et réessaie.', 'error');
     } finally {
       setLoading(false);
     }
@@ -363,18 +363,18 @@ export default function WorkoutPage() {
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4" style={{ color: '#4de8ff' }} />
             <p className="text-sm font-bold" style={{ color: '#c0c2d8' }}>
-              Séance du jour : {todaysSession.session.session_type} — Semaine {todaysSession.weekNumber}
+              Séance du jour : {todaysSession.session.session_type}, semaine {todaysSession.weekNumber}
             </p>
           </div>
           <p className="text-xs mt-1" style={{ color: '#8083a9' }}>
-            Pré-remplie depuis votre programme actif. Ajustez le poids, les répétitions réalisées et votre ressenti pour chaque exercice.
+            Reprise de ton programme. Ajuste le poids, les répétitions faites et ton ressenti pour chaque exercice.
           </p>
         </div>
       )}
       {!loadingProgramme && !todaysSession && (
         <div className="card">
           <p className="text-sm" style={{ color: '#8083a9' }}>
-            Aucune séance programmée aujourd'hui (jour de repos, ou aucun programme actif). Vous pouvez toujours enregistrer un entraînement libre ci-dessous.
+            Aucune séance prévue aujourd'hui. Tu peux quand même noter un entraînement libre ci-dessous.
           </p>
         </div>
       )}
@@ -454,7 +454,7 @@ export default function WorkoutPage() {
                 <span
                   className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full"
                   style={{ background: 'rgba(255, 160, 60, 0.10)', color: '#ffa03c' }}
-                  title="Aucune progression de charge sur vos 3 dernières séances pour cet exercice. Envisagez une semaine de décharge ou une variation."
+                  title="Pas de hausse de charge sur tes 3 dernières séances pour cet exercice. Une semaine allégée ou une variante peut relancer la progression."
                 >
                   <TrendingDown className="w-3 h-3" />
                   Plateau détecté
@@ -542,7 +542,7 @@ export default function WorkoutPage() {
             {ligne.stagnant && (
               <div className="flex items-center gap-1.5 text-xs" style={{ color: '#ffa03c' }}>
                 <TrendingDown className="w-3.5 h-3.5 flex-shrink-0" />
-                Aucune progression sur vos 3 dernières séances — envisagez une décharge ou une variation.
+                Pas de hausse de charge sur tes 3 dernières séances. Une semaine allégée ou une variante peut relancer la progression.
               </div>
             )}
 
@@ -573,7 +573,7 @@ export default function WorkoutPage() {
                 className="select"
                 aria-label="Ressenti d'effort (RPE)"
               >
-                <option value="">RPE —</option>
+                <option value="">Ressenti</option>
                 {Array.from({ length: 10 }, (_, i) => i + 1).map(n => (
                   <option key={n} value={n}>{n}/10</option>
                 ))}
@@ -603,7 +603,7 @@ export default function WorkoutPage() {
               Enregistrement...
             </>
           ) : !isOnline ? (
-            <>Hors ligne — réessaie une fois connecté</>
+            <>Hors ligne, réessaie une fois le réseau revenu</>
           ) : (
             <>
               <Zap className="w-5 h-5" />

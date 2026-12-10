@@ -13,7 +13,7 @@ describe('export agenda', () => {
     expect(ics).toContain('DTSTART:20261207T183000');
     expect(ics).toContain('DTEND:20261207T192000');
     expect(ics).toContain('DTSTART:20261210T183000');
-    expect(ics).toContain('SUMMARY:Spartan · Bas du corps A');
+    expect(ics).toContain('SUMMARY:Spartan : Bas du corps A');
     expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
   });
 

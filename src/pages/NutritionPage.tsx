@@ -180,7 +180,7 @@ export default function NutritionPage() {
       return;
     }
     if (!form.gender) {
-      setErreur('Veuillez sélectionner votre genre.');
+      setErreur('Choisis ton sexe.');
       return;
     }
 
@@ -235,7 +235,7 @@ export default function NutritionPage() {
 
         setPlan(nouveau);
         setShowForm(false); // Close form only after success
-        showToast('Profil mis à jour et plan nutritionnel calculé !', 'success');
+        showToast('Profil enregistré et plan nutritionnel calculé.', 'success');
       } catch (calcError) {
         console.error('Calc error:', calcError);
         showToast(`Profil sauvegardé, mais erreur lors du calcul : ${calcError instanceof Error ? calcError.message : 'erreur inconnue'}`, 'error');
@@ -250,7 +250,7 @@ export default function NutritionPage() {
 
   const genererPlan = async () => {
     if (!user || !profilComplet) {
-      setErreur('Complétez votre profil (poids, taille, âge, genre) pour générer un plan.');
+      setErreur('Complète ton profil (poids, taille, âge et sexe) pour générer un plan.');
       return;
     }
     setCalcul(true);
@@ -272,7 +272,7 @@ export default function NutritionPage() {
       );
 
       setPlan(nouveau);
-      showToast('Plan nutritionnel calculé et enregistré !', 'success');
+      showToast('Plan nutritionnel calculé et enregistré.', 'success');
     } catch (err) {
       console.error('Generer plan error:', err);
       showToast(err instanceof Error ? err.message : 'Erreur lors du calcul du plan.', 'error');
@@ -309,7 +309,7 @@ export default function NutritionPage() {
       >
         <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" style={{ color: '#00c8ff' }} />
         <span>
-          Les calories et macronutriments affichés (recettes, journal, saisie manuelle) sont des <strong style={{ color: '#d8daf0' }}>estimations</strong> calculées à partir de valeurs nutritionnelles moyennes par ingrédient. Elles peuvent varier selon la marque, la préparation ou la portion réelle — utilisez-les comme repère, pas comme mesure exacte au gramme près.
+          Les calories et macronutriments affichés (recettes, journal, saisie manuelle) sont des <strong style={{ color: '#d8daf0' }}>estimations</strong> calculées à partir de valeurs nutritionnelles moyennes par ingrédient. Elles varient selon la marque, la préparation et la portion réelle. Sers-t'en comme repère, pas comme mesure au gramme près.
         </span>
       </div>
 
@@ -333,7 +333,7 @@ export default function NutritionPage() {
               {profilComplet ? (
                 <>
                   <p className="text-sm" style={{ color: '#8083a9' }}>
-                    Cliquez sur "Générer" pour créer votre plan basé sur votre profil.
+                    Touche « Générer » pour calculer ton plan à partir de ton profil.
                   </p>
                   <button onClick={genererPlan} disabled={calcul} className="btn-primary mx-auto">
                     <Calculator className="w-4 h-4" />
@@ -343,7 +343,7 @@ export default function NutritionPage() {
               ) : (
                 <div className="space-y-3">
                   <p className="text-sm" style={{ color: '#8083a9' }}>
-                    Complétez les informations nécessaires au calcul de votre plan.
+                    Complète les informations qui servent au calcul du plan.
                   </p>
                   {champsManquants.length > 0 && (
                     <div className="inline-flex flex-wrap justify-center gap-2">
@@ -518,11 +518,11 @@ export default function NutritionPage() {
             <h2 className="text-base font-bold mb-3" style={{ color: '#d8daf0' }}>Conseils nutritionnels</h2>
             <ul className="space-y-2">
               {[
-                'Répartissez les protéines sur 4-6 repas pour optimiser la synthèse musculaire',
-                'Consommez 30-40 g de protéines dans les 30 minutes après l\'entraînement',
-                'Privilégiez les glucides complexes (avoine, riz complet, patate douce)',
-                'Hydratez-vous : 35-40 ml d\'eau par kg de poids corporel',
-                'Ajustez les calories selon vos résultats sur 2 semaines minimum',
+                'Répartis les protéines sur 4 à 6 repas',
+                'Prends 30 à 40 g de protéines dans le repas qui suit l\'entraînement',
+                'Choisis des glucides complexes : avoine, riz complet, patate douce',
+                'Bois 35 à 40 ml d\'eau par kilo de poids',
+                'Ajuste les calories selon l\'évolution de ton poids sur au moins 2 semaines',
               ].map((c, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm" style={{ color: '#a0a2b8' }}>
                   <span className="flex-shrink-0 w-1.5 h-1.5 rounded-full mt-2" style={{ background: '#00c8ff' }} />

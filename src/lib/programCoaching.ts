@@ -141,10 +141,10 @@ export function getIntensityCue(name: string, phase: Phase, level: Level, archet
   let rir = RIR_BY_PHASE[key][phase];
   if (level === 'debutant') rir = Math.max(2, rir);
   if (archetype === 'endurance' && phase !== 3) rir = Math.max(1, rir);
-  if (phase === 3) return `RIR ${rir} · semaine allégée : charges réduites d'environ 10 %`;
-  if (rir === 0) return 'RIR 0-1 · dernière série proche de l\'échec, technique propre';
+  if (phase === 3) return `RIR ${rir}, semaine allégée avec des charges réduites d'environ 10 %`;
+  if (rir === 0) return 'RIR 0-1, dernière série proche de l\'échec en gardant une technique propre';
   const reserve = rir === 1 ? '1 répétition' : `${rir} répétitions`;
-  return `RIR ${rir} · garde environ ${reserve} en réserve`;
+  return `RIR ${rir}, garde environ ${reserve} en réserve`;
 }
 
 // ── Sets limits by role ────────────────────────────────────────────────────
@@ -495,5 +495,5 @@ export function formatWeeklyVolume(vol: Record<VolumeMuscle, number>): string {
   return VOLUME_MUSCLES
     .filter(m => vol[m] >= 1)
     .map(m => `${m} ${Math.round(vol[m])}`)
-    .join(' · ');
+    .join(', ');
 }

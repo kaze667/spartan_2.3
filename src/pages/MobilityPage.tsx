@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { Waves, Clock, Loader as Loader2, Play, RefreshCw, Bell, BellRing, CircleCheck } from 'lucide-react';
-import { genererRoutineMobilite, type RoutineMobilite } from '../lib/mobilityTemplates';
+import { genererRoutineMobilite, titreRoutine, type RoutineMobilite } from '../lib/mobilityTemplates';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
 import { dateLocale } from '../lib/dates';
 
@@ -90,7 +90,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
         ? await supabase.from('mobility_routines').update(payload).eq('user_id', user.id)
         : await supabase.from('mobility_routines').insert(payload);
       if (result.error) throw result.error;
-      showToast(enabled ? 'Routine de mobilité mise à jour !' : 'Routine désactivée.', 'success');
+      showToast(enabled ? 'Routine de mobilité enregistrée.' : 'Routine désactivée.', 'success');
     } catch (err) {
       console.error('Mobility save error:', err);
       showToast("Erreur lors de l'enregistrement. Réessaie dans un instant.", 'error');
@@ -108,7 +108,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
       if (permission === 'granted') {
         showToast('Notifications activées pour le rappel de mobilité.', 'success');
       } else if (permission === 'denied') {
-        showToast('Notifications refusées — tu peux les réactiver depuis les réglages de ton navigateur.', 'error');
+        showToast('Notifications refusées. Tu peux les réactiver dans les réglages de ton navigateur.', 'error');
       }
     } catch {
       // Notification API can throw in some restricted contexts (e.g. iframe
@@ -150,7 +150,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
           <div className="flex-1">
             <p className="text-sm font-bold" style={{ color: '#c0c2d8' }}>Routine quotidienne de mobilité / étirements</p>
             <p className="text-xs" style={{ color: '#8083a9' }}>
-              Une routine fixe à faire chaque jour, entraînement ou non — régénère-la quand tu veux.
+              Une routine fixe à faire chaque jour, entraînement ou non. Tu peux la régénérer quand tu veux.
             </p>
           </div>
         </div>
@@ -206,7 +206,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
           </div>
           {notifPermission === 'unsupported' ? (
             <p className="text-xs mt-2" style={{ color: '#8083a9' }}>
-              Les notifications ne sont pas supportées sur ce navigateur/appareil — un rappel restera visible sur le tableau de bord.
+              Ce navigateur ne gère pas les notifications. Le rappel reste visible sur l'accueil.
             </p>
           ) : notifPermission === 'granted' ? (
             <p className="text-xs mt-2 flex items-center gap-1.5" style={{ color: '#4de8ff' }}>
@@ -218,7 +218,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
             </button>
           )}
           <p className="text-xs mt-2" style={{ color: '#8d90ad' }}>
-            Le rappel se déclenche quand l'app est ouverte après l'heure choisie et que la routine du jour n'est pas encore faite — ce n'est pas une notification poussée en arrière-plan.
+            Ce rappel s'affiche quand tu ouvres l'appli après l'heure choisie et que la routine du jour n'est pas faite. Pour un rappel appli fermée, active les notifications dans Réglages.
           </p>
         </div>
 
@@ -253,7 +253,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4" style={{ color: '#c8a060' }} />
             <p className="text-sm font-bold" style={{ color: '#c0c2d8' }}>
-              {row.routine_data.title} — {row.routine_data.duration_minutes} min
+              {titreRoutine(row.routine_data.title)}, {row.routine_data.duration_minutes} min
             </p>
           </div>
           <div className="space-y-2">

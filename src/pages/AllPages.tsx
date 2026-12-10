@@ -92,7 +92,7 @@ export function AuthPage() {
             onboarding_completed: false,
           });
           if (profileError) {
-            setError("Compte créé, mais une erreur est survenue lors de la configuration du profil. Reconnectez-vous pour réessayer.");
+            setError("Compte créé, mais le profil n'a pas pu être préparé. Reconnecte-toi pour réessayer.");
             setLoading(false);
             return;
           }
@@ -103,7 +103,7 @@ export function AuthPage() {
         // cet écran sans comprendre pourquoi "rien ne se passe" après avoir
         // créé son compte.
         if (data.user && !data.session) {
-          setInfo("Compte créé ! Vérifiez votre boîte mail (et vos spams) et cliquez sur le lien de confirmation avant de vous connecter.");
+          setInfo("Compte créé. Ouvre le lien de confirmation reçu par mail avant de te connecter, et regarde dans les spams s'il n'arrive pas.");
           setMode('login');
         }
       } else {
@@ -114,7 +114,7 @@ export function AuthPage() {
       if (err instanceof Error) {
         if (err.message === 'Email not confirmed') {
           setEmailNotConfirmed(true);
-          setError("Cette adresse n'a pas encore été confirmée. Vérifiez votre boîte mail (et vos spams), ou renvoyez l'email ci-dessous.");
+          setError("Cette adresse n'est pas encore confirmée. Regarde dans ta boîte mail et dans les spams, ou renvoie le mail avec le bouton ci-dessous.");
         } else {
           setError(err.message === 'Invalid login credentials' ? 'Email ou mot de passe incorrect.' : err.message);
         }
@@ -133,10 +133,10 @@ export function AuthPage() {
     try {
       const { error: err } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
       if (err) throw err;
-      setInfo('Email de confirmation renvoyé ! Vérifiez votre boîte mail (et vos spams).');
+      setInfo('Mail de confirmation renvoyé. Regarde dans ta boîte mail et dans les spams.');
       setEmailNotConfirmed(false);
     } catch {
-      setError("Impossible de renvoyer l'email pour le moment. Réessayez dans quelques instants.");
+      setError("Le mail n'a pas pu être renvoyé. Réessaie dans quelques minutes.");
     } finally {
       setResendLoading(false);
     }
@@ -161,7 +161,7 @@ export function AuthPage() {
         <div className="relative max-w-md">
           <p className="hud-lbl" style={{ color: '#a07840' }}>Forge ton corps</p>
           <h1 className="font-display mt-3 mb-4" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.08, color: '#f0f2fa' }}>
-            Tout le monde a un potentiel à exploiter
+            Ton programme, tes séances guidées et tes progrès au même endroit
           </h1>
           <Meander />
           <ul className="list-none p-0 mt-6 flex flex-col gap-4">
@@ -192,12 +192,12 @@ export function AuthPage() {
               <img src={cheminPublic(LOGO)} alt="Spartan" className="w-full h-full object-cover" />
             </div>
             <p className="m-0" style={{ font: '800 26px Cinzel, serif', letterSpacing: '0.14em', color: '#f0f2fa' }}>SPARTAN</p>
-            <p className="m-0 mt-2 text-sm" style={{ color: '#8d90ad' }}>Tout le monde a un potentiel à exploiter</p>
+            <p className="m-0 mt-2 text-sm" style={{ color: '#8d90ad' }}>Ton programme, tes séances guidées et tes progrès au même endroit</p>
           </div>
 
           <div className="hud-corners p-6 sm:p-8" style={{ background: '#10121a', borderColor: '#1f2535' }}>
             <HudCorners />
-            <p className="hud-lbl" style={{ color: '#4de8ff' }}>{mode === 'login' ? 'Bon retour' : 'Nouveau guerrier'}</p>
+            <p className="hud-lbl" style={{ color: '#4de8ff' }}>{mode === 'login' ? 'Bon retour' : 'Nouveau compte'}</p>
             <h2 className="font-display mt-2 mb-6" style={{ fontSize: 28, fontWeight: 700, color: '#f0f2fa' }}>
               {mode === 'login' ? 'Connexion' : 'Créer un compte'}
             </h2>
@@ -462,7 +462,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
 
       onComplete();
     } catch {
-      setErreur('Erreur lors de l\'enregistrement. Réessayez.');
+      setErreur('L\'enregistrement a échoué. Réessaie.');
     } finally {
       setLoading(false);
     }
@@ -476,7 +476,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
       return;
     }
     if (form.training_days.length >= MAX_JOURS_ENTRAINEMENT) {
-      setErreur(`Choisissez au maximum ${MAX_JOURS_ENTRAINEMENT} jours — gardez au moins un jour de repos complet.`);
+      setErreur(`Choisis ${MAX_JOURS_ENTRAINEMENT} jours au maximum, pour garder au moins un jour de repos complet.`);
       return;
     }
     const next = [...form.training_days, jour];
@@ -499,7 +499,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
             <img src={cheminPublic(LOGO)} alt="Spartan" className="w-full h-full object-cover" />
           </div>
           <p className="text-sm font-semibold" style={{ color: V.muted }}>
-            Étape {etape + 1} sur {ETAPES.length} — {ETAPES[etape]}
+            Étape {etape + 1} sur {ETAPES.length} : {ETAPES[etape]}
           </p>
         </div>
 
@@ -521,8 +521,8 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
 
             {ETAPES[etape] === 'Profil' && (
               <div className="space-y-4 animate-fade-in">
-                <h2 className="text-xl font-bold" style={{ color: V.text }}>Votre profil</h2>
-                <p className="text-sm" style={{ color: V.muted }}>Ces informations personnalisent votre programme.</p>
+                <h2 className="text-xl font-bold" style={{ color: V.text }}>Ton profil</h2>
+                <p className="text-sm" style={{ color: V.muted }}>Ces informations servent à construire ton programme.</p>
                 <input value={form.full_name} onChange={e => setForm(f => ({ ...f, full_name: e.target.value }))} placeholder="Nom complet" maxLength={100} className="input" />
                 <div className="grid grid-cols-2 gap-3">
                   <input type="number" value={form.age} onChange={e => setForm(f => ({ ...f, age: e.target.value }))} placeholder="Âge" min="10" max="120" className="input" />
@@ -543,10 +543,10 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
               <div className="space-y-4 animate-fade-in">
                 <div className="flex items-center gap-2">
                   <Activity className="w-5 h-5" style={{ color: '#00c8ff' }} />
-                  <h2 className="text-xl font-bold" style={{ color: V.text }}>Votre discipline sportive</h2>
+                  <h2 className="text-xl font-bold" style={{ color: V.text }}>Ta discipline sportive</h2>
                 </div>
                 <p className="text-sm" style={{ color: V.muted }}>
-                  Votre programme sera entièrement adapté à votre sport et vos objectifs dans ce sport.
+                  Le programme sera construit pour ton sport et tes objectifs dans ce sport.
                 </p>
 
                 <div>
@@ -564,13 +564,13 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
                 </div>
 
                 {form.sport_discipline === 'autre' && (
-                  <input value={form.sport_discipline_custom} onChange={e => setForm(f => ({ ...f, sport_discipline_custom: e.target.value }))} placeholder="Précisez votre discipline" maxLength={100} className="input" />
+                  <input value={form.sport_discipline_custom} onChange={e => setForm(f => ({ ...f, sport_discipline_custom: e.target.value }))} placeholder="Précise ta discipline" maxLength={100} className="input" />
                 )}
 
                 {form.sport_discipline && (
                   <>
                     <div>
-                      <span className="stat-label mb-2 block" id="sport_level_onboarding_label">Votre niveau</span>
+                      <span className="stat-label mb-2 block" id="sport_level_onboarding_label">Ton niveau</span>
                       <div className="flex gap-2" role="radiogroup" aria-labelledby="sport_level_onboarding_label">
                         {NIVEAUX_SPORT.map(n => (
                           <button key={n.value} type="button" role="radio" aria-checked={form.sport_level === n.value} onClick={() => setForm(f => ({ ...f, sport_level: n.value }))} className="flex-1 py-2 rounded-xl text-sm font-semibold transition-all"
@@ -608,7 +608,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
             {ETAPES[etape] === 'Objectifs' && (
               <div className="space-y-4 animate-fade-in">
                 <h2 className="text-xl font-bold" style={{ color: V.text }}>Objectif physique principal</h2>
-                <p className="text-sm" style={{ color: V.muted }}>En complément de votre sport, quel est votre objectif physique ?</p>
+                <p className="text-sm" style={{ color: V.muted }}>En plus de ton sport, quel est ton objectif physique ?</p>
                 <div className="grid grid-cols-2 gap-3">
                   {OBJECTIFS_PHYSIQUES.map(g => (
                     <button key={g.value} onClick={() => setForm(f => ({ ...f, physical_goal: g.value }))} className="p-4 rounded-xl text-left transition-all"
@@ -650,7 +650,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
                       {[1,2,3,4,5,6].map(n => <option key={n} value={n}>{n}</option>)}
                     </select>
                     <p className="text-xs mt-1" style={{ color: V.muted }}>
-                      6 séances maximum — au moins un jour de repos complet est nécessaire.
+                      6 séances au maximum, pour garder au moins un jour de repos complet.
                     </p>
                   </div>
                   <div>
@@ -670,8 +670,8 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
                   </div>
                   <p className="text-xs mt-2" style={{ color: V.muted }}>
                     {form.training_days.length > 0
-                      ? "Votre programme sera calé exactement sur ces jours."
-                      : "Laissez vide pour laisser l'application choisir automatiquement les jours."}
+                      ? "Le programme sera calé sur ces jours."
+                      : "Laisse vide pour que l'appli choisisse les jours."}
                   </p>
                 </div>
                 <label htmlFor="onboarding_health_notes" className="sr-only">Blessures ou limitations physiques</label>
@@ -732,7 +732,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
             {ETAPES[etape] === 'Récap' && (
               <div className="space-y-4 animate-fade-in">
                 <h2 className="text-xl font-bold" style={{ color: V.text }}>Récapitulatif</h2>
-                <p className="text-sm" style={{ color: V.muted }}>Vérifiez vos informations avant de générer votre programme.</p>
+                <p className="text-sm" style={{ color: V.muted }}>Vérifie tes informations avant de générer le programme.</p>
                 {[
                   { titre: 'Profil', contenu: `${form.full_name || '—'} • ${form.age || '—'} ans • ${form.gender || '—'} • ${form.height_cm || '—'} cm • ${form.weight_kg || '—'} kg` },
                   { titre: 'Discipline sportive', contenu: DISCIPLINES_SPORT.find(d => d.value === form.sport_discipline)?.label || '—', badge: mobiliteReduiteActive ? 'Remplacée par la base de séances assises (mobilité réduite)' : (form.sport_objectives.length > 0 ? form.sport_objectives.join(', ') : undefined) },
@@ -782,7 +782,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
             )}
           </div>
           {hasRedFlags && (
-            <p className="text-xs text-right mt-2" style={{ color: '#ff8080' }}>Génération désactivée — voir le message concernant ta santé (étape Activité)</p>
+            <p className="text-xs text-right mt-2" style={{ color: '#ff8080' }}>Génération désactivée. Lis le message sur ta santé à l'étape Activité.</p>
           )}
           {!hasRedFlags && highRiskCategories.length > 0 && !clearanceConfirmee && (
             <p className="text-xs text-right mt-2" style={{ color: '#ff9a9a' }}>Coche la confirmation d'accord médical (étape Activité ou ci-dessus) pour activer la génération</p>

@@ -16,7 +16,7 @@ import { notifierFinRepos, programmerFinRepos, annulerFinRepos } from '../lib/pu
 import { useEcranAllume } from '../lib/ecranAllume';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { getExerciseMeta } from '../lib/exerciseMeta';
-import { genererRoutineMobilite, type RoutineMobilite } from '../lib/mobilityTemplates';
+import { genererRoutineMobilite, titreRoutine, type RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import { recordWorkoutAndCheckAchievements, checkPersonalRecords, formatBadgeUnlockedMessage } from '../lib/achievements';
 import ExercisePictogram, { ExerciseCoach } from '../components/ExercisePictogram';
@@ -134,7 +134,7 @@ function formatKg(kg: number | null): string {
 }
 
 function formatReps(reps: string): string {
-  return reps.replace(/(\d)\s*-\s*(\d)/, '$1–$2');
+  return reps.replace(/(\d)\s*-\s*(\d)/, '$1-$2');
 }
 
 /** Bornes d'une fourchette de répétitions (« 8-10 », « 12 », « 10 par jambe »). */
@@ -367,10 +367,10 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const activeContent = useMemo(() => {
     if (selectedKind === 'training' && todaysSession) {
       const exs = allegee && versionAllegee ? versionAllegee.exercises : todaysSession.session.exercises;
-      return { title: todaysSession.session.session_type, subtitle: `Semaine ${todaysSession.weekNumber}${allegee ? ' · séance allégée' : ''}`, exercises: exs };
+      return { title: todaysSession.session.session_type, subtitle: `Semaine ${todaysSession.weekNumber}${allegee ? ', séance allégée' : ''}`, exercises: exs };
     }
     if (selectedKind === 'mobility' && mobilityRoutine) {
-      return { title: mobilityRoutine.title, subtitle: `${mobilityRoutine.duration_minutes} min`, exercises: mobilityRoutine.exercises };
+      return { title: titreRoutine(mobilityRoutine.title), subtitle: `${mobilityRoutine.duration_minutes} min`, exercises: mobilityRoutine.exercises };
     }
     return null;
   }, [selectedKind, todaysSession, mobilityRoutine, allegee, versionAllegee]);
@@ -733,7 +733,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           <button onClick={() => setSelectedKind('training')} className="hud text-left flex items-center gap-4">
             <Dumbbell className="w-6 h-6 flex-shrink-0" style={{ color: '#4de8ff' }} aria-hidden="true" />
             <div>
-              <p className="hud-lbl" style={{ color: '#4de8ff' }}>Entraînement · semaine {todaysSession.weekNumber}</p>
+              <p className="hud-lbl" style={{ color: '#4de8ff' }}>Entraînement, semaine {todaysSession.weekNumber}</p>
               <p className="font-display m-0 mt-1.5" style={{ fontSize: 20, color: '#f0f2fa' }}>{todaysSession.session.session_type}</p>
             </div>
           </button>
@@ -742,8 +742,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           <button onClick={() => setSelectedKind('mobility')} className="hud text-left flex items-center gap-4">
             <Waves className="w-6 h-6 flex-shrink-0" style={{ color: '#c8a060' }} aria-hidden="true" />
             <div>
-              <p className="hud-lbl" style={{ color: '#e0c080' }}>Routine quotidienne · {mobilityRoutine.duration_minutes} min</p>
-              <p className="font-display m-0 mt-1.5" style={{ fontSize: 20, color: '#f0f2fa' }}>{mobilityRoutine.title}</p>
+              <p className="hud-lbl" style={{ color: '#e0c080' }}>Mobilité, {mobilityRoutine.duration_minutes} min</p>
+              <p className="font-display m-0 mt-1.5" style={{ fontSize: 20, color: '#f0f2fa' }}>{titreRoutine(mobilityRoutine.title)}</p>
             </div>
           </button>
         )}
@@ -956,7 +956,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           )}
           <button onClick={handleStart} className="hud-btn-bronze w-full" style={{ height: 54 }}>
             <Play className="w-4 h-4" fill="#140e04" aria-hidden="true" />
-            Entrer dans l'arène
+            Commencer la séance
           </button>
         </section>
       </div>
@@ -971,7 +971,10 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const isRepsWork = phase.kind === 'work' && phase.timer.kind === 'reps';
   const isTimedWork = phase.kind === 'work' && phase.timer.kind !== 'reps';
   const elapsed = startedAt ? (nowTick - startedAt) / 1000 : 0;
-  const instructions = currentExercise.instructions || getGenericInstructions(currentExercise.name, currentExercise.sets, currentExercise.reps, currentExercise.rest_seconds);
+  // Consigne à jour (comme la page Programme) : un programme enregistré
+  // garde le texte du jour où il a été généré.
+  const instructions = (currentExercise.instructionsLocked ? null : getGenericInstructions(currentExercise.name, currentExercise.sets, currentExercise.reps, currentExercise.rest_seconds))
+    || currentExercise.instructions;
   // Remplacement possible tant qu'aucune série de travail de cet exercice
   // n'est validée (sinon les séries déjà faites changeraient de nom).
   const peutRemplacer = !setsFaits.some(f => f.exerciseIndex === phase.exerciseIndex);

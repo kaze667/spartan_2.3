@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
           const { count } = await db.from('exercise_performances').select('id', { count: 'exact', head: true })
             .eq('user_id', userId).eq('training_date', date);
           if (!count) {
-            messages.push({ title: 'Séance du jour', body: `${seance.session_type} t'attend. Peu d'énergie ? La version allégée est là.`, tag: 'workout', view: 'guided', champ: 'last_workout_notified' });
+            messages.push({ title: 'Séance du jour', body: `Aujourd'hui : ${seance.session_type}. Peu d'énergie ? Lance la version allégée.`, tag: 'workout', view: 'guided', champ: 'last_workout_notified' });
           }
         }
       }
@@ -95,10 +95,19 @@ Deno.serve(async (req) => {
         .eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle();
       const semaines = prog?.program_data?.weeks ?? [];
       const prevues = semaines[0]?.sessions?.length ?? 0;
+      // Sommeil de la semaine, si la table existe et qu'au moins 3 nuits
+      // sont notées (une ou deux nuits ne disent rien d'une semaine).
+      const { data: nuits } = await db.from('sleep_log').select('hours')
+        .eq('user_id', userId).gte('log_date', debut.toISOString().slice(0, 10)).lte('log_date', date);
+      const heures = (nuits ?? []).map((n: { hours: number }) => Number(n.hours)).filter((h: number) => h > 0);
+      const sommeil = heures.length >= 3
+        ? ` Sommeil : ${String(Math.round(heures.reduce((a: number, b: number) => a + b, 0) / heures.length * 10) / 10).replace('.', ',')} h par nuit en moyenne.`
+        : '';
       if (faites > 0 || prevues > 0) {
-        const corps = prevues > 0
-          ? `${faites} séance${faites > 1 ? 's' : ''} sur ${prevues} cette semaine. Ton bilan t'attend sur l'accueil.`
-          : `${faites} séance${faites > 1 ? 's' : ''} cette semaine. Ton bilan t'attend sur l'accueil.`;
+        const seances = prevues > 0
+          ? `${faites} séance${faites > 1 ? 's' : ''} sur ${prevues} cette semaine.`
+          : `${faites} séance${faites > 1 ? 's' : ''} cette semaine.`;
+        const corps = `${seances}${sommeil} Le détail est sur l'accueil.`;
         messages.push({ title: 'Bilan de la semaine', body: corps, tag: 'weekly', view: 'dashboard', champ: 'last_weekly_notified' });
       }
     }
@@ -107,7 +116,7 @@ Deno.serve(async (req) => {
       const { data: mob } = await db.from('mobility_routines').select('enabled, reminder_time, last_completed_at, routine_data')
         .eq('user_id', userId).maybeSingle();
       if (mob?.enabled && mob.reminder_time && mob.last_completed_at !== date && dansFenetre(minutes, minutesDe(mob.reminder_time))) {
-        messages.push({ title: 'Routine de mobilité', body: `${mob.routine_data?.title ?? 'Ta routine'} : quelques minutes pour tes articulations.`, tag: 'mobility', view: 'mobility', champ: 'last_mobility_notified' });
+        messages.push({ title: 'Routine de mobilité', body: `Mobilité et étirements du jour, ${mob.routine_data?.duration_minutes ?? 10} minutes.`, tag: 'mobility', view: 'mobility', champ: 'last_mobility_notified' });
       }
     }
 

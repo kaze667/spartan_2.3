@@ -50,7 +50,7 @@ interface TrainingProgram {
 const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
 function formatReps(reps: string): string {
-  return reps.replace(/(\d)\s*-\s*(\d)/, '$1–$2');
+  return reps.replace(/(\d)\s*-\s*(\d)/, '$1 à $2');
 }
 
 function rirSemaine(semaine: Semaine | undefined): string | null {
@@ -397,7 +397,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
     <div className="flex flex-col gap-5 animate-fade-in">
       <header className="flex flex-wrap justify-between items-end gap-4">
         <div className="min-w-0">
-          <p className="hud-lbl" style={{ color: '#a07840' }}>Programme actif · version {programme.version}</p>
+          <p className="hud-lbl" style={{ color: '#a07840' }}>Programme actif, version {programme.version}</p>
           <h1 className="font-display mt-2 mb-1.5" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>{programme.title}</h1>
           {programme.description && <p className="m-0 text-sm" style={{ color: '#a4a7c2' }}>{programme.description}</p>}
         </div>
@@ -463,7 +463,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
                 const s = semaines.find(w => w.week_number === slot.weekNumber)?.sessions[slot.sessionIndex];
                 return (
                   <span key={i} className="hud-tag" style={{ background: '#003a50', color: '#7ff0ff' }}>
-                    S{slot.weekNumber} · {s?.day} · {s?.session_type ?? '—'}
+                    Semaine {slot.weekNumber}, {s?.day?.toLowerCase()} : {s?.session_type ?? 'séance'}
                   </span>
                 );
               })}
@@ -508,7 +508,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
                 <div className="flex justify-between items-start gap-2 mb-2">
                   <div className="min-w-0">
                     <h2 className="font-display m-0" style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.2, color: '#f0f2fa' }}>{seance.session_type}</h2>
-                    <p className="m-0 mt-1 text-xs" style={{ color: '#8d90ad' }}>{seance.duration_minutes} min · {seance.exercises.length} exercices</p>
+                    <p className="m-0 mt-1 text-xs" style={{ color: '#8d90ad' }}>{seance.duration_minutes} min, {seance.exercises.length} exercices</p>
                   </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">
                     <span className="hud-tag" style={aujourdhui ? { background: '#003a50', color: '#7ff0ff' } : { background: '#161b27', color: '#a4a7c2' }}>
@@ -553,7 +553,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
                 {aujourdhui && onNavigateGuided && (
                   <button onClick={onNavigateGuided} className="hud-btn-bronze mt-3" style={{ height: 46, padding: 0, fontSize: 14 }}>
                     <Play className="w-4 h-4" fill="#140e04" aria-hidden="true" />
-                    Entrer dans l'arène
+                    Commencer la séance
                   </button>
                 )}
               </section>

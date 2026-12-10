@@ -48,7 +48,7 @@ function PageLoader() {
     <div className="flex flex-col items-center justify-center gap-3 py-24">
       <div className="w-8 h-8 rounded-full animate-spin"
         style={{ border: '2px solid rgba(0,200,255,0.20)', borderTop: '2px solid #00c8ff' }} />
-      <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#8083a9' }}>Chargement</p>
+      <p className="text-xs font-semibold" style={{ color: '#8083a9' }}>Chargement</p>
     </div>
   );
 }
@@ -211,7 +211,7 @@ function App() {
         <div className="flex flex-col items-center gap-4">
           <div className="w-10 h-10 rounded-full animate-spin"
             style={{ border: '2px solid rgba(0,200,255,0.20)', borderTop: '2px solid #00c8ff' }} />
-          <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#8083a9' }}>Chargement</p>
+          <p className="text-xs font-semibold" style={{ color: '#8083a9' }}>Chargement</p>
         </div>
       </div>
     );

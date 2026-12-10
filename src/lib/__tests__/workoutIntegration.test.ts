@@ -95,7 +95,7 @@ describe('suggestNextWeight', () => {
   it('propose de maintenir le poids si le dernier ressenti était proche de l\'échec (RPE >= 9)', () => {
     const result = suggestNextWeight(80, 9);
     expect(result.suggestedKg).toBe(80);
-    expect(result.rationale).toContain('80kg');
+    expect(result.rationale).toContain('80 kg');
   });
 
   it('propose +2.5kg pour une progression classique quand le ressenti est modéré', () => {

@@ -5,7 +5,7 @@ import { Play, Flame, Waves, CircleCheck, ArrowRight } from 'lucide-react';
 import type { Semaine, Seance } from '../lib/programTemplates';
 import { findTodaysSession, getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
 import { getExerciseMeta, type VolumeMuscle } from '../lib/exerciseMeta';
-import type { RoutineMobilite } from '../lib/mobilityTemplates';
+import { titreRoutine, type RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import { Meander, ShieldRing } from '../components/Hud';
 import RappelMensurations from '../components/RappelMensurations';
@@ -295,11 +295,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
         <div>
           <p className="hud-lbl" style={{ color: '#a07840' }}>
             {jourProgramme && semaineCourante && programme
-              ? `Programme en cours, jour ${jourProgramme} · semaine ${semaineCourante} sur ${programme.duration_weeks}`
+              ? `Programme en cours, jour ${jourProgramme}, semaine ${semaineCourante} sur ${programme.duration_weeks}`
               : now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h1 className="font-display mt-2 mb-1.5" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>
-            Bienvenue, {profile?.full_name || 'Guerrier'}
+            Bienvenue{profile?.full_name ? `, ${profile.full_name}` : ''}
           </h1>
           {encouragement && <p className="text-sm m-0" style={{ color: '#a4a7c2' }}>{encouragement}</p>}
         </div>
@@ -374,7 +374,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                   {duJour && onNavigateGuided && (
                     <button onClick={onNavigateGuided} className="hud-btn-bronze">
                       <Play className="w-4 h-4" fill="#140e04" aria-hidden="true" />
-                      Entrer dans l'arène
+                      Commencer la séance
                     </button>
                   )}
                   {onNavigateProgram && <button onClick={onNavigateProgram} className="hud-btn-ghost" style={{ padding: '14px 18px', fontSize: 14 }}>Voir le programme</button>}
@@ -537,7 +537,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                 <Waves className="w-5 h-5 flex-shrink-0" style={{ color: mobilite.faitAujourdhui ? '#4de8ff' : '#c8a060' }} aria-hidden="true" />
                 <div>
                   <p className="hud-lbl" style={{ color: '#e0c080' }}>Mobilité</p>
-                  <p className="m-0 mt-1.5 text-sm font-semibold" style={{ color: '#f0f2fa' }}>{mobilite.routine?.title ?? 'Routine de mobilité'}</p>
+                  <p className="m-0 mt-1.5 text-sm font-semibold" style={{ color: '#f0f2fa' }}>{titreRoutine(mobilite.routine?.title)}</p>
                   <p className="m-0 mt-1 text-xs flex items-center gap-1.5" style={{ color: '#8d90ad' }}>
                     {mobilite.faitAujourdhui
                       ? <><CircleCheck className="w-3 h-3" style={{ color: '#4de8ff' }} /> faite aujourd'hui</>

@@ -19,31 +19,31 @@ interface Streak {
 }
 
 const TOUS_BADGES = [
-  { type: 'first_workout', nom: 'Premier Pas', description: 'Complétez votre premier entraînement', Icone: Zap, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
+  { type: 'first_workout', nom: 'Premier pas', description: 'Termine ton premier entraînement', Icone: Zap, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
   { type: 'streak_3', nom: 'Régulier', description: '3 jours consécutifs d\'entraînement', Icone: Flame, couleur: '#e0c080', bg: 'rgba(224,192,128,0.08)', border: 'rgba(224,192,128,0.25)' },
-  { type: 'streak_7', nom: 'Semaine Parfaite', description: '7 jours consécutifs', Icone: Flame, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.14)' },
+  { type: 'streak_7', nom: 'Semaine parfaite', description: '7 jours consécutifs', Icone: Flame, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.14)' },
   { type: 'streak_30', nom: 'Inarrêtable', description: '30 jours consécutifs', Icone: Flame, couleur: '#c8a060', bg: 'rgba(160,120,64,0.10)', border: 'rgba(160,120,64,0.32)' },
-  { type: 'streak_60', nom: 'Deux Mois de Suite', description: '60 jours consécutifs', Icone: Flame, couleur: '#ff6090', bg: 'rgba(255,96,144,0.08)', border: 'rgba(255,96,144,0.28)' },
+  { type: 'streak_60', nom: 'Deux mois de suite', description: '60 jours consécutifs', Icone: Flame, couleur: '#ff6090', bg: 'rgba(255,96,144,0.08)', border: 'rgba(255,96,144,0.28)' },
   { type: 'streak_100', nom: 'Centurion', description: '100 jours consécutifs', Icone: Medal, couleur: '#e0c080', bg: 'rgba(224,192,128,0.10)', border: 'rgba(224,192,128,0.35)' },
   { type: 'workouts_10', nom: 'Dixième', description: '10 entraînements complétés', Icone: Target, couleur: '#c8a060', bg: 'rgba(160,120,64,0.08)', border: 'rgba(160,120,64,0.22)' },
   { type: 'workouts_50', nom: 'Vétéran', description: '50 entraînements complétés', Icone: Target, couleur: '#a07840', bg: 'rgba(160,120,64,0.14)', border: 'rgba(160,120,64,0.40)' },
-  { type: 'workouts_100', nom: 'Cent Séances', description: '100 entraînements complétés', Icone: Dumbbell, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.16)' },
-  { type: 'workouts_200', nom: 'Légende de la Salle', description: '200 entraînements complétés', Icone: Trophy, couleur: '#e0c080', bg: 'rgba(224,192,128,0.10)', border: 'rgba(224,192,128,0.35)' },
-  { type: 'weight_milestone', nom: 'Objectif Poids', description: 'Atteignez votre poids cible', Icone: TrendingUp, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
+  { type: 'workouts_100', nom: 'Cent séances', description: '100 entraînements complétés', Icone: Dumbbell, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.16)' },
+  { type: 'workouts_200', nom: 'Légende de la salle', description: '200 entraînements complétés', Icone: Trophy, couleur: '#e0c080', bg: 'rgba(224,192,128,0.10)', border: 'rgba(224,192,128,0.35)' },
+  { type: 'weight_milestone', nom: 'Objectif poids', description: 'Atteins ton poids cible', Icone: TrendingUp, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
   { type: 'measurements_5', nom: 'Précis', description: '5 prises de mesures enregistrées', Icone: Star, couleur: '#c8a060', bg: 'rgba(160,120,64,0.08)', border: 'rgba(160,120,64,0.30)' },
-  { type: 'first_measurement', nom: 'Point de Départ', description: 'Enregistrez votre première mesure corporelle', Icone: Ruler, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
-  { type: 'weight_logged_20', nom: 'Suivi de Précision', description: '20 pesées enregistrées', Icone: Star, couleur: '#a07840', bg: 'rgba(160,120,64,0.14)', border: 'rgba(160,120,64,0.38)' },
-  { type: 'program_complete', nom: 'Programme Terminé', description: 'Complétez un programme de 8 semaines', Icone: Trophy, couleur: '#e0c080', bg: 'rgba(224,192,128,0.08)', border: 'rgba(224,192,128,0.30)' },
-  { type: 'first_program', nom: 'Sur Mesure', description: 'Créez votre premier programme', Icone: Sparkles, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
+  { type: 'first_measurement', nom: 'Point de départ', description: 'Enregistre ta première mesure corporelle', Icone: Ruler, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
+  { type: 'weight_logged_20', nom: 'Suivi de précision', description: '20 pesées enregistrées', Icone: Star, couleur: '#a07840', bg: 'rgba(160,120,64,0.14)', border: 'rgba(160,120,64,0.38)' },
+  { type: 'program_complete', nom: 'Programme terminé', description: 'Termine un programme de 8 semaines', Icone: Trophy, couleur: '#e0c080', bg: 'rgba(224,192,128,0.08)', border: 'rgba(224,192,128,0.30)' },
+  { type: 'first_program', nom: 'Sur mesure', description: 'Crée ton premier programme', Icone: Sparkles, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
   { type: 'programs_created_5', nom: 'Architecte', description: '5 versions de programme générées', Icone: Sparkles, couleur: '#c8a060', bg: 'rgba(160,120,64,0.08)', border: 'rgba(160,120,64,0.28)' },
-  { type: 'all_exercises', nom: 'Polyvalent', description: 'Entraînez 15 exercices différents', Icone: Award, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
-  { type: 'all_exercises_30', nom: 'Encyclopédie Vivante', description: '30 exercices différents entraînés', Icone: Award, couleur: '#e0c080', bg: 'rgba(224,192,128,0.10)', border: 'rgba(224,192,128,0.32)' },
+  { type: 'all_exercises', nom: 'Polyvalent', description: '15 exercices différents pratiqués', Icone: Award, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.10)' },
+  { type: 'all_exercises_30', nom: 'Encyclopédie vivante', description: '30 exercices différents pratiqués', Icone: Award, couleur: '#e0c080', bg: 'rgba(224,192,128,0.10)', border: 'rgba(224,192,128,0.32)' },
   { type: 'recipes_favorited_5', nom: 'Gourmet', description: '5 recettes ajoutées en favoris', Icone: Heart, couleur: '#ff6090', bg: 'rgba(255,96,144,0.08)', border: 'rgba(255,96,144,0.25)' },
-  { type: 'recipes_favorited_15', nom: 'Cordon Bleu', description: '15 recettes ajoutées en favoris', Icone: Heart, couleur: '#e0708a', bg: 'rgba(255,96,144,0.14)', border: 'rgba(255,96,144,0.38)' },
-  { type: 'meals_logged_10', nom: 'Chef Cuisinier', description: '10 repas enregistrés dans le journal alimentaire', Icone: ChefHat, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.14)' },
-  { type: 'meals_logged_50', nom: 'Discipline Alimentaire', description: '50 repas enregistrés dans le journal', Icone: ChefHat, couleur: '#c8a060', bg: 'rgba(160,120,64,0.10)', border: 'rgba(160,120,64,0.30)' },
-  { type: 'journal_streak_7', nom: 'Journal Assidu', description: '7 jours consécutifs de journal alimentaire rempli', Icone: BookOpen, couleur: '#c8a060', bg: 'rgba(160,120,64,0.08)', border: 'rgba(160,120,64,0.28)' },
-  { type: 'hydration_streak_7', nom: 'Bien Hydraté', description: "7 jours consécutifs à l'objectif d'hydratation", Icone: Droplets, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.16)' },
+  { type: 'recipes_favorited_15', nom: 'Cordon bleu', description: '15 recettes ajoutées en favoris', Icone: Heart, couleur: '#e0708a', bg: 'rgba(255,96,144,0.14)', border: 'rgba(255,96,144,0.38)' },
+  { type: 'meals_logged_10', nom: 'Chef cuisinier', description: '10 repas enregistrés dans le journal alimentaire', Icone: ChefHat, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.14)' },
+  { type: 'meals_logged_50', nom: 'Discipline alimentaire', description: '50 repas enregistrés dans le journal', Icone: ChefHat, couleur: '#c8a060', bg: 'rgba(160,120,64,0.10)', border: 'rgba(160,120,64,0.30)' },
+  { type: 'journal_streak_7', nom: 'Journal assidu', description: '7 jours consécutifs de journal alimentaire rempli', Icone: BookOpen, couleur: '#c8a060', bg: 'rgba(160,120,64,0.08)', border: 'rgba(160,120,64,0.28)' },
+  { type: 'hydration_streak_7', nom: 'Bien hydraté', description: "7 jours consécutifs à l'objectif d'hydratation", Icone: Droplets, couleur: '#4de8ff', bg: 'rgba(0,200,255,0.06)', border: 'rgba(0,200,255,0.16)' },
 ] as const;
 
 export default function AchievementsPage() {
@@ -215,7 +215,7 @@ export default function AchievementsPage() {
       {!loading && badges.length === 0 && !erreur && (
         <div className="flex items-center gap-3 p-4 rounded-xl text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
           <AlertCircle className="w-4 h-4" />
-          Commencez à vous entraîner pour débloquer des badges !
+          Termine une première séance pour débloquer ton premier badge.
         </div>
       )}
     </div>

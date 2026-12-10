@@ -26,31 +26,31 @@ export interface BadgeDefinition {
 }
 
 const BADGE_DEFINITIONS: BadgeDefinition[] = [
-  { type: 'first_workout', name: 'Premier Pas', description: 'Complétez votre premier entraînement' },
+  { type: 'first_workout', name: 'Premier pas', description: 'Termine ton premier entraînement' },
   { type: 'streak_3', name: 'Régulier', description: "3 jours consécutifs d'entraînement" },
-  { type: 'streak_7', name: 'Semaine Parfaite', description: '7 jours consécutifs' },
+  { type: 'streak_7', name: 'Semaine parfaite', description: '7 jours consécutifs' },
   { type: 'streak_30', name: 'Inarrêtable', description: '30 jours consécutifs' },
-  { type: 'streak_60', name: 'Deux Mois de Suite', description: '60 jours consécutifs' },
+  { type: 'streak_60', name: 'Deux mois de suite', description: '60 jours consécutifs' },
   { type: 'streak_100', name: 'Centurion', description: '100 jours consécutifs' },
   { type: 'workouts_10', name: 'Dixième', description: '10 entraînements complétés' },
   { type: 'workouts_50', name: 'Vétéran', description: '50 entraînements complétés' },
-  { type: 'workouts_100', name: 'Cent Séances', description: '100 entraînements complétés' },
-  { type: 'workouts_200', name: 'Légende de la Salle', description: '200 entraînements complétés' },
-  { type: 'weight_milestone', name: 'Objectif Poids', description: 'Atteignez votre poids cible' },
+  { type: 'workouts_100', name: 'Cent séances', description: '100 entraînements complétés' },
+  { type: 'workouts_200', name: 'Légende de la salle', description: '200 entraînements complétés' },
+  { type: 'weight_milestone', name: 'Objectif poids', description: 'Atteins ton poids cible' },
   { type: 'measurements_5', name: 'Précis', description: '5 prises de mesures enregistrées' },
-  { type: 'first_measurement', name: 'Point de Départ', description: 'Enregistrez votre première mesure corporelle' },
-  { type: 'weight_logged_20', name: 'Suivi de Précision', description: '20 pesées enregistrées' },
-  { type: 'program_complete', name: 'Programme Terminé', description: 'Complétez un programme de 8 semaines' },
-  { type: 'first_program', name: 'Sur Mesure', description: 'Créez votre premier programme' },
+  { type: 'first_measurement', name: 'Point de départ', description: 'Enregistre ta première mesure corporelle' },
+  { type: 'weight_logged_20', name: 'Suivi de précision', description: '20 pesées enregistrées' },
+  { type: 'program_complete', name: 'Programme terminé', description: 'Termine un programme de 8 semaines' },
+  { type: 'first_program', name: 'Sur mesure', description: 'Crée ton premier programme' },
   { type: 'programs_created_5', name: 'Architecte', description: '5 versions de programme générées' },
-  { type: 'all_exercises', name: 'Polyvalent', description: 'Entraînez 15 exercices différents' },
-  { type: 'all_exercises_30', name: 'Encyclopédie Vivante', description: '30 exercices différents entraînés' },
+  { type: 'all_exercises', name: 'Polyvalent', description: '15 exercices différents pratiqués' },
+  { type: 'all_exercises_30', name: 'Encyclopédie vivante', description: '30 exercices différents pratiqués' },
   { type: 'recipes_favorited_5', name: 'Gourmet', description: '5 recettes ajoutées en favoris' },
-  { type: 'recipes_favorited_15', name: 'Cordon Bleu', description: '15 recettes ajoutées en favoris' },
-  { type: 'meals_logged_10', name: 'Chef Cuisinier', description: '10 repas enregistrés dans le journal alimentaire' },
-  { type: 'meals_logged_50', name: 'Discipline Alimentaire', description: '50 repas enregistrés dans le journal' },
-  { type: 'journal_streak_7', name: 'Journal Assidu', description: '7 jours consécutifs de journal alimentaire rempli' },
-  { type: 'hydration_streak_7', name: 'Bien Hydraté', description: "7 jours consécutifs à l'objectif d'hydratation" },
+  { type: 'recipes_favorited_15', name: 'Cordon bleu', description: '15 recettes ajoutées en favoris' },
+  { type: 'meals_logged_10', name: 'Chef cuisinier', description: '10 repas enregistrés dans le journal alimentaire' },
+  { type: 'meals_logged_50', name: 'Discipline alimentaire', description: '50 repas enregistrés dans le journal' },
+  { type: 'journal_streak_7', name: 'Journal assidu', description: '7 jours consécutifs de journal alimentaire rempli' },
+  { type: 'hydration_streak_7', name: 'Bien hydraté', description: "7 jours consécutifs à l'objectif d'hydratation" },
 ];
 
 async function awardBadgeIfNew(userId: string, type: string, existingTypes: Set<string>): Promise<BadgeDefinition | null> {
@@ -284,7 +284,7 @@ export const PR_BADGE_PREFIX = 'pr_';
 // ProgressPage, RecipeGenerator, MealJournal) announces a newly-unlocked
 // badge the same way, rather than five slightly different toast strings.
 export function formatBadgeUnlockedMessage(badge: BadgeDefinition): string {
-  return `🏆 Succès débloqué : ${badge.name} — ${badge.description}`;
+  return `Succès débloqué : ${badge.name}. ${badge.description}.`;
 }
 
 export function slugifyExerciseName(name: string): string {

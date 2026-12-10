@@ -162,7 +162,7 @@ export default function ChartsPage() {
         }
       }
     } catch {
-      setErreur('Impossible de charger les graphiques. Réessayez.');
+      setErreur('Impossible de charger les graphiques. Réessaie.');
     } finally {
       setLoading(false);
     }
@@ -537,7 +537,7 @@ export default function ChartsPage() {
       <div className="card">
         <div className="flex items-center gap-2 mb-4">
           <Apple className="w-4 h-4" style={{ color: '#4de8ff' }} />
-          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Tendance Nutrition (calories)</h2>
+          <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Calories par jour</h2>
         </div>
         {loading ? <ChartSkeleton /> : donneesNutrition.length > 0 ? (
           <>
@@ -607,7 +607,7 @@ export default function ChartsPage() {
       {!loading && donneesPoidsRaw.length === 0 && donneesExercices.length === 0 && donneesNutrition.length === 0 && !erreur && (
         <div className="flex items-center gap-3 p-4 rounded-xl text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
-          Enregistrez vos entraînements, votre poids et vos repas pour voir vos graphiques
+          Note tes séances, ton poids et tes repas pour voir tes graphiques
         </div>
       )}
     </div>

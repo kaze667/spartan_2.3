@@ -17,7 +17,7 @@ export const NUTRIMENTS: Nutrient[] = [
     icon: Flame,
     couleur: '#4de8ff',
     kcalParG: null,
-    role: "L'unité d'énergie que le corps tire de la nourriture. Manger moins de calories que ce que le corps dépense entraîne une perte de poids (déficit), manger plus entraîne une prise de poids (surplus) — c'est le facteur n°1 qui détermine si vous perdez, maintenez ou prenez du poids, avant même le détail des macronutriments.",
+    role: "L'unité d'énergie que le corps tire de la nourriture. Manger moins de calories que ce que le corps dépense entraîne une perte de poids (déficit), manger plus entraîne une prise de poids (surplus). C'est ce qui décide en premier si tu perds, gardes ou prends du poids, avant la répartition entre macronutriments.",
     sources: "Vient des 3 macronutriments ci-dessous : protéines et glucides apportent 4 kcal par gramme, lipides 9 kcal par gramme.",
   },
   {

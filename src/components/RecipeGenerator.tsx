@@ -175,7 +175,7 @@ function RecipePhotoBanner({ recipeId, name }: { recipeId: string; name: string 
       />
       <figcaption className="absolute right-0 bottom-0 px-2 py-0.5 text-xs" style={{ background: 'rgba(8,9,14,0.72)', color: '#a4a7c2', borderTopLeftRadius: 4 }}>
         <a href={photo.source} target="_blank" rel="noopener noreferrer" style={{ color: '#a4a7c2' }}>
-          Photo : {photo.author} · {photo.license}
+          Photo : {photo.author}, licence {photo.license}
         </a>
       </figcaption>
     </figure>
@@ -210,12 +210,12 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
       recipe.name,
       `${recipe.cuisine} - ${recipe.prepTimeMinutes} min - ${portions} portion${portions > 1 ? 's' : ''}`,
       '',
-      `Calories: ${recipe.perServing.calories} kcal/portion, Proteines: ${recipe.perServing.protein_g}g, Glucides: ${recipe.perServing.carbs_g}g, Lipides: ${recipe.perServing.fat_g}g`,
+      `Calories : ${recipe.perServing.calories} kcal/portion, Protéines : ${recipe.perServing.protein_g}g, Glucides: ${recipe.perServing.carbs_g}g, Lipides: ${recipe.perServing.fat_g}g`,
       '',
-      'Ingredients:',
+      'Ingrédients :',
       ...recipe.ingredients.map(ing => `- ${scaleQuantity(ing.quantity, recipe.servings, portions)} ${ing.unit} ${ing.name}`),
       '',
-      'Preparation:',
+      'Préparation :',
       ...recipe.steps.map((s, i) => `${i + 1}. ${s}`),
     ];
     try {
@@ -261,7 +261,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
           <button onClick={() => onToggleSave(recipe)} aria-label={isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris'}>
             <Heart className="w-4 h-4" style={{ color: isSaved ? '#ff6090' : '#8083a9', fill: isSaved ? '#ff6090' : 'none' }} />
           </button>
-          <button onClick={() => setOpen(o => !o)} aria-label="Afficher les details">
+          <button onClick={() => setOpen(o => !o)} aria-label="Afficher les détails">
             {open ? <ChevronUp className="w-4 h-4" style={{ color: '#8083a9' }} /> : <ChevronDown className="w-4 h-4" style={{ color: '#8083a9' }} />}
           </button>
         </div>
@@ -269,7 +269,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
 
       <div className="grid grid-cols-4 gap-2 mt-3 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
         <MacroPill label="Calories" value={recipe.perServing.calories} unit=" kcal" color="#4de8ff" nutrientKey="calories" />
-        <MacroPill label="Proteines" value={recipe.perServing.protein_g} unit=" g" color="#00c8ff" nutrientKey="proteines" />
+        <MacroPill label="Protéines" value={recipe.perServing.protein_g} unit=" g" color="#00c8ff" nutrientKey="proteines" />
         <MacroPill label="Glucides" value={recipe.perServing.carbs_g} unit=" g" color="#c8a060" nutrientKey="glucides" />
         <MacroPill label="Lipides" value={recipe.perServing.fat_g} unit=" g" color="#e0a060" nutrientKey="lipides" />
       </div>
@@ -279,7 +279,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
         const m = scaleMacros(recipe, recommended);
         return (
           <p className="text-xs text-center mt-1.5 font-semibold" style={{ color: '#4de8ff' }}>
-            Pour ton objectif : {fmtPortion(recommended)} portion{recommended > 1 ? 's' : ''} = {m.calories} kcal · {m.protein_g} g de protéines
+            Pour ton objectif : {fmtPortion(recommended)} portion{recommended > 1 ? 's' : ''} = {m.calories} kcal et {m.protein_g} g de protéines
           </p>
         );
       })()}
@@ -305,15 +305,15 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
 
           {recipe.substitutions && recipe.substitutions.length > 0 && (
             <div className="p-2.5 rounded-lg text-xs space-y-1" style={{ background: 'rgba(0,200,255,0.06)', border: '1px solid rgba(0,200,255,0.18)', color: '#4de8ff' }}>
-              <p className="font-semibold">Substitutions suggerees (selon vos gouts) :</p>
+              <p className="font-semibold">Remplacements possibles selon tes goûts :</p>
               {recipe.substitutions.map(s => (
-                <p key={s.original} style={{ color: '#a0c8d8' }}>{s.original} → {s.suggestion}</p>
+                <p key={s.original} style={{ color: '#a0c8d8' }}>{s.original} : remplace par {s.suggestion}</p>
               ))}
             </div>
           )}
 
           <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-            <span className="text-xs font-semibold" style={{ color: '#a0a2b8' }}>Nombre de portions a preparer</span>
+            <span className="text-xs font-semibold" style={{ color: '#a0a2b8' }}>Nombre de portions à préparer</span>
             <div className="flex items-center gap-2">
               <button onClick={() => setPortions(p => Math.max(1, p - 1))} className="icon-btn" aria-label="Moins de portions">
                 <Minus className="w-3.5 h-3.5" />
@@ -327,7 +327,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
 
           <div>
             <p className="stat-label mb-2">
-              Ingredients {factor !== 1 ? `(ajuste pour ${portions} portion${portions > 1 ? 's' : ''})` : `(pour ${recipe.servings} portion${recipe.servings > 1 ? 's' : ''})`}
+              Ingrédients {factor !== 1 ? `(ajusté pour ${portions} portion${portions > 1 ? 's' : ''})` : `(pour ${recipe.servings} portion${recipe.servings > 1 ? 's' : ''})`}
             </p>
             <ul className="space-y-1">
               {recipe.ingredients.map((ing, idx) => {
@@ -343,7 +343,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
             </ul>
           </div>
           <div>
-            <p className="stat-label mb-2">Preparation</p>
+            <p className="stat-label mb-2">Préparation</p>
             <ol className="space-y-2">
               {recipe.steps.map((s, i) => (
                 <li key={i} className="flex gap-2 text-xs" style={{ color: '#a0a2b8' }}>
@@ -361,7 +361,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
         <div className="flex items-center justify-between gap-3">
           {logged ? (
             <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: '#4de8ff' }}>
-              <Check className="w-3.5 h-3.5" />Ajoute au journal du jour !
+              <Check className="w-3.5 h-3.5" />Ajouté au journal du jour
             </div>
           ) : logging ? (
             <div className="flex flex-wrap gap-1.5">
@@ -381,17 +381,17 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
             </button>
           )}
           <button onClick={handleShare} className="text-xs font-semibold flex items-center gap-1.5 flex-shrink-0" style={{ color: shared ? '#4de8ff' : '#8083a9' }}>
-            <Copy className="w-3.5 h-3.5" />{shared ? 'Copie !' : 'Partager'}
+            <Copy className="w-3.5 h-3.5" />{shared ? 'Copié' : 'Partager'}
           </button>
         </div>
         {!logged && (
           <div className="flex items-center gap-2">
-            <span className="text-xs" style={{ color: '#8083a9' }}>Portions consommees (pour le journal)</span>
-            <button onClick={() => setPortionsEaten(p => Math.max(0.25, p - 0.25))} className="icon-btn" aria-label="Moins de portions consommees">
+            <span className="text-xs" style={{ color: '#8083a9' }}>Portions mangées, pour le journal</span>
+            <button onClick={() => setPortionsEaten(p => Math.max(0.25, p - 0.25))} className="icon-btn" aria-label="Moins de portions mangées">
               <Minus className="w-3 h-3" />
             </button>
             <span className="text-xs font-bold w-10 text-center" style={{ color: '#4de8ff' }}>{fmtPortion(portionsEaten)}</span>
-            <button onClick={() => setPortionsEaten(p => Math.min(4, p + 0.25))} className="icon-btn" aria-label="Plus de portions consommees">
+            <button onClick={() => setPortionsEaten(p => Math.min(4, p + 0.25))} className="icon-btn" aria-label="Plus de portions mangées">
               <Plus className="w-3 h-3" />
             </button>
           </div>
@@ -470,7 +470,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
       setRecentIds(recent);
       setRatings(ratingsMap);
     } catch {
-      setPrefsError('Impossible de charger vos preferences alimentaires.');
+      setPrefsError('Impossible de charger tes préférences alimentaires.');
     } finally {
       setLoadingPrefs(false);
     }
@@ -623,7 +623,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
 
   const planAsText = useMemo(() => {
     if (mealPlan.length === 0) return '';
-    const lines: string[] = [`Planning de repas — genere le ${new Date().toLocaleDateString('fr-FR')}`, ''];
+    const lines: string[] = [`Planning de repas généré le ${new Date().toLocaleDateString('fr-FR')}`, ''];
     for (const day of mealPlan) {
       lines.push(`Jour ${day.day}`, '-'.repeat(20));
       for (const m of day.meals) {
@@ -631,7 +631,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
         const sm = scaleMacros(m.recipe, m.portion);
         lines.push(`${slotLabel}: ${m.recipe.name} — ${fmtPortion(m.portion)} portion${m.portion > 1 ? 's' : ''} (${sm.calories} kcal, P:${sm.protein_g}g G:${sm.carbs_g}g L:${sm.fat_g}g)`);
       }
-      lines.push(`Total : ${day.totals.calories} / ${day.targets.calories} kcal · protéines ${day.totals.protein_g} / ${day.targets.protein_g} g`);
+      lines.push(`Total : ${day.totals.calories} / ${day.targets.calories} kcal, protéines ${day.totals.protein_g} / ${day.targets.protein_g} g`);
       lines.push('');
     }
     return lines.join('\n');
@@ -644,7 +644,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
 
   const shoppingListAsText = useMemo(() => {
     if (!shoppingList) return '';
-    const lines: string[] = [`Liste de courses (${people} personne${people > 1 ? 's' : ''}) — générée le ${new Date().toLocaleDateString('fr-FR')}`, ''];
+    const lines: string[] = [`Liste de courses pour ${people} personne${people > 1 ? 's' : ''}, générée le ${new Date().toLocaleDateString('fr-FR')}`, ''];
     for (const aisle of AISLE_ORDER) {
       const items = visibleShoppingList.filter(i => i.aisle === aisle);
       if (items.length === 0) continue;
@@ -692,7 +692,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
   const prefsSummary = useMemo(() => {
     const parts: string[] = [];
     if (prefs.diets.length) parts.push(prefs.diets.map(d => DIET_OPTIONS.find(o => o.value === d)?.label).join(', '));
-    if (prefs.allergies.length) parts.push(`Allergies: ${prefs.allergies.map(a => ALLERGEN_OPTIONS.find(o => o.value === a)?.label).join(', ')}`);
+    if (prefs.allergies.length) parts.push(`Allergies : ${prefs.allergies.map(a => ALLERGEN_OPTIONS.find(o => o.value === a)?.label).join(', ')}`);
     parts.push(`<= ${prefs.cooking_time_minutes} min`);
     parts.push(`${prefs.meals_per_day} repas/jour`);
     return parts.join(' - ');
@@ -704,8 +704,8 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
         <div className="flex items-center gap-2.5">
           <ChefHat className="w-5 h-5" style={{ color: '#4de8ff' }} />
           <div className="text-left">
-            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Generateur de recettes</h2>
-            <p className="text-xs" style={{ color: '#8083a9' }}>Optionnel - recettes adaptees a votre diete et a vos gouts</p>
+            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Générateur de recettes</h2>
+            <p className="text-xs" style={{ color: '#8083a9' }}>Recettes adaptées à ton régime et à tes goûts, si tu veux t'en servir.</p>
           </div>
         </div>
         {expanded ? <ChevronUp className="w-5 h-5" style={{ color: '#8083a9' }} /> : <ChevronDown className="w-5 h-5" style={{ color: '#8083a9' }} />}
@@ -718,7 +718,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
           ) : editingPrefs ? (
             <div className="space-y-4 p-4 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold" style={{ color: '#d8daf0' }}>Vos preferences alimentaires</h3>
+                <h3 className="text-sm font-bold" style={{ color: '#d8daf0' }}>Tes préférences alimentaires</h3>
                 {prefs.likes.length + prefs.dislikes.length + prefs.allergies.length + prefs.diets.length > 0 && (
                   <button onClick={() => setEditingPrefs(false)} className="text-xs" style={{ color: '#8083a9' }}>Annuler</button>
                 )}
@@ -731,7 +731,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
               )}
 
               <div>
-                <label className="stat-label mb-1.5 block">Regimes alimentaires</label>
+                <label className="stat-label mb-1.5 block">Régimes alimentaires</label>
                 <div className="flex flex-wrap gap-1.5">
                   {DIET_OPTIONS.map(opt => {
                     const sel = prefs.diets.includes(opt.value);
@@ -769,13 +769,13 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
               </div>
 
               <div>
-                <label className="stat-label mb-1.5 block">Aliments que vous aimez</label>
-                <TagInput values={prefs.likes} onChange={v => setPrefs(p => ({ ...p, likes: v }))} placeholder="Ex: poulet, saumon, avocat..." />
+                <label className="stat-label mb-1.5 block">Aliments que tu aimes</label>
+                <TagInput values={prefs.likes} onChange={v => setPrefs(p => ({ ...p, likes: v }))} placeholder="poulet, saumon, avocat" />
               </div>
 
               <div>
-                <label className="stat-label mb-1.5 block">Aliments que vous n'aimez pas</label>
-                <TagInput values={prefs.dislikes} onChange={v => setPrefs(p => ({ ...p, dislikes: v }))} placeholder="Ex: champignons, olives..." />
+                <label className="stat-label mb-1.5 block">Aliments que tu n'aimes pas</label>
+                <TagInput values={prefs.dislikes} onChange={v => setPrefs(p => ({ ...p, dislikes: v }))} placeholder="champignons, olives" />
               </div>
 
               <div>
@@ -810,7 +810,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
               </div>
 
               <div>
-                <label className="stat-label mb-1.5 block">Repartition des calories par repas (%)</label>
+                <label className="stat-label mb-1.5 block">Répartition des calories par repas, en %</label>
                 <div className="space-y-2">
                   {activeMealSlots.map(slot => {
                     const opt = MEAL_SLOT_OPTIONS.find(o => o.value === slot)!;
@@ -827,7 +827,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                       </div>
                     );
                   })}
-                  <p className="text-xs" style={{ color: '#8083a9' }}>Les pourcentages seront automatiquement ramenes a un total de 100% a l'enregistrement.</p>
+                  <p className="text-xs" style={{ color: '#8083a9' }}>Les pourcentages sont ramenés à 100 % au moment d'enregistrer.</p>
                 </div>
               </div>
 
@@ -835,14 +835,14 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                 {savingPrefs ? (
                   <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Enregistrement...</>
                 ) : (
-                  <><Check className="w-4 h-4" />Enregistrer mes preferences</>
+                  <><Check className="w-4 h-4" />Enregistrer mes préférences</>
                 )}
               </button>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-3 p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
               <p className="text-xs" style={{ color: '#a0a2b8' }}>{prefsSummary}</p>
-              <button onClick={() => setEditingPrefs(true)} className="icon-btn flex-shrink-0" aria-label="Modifier mes preferences">
+              <button onClick={() => setEditingPrefs(true)} className="icon-btn flex-shrink-0" aria-label="Modifier mes préférences">
                 <Settings2 className="w-4 h-4" />
               </button>
             </div>
@@ -850,7 +850,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
 
           {prefsSaved && (
             <div role="status" aria-live="polite" className="p-2.5 rounded-lg text-xs font-semibold" style={{ background: 'rgba(0,200,255,0.08)', border: '1px solid rgba(0,200,255,0.25)', color: '#4de8ff' }}>
-              Preferences enregistrees !
+              Préférences enregistrées.
             </div>
           )}
 
@@ -858,8 +858,8 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
             <>
               <div className="flex gap-1.5 p-1.5 rounded-xl flex-wrap" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
                 {([
-                  ['personnalisees', 'Personnalisees', Sparkles],
-                  ['frigo', 'Mes ingredients', Search],
+                  ['personnalisees', 'Personnalisées', Sparkles],
+                  ['frigo', 'Mes ingrédients', Search],
                   ['planning', 'Planning', CalendarDays],
                   ['parcourir', 'Parcourir', Compass],
                   ['favoris', 'Favoris', BookmarkCheck],
@@ -878,7 +878,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
               {subTab === 'personnalisees' && (
                 <div className="space-y-4">
                   <p className="text-xs" style={{ color: '#8083a9' }}>
-                    Les recettes proposees respectent vos preferences et se rapprochent au mieux de votre plan calorique et de vos macronutriments. Vos notes 👍/👎 affinent aussi les prochaines suggestions.
+                    Les recettes proposées respectent tes préférences et se rapprochent de ton plan calorique et de tes macros. Les pouces haut et bas que tu donnes aux recettes comptent pour les prochaines suggestions.
                   </p>
                   <div>
                     <label className="stat-label mb-1.5 block">Pour quel repas ?</label>
@@ -887,7 +887,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                     </select>
                   </div>
                   <div>
-                    <label className="stat-label mb-1.5 block">Nombre de recettes souhaitees</label>
+                    <label className="stat-label mb-1.5 block">Nombre de recettes</label>
                     <div className="flex flex-wrap gap-1.5">
                       {COUNT_OPTIONS.map(c => (
                         <button key={c} type="button" onClick={() => setCount(c)}
@@ -906,7 +906,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                   {searched && (
                     personalized.length === 0 ? (
                       <p className="text-xs text-center py-4" style={{ color: '#8083a9' }}>
-                        Aucune recette ne correspond a ces criteres. Essayez d'assouplir vos preferences.
+                        Aucune recette ne correspond à ces critères. Retire un régime ou un aliment évité pour élargir le choix.
                       </p>
                     ) : (
                       <div className="space-y-3">
@@ -924,11 +924,11 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
               {subTab === 'frigo' && (
                 <div className="space-y-4">
                   <div>
-                    <label className="stat-label mb-1.5 block">Ingredients que vous avez chez vous</label>
-                    <TagInput values={inventoryInput} onChange={setInventoryInput} placeholder="Ex: riz, poulet, tomate..." />
+                    <label className="stat-label mb-1.5 block">Ingrédients que tu as chez toi</label>
+                    <TagInput values={inventoryInput} onChange={setInventoryInput} placeholder="riz, poulet, tomate" />
                   </div>
                   <div>
-                    <label className="stat-label mb-1.5 block">Nombre de recettes souhaitees</label>
+                    <label className="stat-label mb-1.5 block">Nombre de recettes</label>
                     <div className="flex flex-wrap gap-1.5">
                       {COUNT_OPTIONS.map(c => (
                         <button key={c} type="button" onClick={() => setCount(c)}
@@ -942,7 +942,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                     </div>
                   </div>
                   <p className="text-xs" style={{ color: '#8083a9' }}>
-                    Tous les ingredients ne seront pas forcement utilises : les plats proposes sont ceux qui restent coherents avec ce que vous avez.
+                    Tous les ingrédients ne seront pas utilisés : les plats proposés restent cohérents avec ce que tu as.
                   </p>
                   <button onClick={generateFromInventory} disabled={inventoryInput.length === 0} className="btn-primary w-full justify-center" style={{ opacity: inventoryInput.length === 0 ? 0.5 : 1 }}>
                     <Search className="w-4 h-4" />Trouver des recettes possibles
@@ -950,7 +950,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                   {searched && (
                     inventoryResults.length === 0 ? (
                       <p className="text-xs text-center py-4" style={{ color: '#8083a9' }}>
-                        Aucun plat coherent trouve avec ces ingredients. Ajoutez-en d'autres pour elargir la recherche.
+                        Aucun plat cohérent avec ces ingrédients. Ajoutes-en d'autres pour élargir la recherche.
                       </p>
                     ) : (
                       <div className="space-y-3">
@@ -967,7 +967,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
               {subTab === 'planning' && (
                 <div className="space-y-4">
                   <p className="text-xs" style={{ color: '#8083a9' }}>
-                    Genere un planning de repas sur plusieurs jours en respectant vos preferences et votre repartition calorique, puis une liste de courses consolidee.
+                    Génère un planning de repas sur plusieurs jours, selon tes préférences et ta répartition des calories, avec la liste de courses qui va avec.
                   </p>
                   <div>
                     <label className="stat-label mb-1.5 block">Sur combien de jours ?</label>
@@ -991,7 +991,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                     <div className="space-y-4">
                       <div className="flex gap-2">
                         <button onClick={() => copyToClipboard(planAsText, setCopiedPlan)} className="btn-primary flex-1 justify-center" style={{ background: 'rgba(255,255,255,0.06)' }}>
-                          <Copy className="w-4 h-4" />{copiedPlan ? 'Copie !' : 'Copier le planning'}
+                          <Copy className="w-4 h-4" />{copiedPlan ? 'Copié' : 'Copier le planning'}
                         </button>
                         <button onClick={() => downloadText(`planning_repas_${Date.now()}.txt`, planAsText)} className="btn-primary flex-1 justify-center" style={{ background: 'rgba(255,255,255,0.06)' }}>
                           <Download className="w-4 h-4" />Telecharger (.txt)
@@ -1003,7 +1003,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                           <div className="flex items-baseline justify-between gap-2">
                             <p className="text-xs font-bold" style={{ color: '#c0c2d8' }}>Jour {day.day}</p>
                             <p className="text-xs" style={{ color: Math.abs(day.totals.calories - day.targets.calories) <= day.targets.calories * 0.05 ? '#4de8ff' : '#e0a060' }}>
-                              {day.totals.calories} / {day.targets.calories} kcal · {day.totals.protein_g} / {day.targets.protein_g} g prot.
+                              {day.totals.calories} / {day.targets.calories} kcal, {day.totals.protein_g} / {day.targets.protein_g} g de protéines
                             </p>
                           </div>
                           <div className="h-1 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
@@ -1043,7 +1043,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                             if (items.length === 0) return null;
                             return (
                               <div key={aisle} className="pt-1.5">
-                                <p className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color: '#8083a9' }}>{aisle}</p>
+                                <p className="text-xs font-bold mb-1" style={{ color: '#8083a9' }}>{aisle}</p>
                                 {items.map(item => (
                                   <label key={item.name} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
                                     <input type="checkbox" checked={checkedItems.has(item.name)} onChange={() => toggleChecked(item.name)} />
@@ -1060,7 +1060,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                           })}
                           <div className="flex gap-2 pt-2">
                             <button onClick={() => copyToClipboard(shoppingListAsText, setCopiedList)} className="btn-primary flex-1 justify-center text-xs py-2" style={{ background: 'rgba(255,255,255,0.06)' }}>
-                              <Copy className="w-3.5 h-3.5" />{copiedList ? 'Copie !' : 'Copier la liste'}
+                              <Copy className="w-3.5 h-3.5" />{copiedList ? 'Copié' : 'Copier la liste'}
                             </button>
                             <button onClick={() => downloadText(`liste_courses_${Date.now()}.txt`, shoppingListAsText)} className="btn-primary flex-1 justify-center text-xs py-2" style={{ background: 'rgba(255,255,255,0.06)' }}>
                               <Download className="w-3.5 h-3.5" />Telecharger (.txt)
@@ -1079,10 +1079,10 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
               {subTab === 'parcourir' && (
                 <div className="space-y-4">
                   <p className="text-xs" style={{ color: '#8083a9' }}>
-                    Parcourez librement toute la base de recettes, sans generation automatique.
+                    Toute la base de recettes, à parcourir sans sélection automatique.
                   </p>
                   <input type="text" value={browseSearch} onChange={e => setBrowseSearch(e.target.value)}
-                    placeholder="Rechercher par nom ou ingredient..." className="input w-full" />
+                    placeholder="Rechercher par nom ou ingrédient" className="input w-full" />
                   <div className="grid grid-cols-2 gap-2">
                     <select value={browseCuisine} onChange={e => setBrowseCuisine(e.target.value)} className="select">
                       <option value="toutes">Toutes les cuisines</option>
@@ -1093,7 +1093,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                       {[15, 30, 45, 60, 90].map(m => <option key={m} value={m}>≤ {m} min</option>)}
                     </select>
                     <select value={browseDifficulty} onChange={e => setBrowseDifficulty(e.target.value as typeof browseDifficulty)} className="select">
-                      <option value="toutes">Toutes difficultes</option>
+                      <option value="toutes">Toutes difficultés</option>
                       <option value="facile">Facile</option>
                       <option value="moyen">Moyen</option>
                       <option value="difficile">Difficile</option>
@@ -1121,7 +1121,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                   </div>
                   <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: '#a0a2b8' }}>
                     <input type="checkbox" checked={browseRespectAllergies} onChange={e => setBrowseRespectAllergies(e.target.checked)} />
-                    Respecter mes allergies declarees
+                    Respecter mes allergies déclarées
                   </label>
 
                   <p className="text-xs font-semibold" style={{ color: '#c0c2d8' }}>{browsedRecipes.length} recette{browsedRecipes.length > 1 ? 's' : ''} trouvee{browsedRecipes.length > 1 ? 's' : ''}</p>
@@ -1139,7 +1139,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                 <div className="space-y-3">
                   {favoriteRecipes.length === 0 ? (
                     <p className="text-xs text-center py-4" style={{ color: '#8083a9' }}>
-                      Aucune recette favorite pour le moment. Cliquez sur le coeur d'une recette pour l'ajouter ici.
+                      Aucune recette favorite pour l'instant. Touche le cœur d'une recette pour l'ajouter ici.
                     </p>
                   ) : (
                     favoriteRecipes.map(r => (

@@ -11,7 +11,7 @@ export default function NutrientInfoCard() {
         <div className="flex items-center gap-2.5">
           <BookOpen className="w-5 h-5" style={{ color: '#4de8ff' }} />
           <div className="text-left">
-            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Comprendre vos macronutriments</h2>
+            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Comprendre tes macronutriments</h2>
             <p className="text-xs" style={{ color: '#8083a9' }}>À quoi correspondent calories, protéines, glucides et lipides</p>
           </div>
         </div>
@@ -28,7 +28,7 @@ export default function NutrientInfoCard() {
                   <Icon className="w-4 h-4 flex-shrink-0" style={{ color: n.couleur }} />
                   <span className="text-sm font-bold" style={{ color: n.couleur }}>{n.label}</span>
                   {n.kcalParG !== null && (
-                    <span className="text-xs" style={{ color: '#8083a9' }}>· {n.kcalParG} kcal/g</span>
+                    <span className="text-xs" style={{ color: '#8083a9' }}>{n.kcalParG} kcal par gramme</span>
                   )}
                 </div>
                 <p className="text-sm mb-1.5" style={{ color: '#a0a2b8' }}>{n.role}</p>

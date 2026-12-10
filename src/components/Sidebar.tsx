@@ -87,7 +87,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
     supabase.from('profiles').select('full_name, sport_level').eq('id', user.id).maybeSingle()
       .then(({ data }) => {
         if (annule || !data) return;
-        setProfil({ nom: data.full_name || 'Guerrier', niveau: NIVEAUX[data.sport_level] ?? '' });
+        setProfil({ nom: data.full_name || 'Mon profil', niveau: NIVEAUX[data.sport_level] ?? '' });
       });
     return () => { annule = true; };
   }, [user]);
@@ -101,7 +101,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
     setMobileOpen(false);
   };
 
-  const nom = profil?.nom ?? 'Guerrier';
+  const nom = profil?.nom ?? 'Mon profil';
 
   return (
     <>

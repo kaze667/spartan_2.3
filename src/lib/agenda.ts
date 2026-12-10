@@ -78,7 +78,7 @@ export function genererIcs({ weeks, durationWeeks, createdAt, heure, depuis = ne
         `DTSTAMP:${horodatage}`,
         `DTSTART:${dateIcs(debut)}`,
         `DTEND:${dateIcs(finSeance)}`,
-        plier(`SUMMARY:${echapper(`Spartan · ${s.session.session_type}`)}`),
+        plier(`SUMMARY:${echapper(`Spartan : ${s.session.session_type}`)}`),
         plier(`DESCRIPTION:${echapper(`Semaine ${s.weekNumber}\n${detail}`)}`),
         'END:VEVENT',
       );

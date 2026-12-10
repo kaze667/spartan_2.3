@@ -50,7 +50,7 @@ export default function HistoriqueProgrammes({ userId }: { userId: string }) {
               <p className="m-0 text-sm" style={{ color: '#c0c2d8' }}>
                 Max estimé : {c.progres.map(p => {
                   const pct = Math.round((p.apres / p.avant - 1) * 100);
-                  return `${p.exercice} ${virgule(p.avant)} → ${virgule(p.apres)} kg${pct > 0 ? ` (+${pct} %)` : ''}`;
+                  return `${p.exercice} de ${virgule(p.avant)} à ${virgule(p.apres)} kg${pct > 0 ? `, soit +${pct} %` : ''}`;
                 }).join(', ')}
               </p>
             )}

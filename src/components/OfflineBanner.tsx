@@ -16,7 +16,7 @@ export default function OfflineBanner() {
       style={{ background: 'rgba(255,160,60,0.15)', borderBottom: '1px solid rgba(255,160,60,0.35)', color: '#ffa03c' }}
     >
       <WifiOff className="w-3.5 h-3.5 flex-shrink-0" />
-      Pas de connexion — tes actions (séances, repas, mesures...) ne pourront pas s'enregistrer tant que la connexion n'est pas revenue.
+      Pas de connexion. Les séances sont gardées sur le téléphone et envoyées au retour du réseau. Repas et mesures attendront aussi le réseau.
     </div>
   );
 }

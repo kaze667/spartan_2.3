@@ -137,7 +137,7 @@ export default function ExportPage() {
       setSucces(true);
       setTimeout(() => setSucces(false), 3000);
     } catch {
-      setErreur('Erreur lors de l\'export. Réessayez.');
+      setErreur('L\'export a échoué. Réessaie.');
     } finally {
       setExporting(false);
     }
@@ -187,7 +187,7 @@ export default function ExportPage() {
             <ul className="space-y-1.5">
               {[
                 'Profil utilisateur complet',
-                'Programme d\'entraînement — ' + (programme?.duration_weeks ?? '—') + ' semaines détaillées',
+                'Programme d\'entraînement sur ' + (programme?.duration_weeks ?? '?') + ' semaines, séance par séance',
                 'Tous les exercices avec séries, reps et temps de repos',
                 'Plan nutritionnel (si disponible)',
                 'Conseils d\'entraînement personnalisés',
@@ -215,7 +215,7 @@ export default function ExportPage() {
           </button>
           {!programme && (
             <p className="text-xs text-center" style={{ color: '#8083a9' }}>
-              Créez un programme d'entraînement pour activer l'export
+              Crée un programme pour pouvoir l'exporter
             </p>
           )}
 
@@ -249,7 +249,7 @@ export default function ExportPage() {
         <div role="status" aria-live="polite" className="fixed bottom-6 right-6 flex items-center gap-3 px-5 py-3 rounded-xl shadow-lg animate-slide-up"
           style={{ background: 'rgba(0,144,192,0.90)', border: '1px solid rgba(0,200,255,0.50)', color: '#c8a060' }}>
           <CheckCircle className="w-5 h-5" style={{ color: '#c8a060' }} />
-          Export téléchargé avec succès !
+          Export téléchargé.
         </div>
       )}
     </div>

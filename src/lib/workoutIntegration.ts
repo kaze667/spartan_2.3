@@ -78,14 +78,14 @@ export function suggestNextWeight(lastWeightKg: number | null, lastRpe: number |
   if (lastRpe !== null && lastRpe !== undefined && lastRpe >= 9) {
     return {
       suggestedKg: lastWeightKg,
-      rationale: `Dernière fois : ${lastWeightKg}kg (ressenti ${lastRpe}/10, proche de l'échec) → restez sur ${lastWeightKg}kg cette fois.`,
+      rationale: `Dernière fois : ${lastWeightKg} kg, ressenti ${lastRpe}/10, proche de l'échec. Reste à ${lastWeightKg} kg cette fois.`,
     };
   }
   const suggested = Math.round((lastWeightKg + 2.5) * 2) / 2; // keep .5kg precision
-  const rpeLabel = lastRpe !== null && lastRpe !== undefined ? ` (ressenti ${lastRpe}/10)` : '';
+  const rpeLabel = lastRpe !== null && lastRpe !== undefined ? `, ressenti ${lastRpe}/10` : '';
   return {
     suggestedKg: suggested,
-    rationale: `Dernière fois : ${lastWeightKg}kg${rpeLabel} → essayez ${suggested}kg aujourd'hui.`,
+    rationale: `Dernière fois : ${lastWeightKg} kg${rpeLabel}. Essaie ${suggested} kg aujourd'hui.`,
   };
 }
 
@@ -153,7 +153,7 @@ function effortAllege(intensite?: string): string | undefined {
   const m = intensite.match(/RIR\s*(\d+)/i);
   if (!m) return intensite; // consignes explosives ou autres : inchangées
   const rir = Math.min(4, Math.max(1, parseInt(m[1], 10)) + 1);
-  return `RIR ${rir} · séance allégée : garde ${rir} répétitions en réserve, même charge ou un peu moins`;
+  return `RIR ${rir}, séance allégée. Garde ${rir} répétitions en réserve, à la même charge ou un peu moins.`;
 }
 
 export function alleger(exercises: Exercice[], maxExercices = 6): SeanceAllegee {

@@ -51,22 +51,22 @@ const POOL_MOBILITE: PoolEntry[] = [
   {
     name: 'Étirement Nuque (flexion latérale)',
     sets: 2, reps: '20s par côté', rest_seconds: 10,
-    instructions: "Nuque : penchez doucement la tête vers une épaule sans forcer, laissez le poids de la tête faire le travail, respirez profondément. Changez de côté.",
+    instructions: "Nuque : penche doucement la tête vers une épaule sans forcer, laisse le poids de la tête faire le travail, respire profondément. Change de côté.",
   },
   {
     name: 'Rotation Thoracique',
     sets: 2, reps: '8 par côté', rest_seconds: 15,
-    instructions: "À quatre pattes ou assis, une main derrière la tête, tournez le buste pour amener le coude vers le plafond en suivant le mouvement du regard, puis revenez lentement.",
+    instructions: "À quatre pattes ou assis, une main derrière la tête, tourne le buste pour amener le coude vers le plafond en suivant le mouvement du regard, puis reviens lentement.",
   },
   {
     name: 'Cat-Cow',
     sets: 1, reps: '10', rest_seconds: 15,
-    instructions: "À quatre pattes, alternez dos rond (expiration, menton vers la poitrine) et dos creux (inspiration, regard vers l'avant). Mouvement lent, synchronisé à la respiration.",
+    instructions: "À quatre pattes, alterne dos rond (expiration, menton vers la poitrine) et dos creux (inspiration, regard vers l'avant). Mouvement lent, synchronisé à la respiration.",
   },
   {
     name: 'Étirements Poitrine (mains derrière dos)',
     sets: 2, reps: '30s', rest_seconds: 15,
-    instructions: "Mains jointes derrière le dos, redressez la poitrine et remontez légèrement les bras jusqu'à sentir l'étirement à l'avant des épaules. Respiration lente.",
+    instructions: "Mains jointes derrière le dos, redresse la poitrine et remonte légèrement les bras jusqu'à sentir l'étirement à l'avant des épaules. Respiration lente.",
   },
   {
     name: 'Rotation Hanche Assise',
@@ -81,17 +81,17 @@ const POOL_MOBILITE: PoolEntry[] = [
   {
     name: 'Étirements Ischio-Jambiers (toucher orteils)',
     sets: 2, reps: '30s', rest_seconds: 15,
-    instructions: "Debout ou assis jambes tendues, penchez-vous vers l'avant depuis les hanches (dos relâché, pas de rebond) jusqu'à sentir l'étirement à l'arrière des cuisses.",
+    instructions: "Debout ou assis jambes tendues, penche-toi vers l'avant depuis les hanches (dos relâché, pas de rebond) jusqu'à sentir l'étirement à l'arrière des cuisses.",
   },
   {
     name: 'Cercles de Chevilles',
     sets: 2, reps: '10 par côté', rest_seconds: 10,
-    instructions: "Assis ou en appui, effectuez des cercles amples avec le pied dans un sens puis dans l'autre, pour mobiliser l'articulation de la cheville.",
+    instructions: "Assis ou en appui, effectue des cercles amples avec le pied dans un sens puis dans l'autre, pour mobiliser l'articulation de la cheville.",
   },
   {
     name: 'Étirements Ischio-Jambiers (sangle)',
     sets: 2, reps: '30s par jambe', rest_seconds: 20, bonus: true,
-    instructions: "Sangle d'étirement : allongé sur le dos, jambe tendue à la verticale, tirez doucement vers vous jusqu'à sentir un étirement (pas de douleur).",
+    instructions: "Sangle d'étirement : allongé sur le dos, jambe tendue à la verticale, tire doucement vers toi jusqu'à sentir un étirement (pas de douleur).",
   },
   {
     name: 'Étirements Assistés (bloc)',
@@ -101,12 +101,12 @@ const POOL_MOBILITE: PoolEntry[] = [
   {
     name: 'Auto-massage Dos (balle)',
     sets: 1, reps: '5 min', rest_seconds: 0, bonus: true,
-    instructions: "Balle de massage entre le dos et un mur ou au sol : déplacez-vous lentement pour localiser les points tendus, maintenez 20-30s sur chaque zone sensible.",
+    instructions: "Balle de massage entre le dos et un mur ou au sol : déplace-toi lentement pour localiser les points tendus, maintiens 20-30s sur chaque zone sensible.",
   },
   {
     name: 'Auto-massage Pieds (balle)',
     sets: 1, reps: '3 min', rest_seconds: 0, bonus: true,
-    instructions: "Debout ou assis, faites rouler la balle sous la voûte plantaire en appuyant modérément, environ 1min30 par pied.",
+    instructions: "Debout ou assis, fais rouler la balle sous la voûte plantaire en appuyant modérément, environ 1min30 par pied.",
   },
 ];
 
@@ -165,8 +165,14 @@ export function genererRoutineMobilite(constraints: MobilityConstraints): Routin
   const exercises = fitRoutineToDuration(compatible, constraints.dureeMinutes);
 
   return {
-    title: 'Routine quotidienne — Mobilité & Étirements',
+    title: 'Mobilité et étirements du jour',
     duration_minutes: Math.round(totalSeconds(exercises) / 60),
     exercises,
   };
+}
+/** Titre affiché d'une routine : celles enregistrées avant le changement de
+ * nom gardent l'ancien titre en base. */
+export function titreRoutine(titre: string | null | undefined): string {
+  if (!titre || titre.startsWith('Routine quotidienne')) return 'Mobilité et étirements du jour';
+  return titre;
 }

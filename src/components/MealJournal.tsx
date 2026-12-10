@@ -135,11 +135,11 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
     const calories = parseFloat(manualForm.calories);
 
     if (!name) {
-      setManualError('Indiquez le nom de l\'aliment ou du repas.');
+      setManualError('Indique le nom de l\'aliment ou du repas.');
       return;
     }
     if (!calories || calories <= 0 || calories > 10000) {
-      setManualError('Indiquez un nombre de calories valide (entre 1 et 10000).');
+      setManualError('Indique un nombre de calories entre 1 et 10 000.');
       return;
     }
 
@@ -186,7 +186,7 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
 
   const rows: { label: string; value: number; target: number; color: string }[] = [
     { label: 'Calories', value: Math.round(totals.calories), target: dailyCalories, color: '#4de8ff' },
-    { label: 'Proteines', value: Math.round(totals.protein_g), target: dailyProteinG, color: '#00c8ff' },
+    { label: 'Protéines', value: Math.round(totals.protein_g), target: dailyProteinG, color: '#00c8ff' },
     { label: 'Glucides', value: Math.round(totals.carbs_g), target: dailyCarbsG, color: '#c8a060' },
     { label: 'Lipides', value: Math.round(totals.fat_g), target: dailyFatG, color: '#e0a060' },
   ];
@@ -213,7 +213,7 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
           <BookOpen className="w-5 h-5" style={{ color: '#4de8ff' }} />
           <div className="text-left">
             <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Journal alimentaire</h2>
-            <p className="text-xs" style={{ color: '#8083a9' }}>Suivez ce que vous avez mange, jour par jour</p>
+            <p className="text-xs" style={{ color: '#8083a9' }}>Ce que tu as mangé, jour par jour</p>
           </div>
         </div>
         {expanded ? <ChevronUp className="w-5 h-5" style={{ color: '#8083a9' }} /> : <ChevronDown className="w-5 h-5" style={{ color: '#8083a9' }} />}
@@ -365,7 +365,7 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
 
               {entries.length === 0 ? (
                 <p className="text-xs text-center py-3" style={{ color: '#8083a9' }}>
-                  Aucun repas enregistre {isToday ? "aujourd'hui" : 'ce jour-la'}. Ajoutez-en depuis le generateur de recettes ci-dessous ou en saisie manuelle.
+                  Aucun repas noté {isToday ? "aujourd'hui" : 'ce jour-là'}. Ajoutes-en depuis le générateur de recettes plus bas, ou à la main.
                 </p>
               ) : (
                 <ul className="space-y-1.5">

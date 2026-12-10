@@ -78,7 +78,7 @@ export default function ProgramBuilderPage() {
   });
 
   // Config custom
-  const [nomProgramme, setNomProgramme] = useState('Mon Programme Personnalisé');
+  const [nomProgramme, setNomProgramme] = useState('Mon programme personnalisé');
   const [description, setDescription] = useState('');
   const [dureeCustom, setDureeCustom] = useState(8);
   const [discipline, setDiscipline] = useState('');
@@ -150,7 +150,7 @@ export default function ProgramBuilderPage() {
         totalExercices,
         totalSeances: perfs?.length ?? 0,
         taux,
-        recommandation: taux === 'fort' ? 'Bonne variété ! Progressez en intensité et densité.' : 'Augmentez la variété des exercices pour progresser.',
+        recommandation: taux === 'fort' ? 'Bonne variété. Tu peux maintenant augmenter les charges.' : 'Ajoute des exercices différents pour progresser.',
         versionActuelle: prog?.version ?? null,
         version: (prog?.version ?? 0) + 1,
       });
@@ -206,12 +206,12 @@ export default function ProgramBuilderPage() {
 
   const addSeance = () => {
     if (seances.length >= MAX_SEANCES) {
-      setErreur(`Choisissez au maximum ${MAX_SEANCES} séances par semaine — gardez au moins un jour de repos complet.`);
+      setErreur(`Choisis ${MAX_SEANCES} séances par semaine au maximum, pour garder au moins un jour de repos complet.`);
       return;
     }
     setErreur('');
     setSeances(prev => [...prev, {
-      day: 'Lundi', session_type: 'Nouvelle Séance', duration_minutes: 60,
+      day: 'Lundi', session_type: 'Nouvelle séance', duration_minutes: 60,
       exercises: [{ name: 'Exercice 1', sets: 3, reps: '8-10', rest_seconds: 90 }],
     }]);
   };
@@ -227,7 +227,7 @@ export default function ProgramBuilderPage() {
 
   const addExercice = (sIdx: number) => {
     setSeances(prev => prev.map((s, i) => i === sIdx
-      ? { ...s, exercises: [...s.exercises, { name: 'Nouvel Exercice', sets: 3, reps: '8-12', rest_seconds: 90 }] }
+      ? { ...s, exercises: [...s.exercises, { name: 'Nouvel exercice', sets: 3, reps: '8-12', rest_seconds: 90 }] }
       : s
     ));
   };
@@ -249,7 +249,7 @@ export default function ProgramBuilderPage() {
   const genererProgramme = async () => {
     if (!user) return;
     if (mode === 'custom' && seances.length > MAX_SEANCES) {
-      setErreur(`Choisissez au maximum ${MAX_SEANCES} séances par semaine — gardez au moins un jour de repos complet.`);
+      setErreur(`Choisis ${MAX_SEANCES} séances par semaine au maximum, pour garder au moins un jour de repos complet.`);
       return;
     }
     setSauvegarde(true);
@@ -322,7 +322,7 @@ export default function ProgramBuilderPage() {
 
         programmeData = {
           title: nomProgramme || `Programme ${discLabel}`,
-          description: description || `Programme personnalisé — ${discLabel}`,
+          description: description || `Programme personnalisé, ${discLabel}`,
           ai_notes: `Personnalisé | Discipline: ${discLabel} | Objectifs: ${objFinaux.join(', ') || '—'} | ${seances.length} séances | ${contraintesStr}`,
           weeks: semaines,
         };
@@ -380,7 +380,7 @@ export default function ProgramBuilderPage() {
       // flags — show it instead of a generic error.
       setErreur(err instanceof Error && err.message && !/fetch|network|supabase/i.test(err.message)
         ? err.message
-        : 'Erreur lors de la génération. Réessayez.');
+        : 'La génération a échoué. Réessaie.');
     } finally {
       setSauvegarde(false);
     }
@@ -404,13 +404,13 @@ export default function ProgramBuilderPage() {
         <div role="status" aria-live="polite" className="fixed bottom-6 right-6 flex items-center gap-3 px-5 py-3 rounded-xl shadow-lg animate-slide-up"
           style={{ background: 'linear-gradient(135deg, rgba(0,200,255,0.20), rgba(0,144,192,0.15))', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }}>
           <Check className="w-5 h-5" />
-          Programme créé avec succès !
+          Programme créé. Il est maintenant actif.
         </div>
       )}
 
       {/* Sélection mode */}
       <div className="flex gap-2 p-1.5 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }} role="tablist" aria-label="Mode de création du programme">
-        {([['auto', 'Génération Adaptée', Activity], ['custom', 'Création Manuelle', Zap]] as const).map(([val, lbl, Icon]) => (
+        {([['auto', 'Génération adaptée', Activity], ['custom', 'Création manuelle', Zap]] as const).map(([val, lbl, Icon]) => (
           <button key={val} role="tab" aria-selected={mode === val} onClick={() => { setMode(val); setEtape(0); }} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-bold transition-all"
             style={mode === val
               ? { background: 'linear-gradient(135deg, rgba(0,200,255,0.20), rgba(0,144,192,0.12))', border: '1px solid rgba(0,200,255,0.35)', color: '#4de8ff' }
@@ -574,7 +574,7 @@ export default function ProgramBuilderPage() {
               <label htmlFor="probleme_sante" className="stat-label mb-1 flex items-center gap-1.5">
                 <Heart className="w-3.5 h-3.5" /> Problèmes de santé ou limitations
               </label>
-              <p className="text-xs mb-1" style={{ color: '#8083a9' }}>Pré-rempli depuis votre profil si renseigné — modifiable ici.</p>
+              <p className="text-xs mb-1" style={{ color: '#8083a9' }}>Repris de ton profil, tu peux le changer ici.</p>
               <textarea id="probleme_sante" value={contraintes.problemeSante} onChange={e => { setClearanceConfirmee(false); setContraintes(c => ({ ...c, problemeSante: e.target.value.slice(0, 500) })); }}
                 placeholder="Ex: mal au dos, blessure épaule, genou fragile..."
                 rows={2} maxLength={500} className="input resize-none text-sm" />
@@ -599,9 +599,9 @@ export default function ProgramBuilderPage() {
               <><Zap className="w-5 h-5" />Générer le programme</>
             )}
           </button>
-          {!disciplineAuto && <p className="text-xs text-center" style={{ color: '#8083a9' }}>Sélectionnez une discipline pour activer la génération</p>}
+          {!disciplineAuto && <p className="text-xs text-center" style={{ color: '#8083a9' }}>Choisis une discipline pour pouvoir générer le programme</p>}
           {disciplineAuto && hasRedFlags && (
-            <p className="text-xs text-center" style={{ color: '#ff8080' }}>Génération désactivée — voir le message ci-dessus concernant ta santé</p>
+            <p className="text-xs text-center" style={{ color: '#ff8080' }}>Génération désactivée. Lis le message sur ta santé plus haut.</p>
           )}
           {disciplineAuto && !hasRedFlags && highRiskCategories.length > 0 && !clearanceConfirmee && (
             <p className="text-xs text-center" style={{ color: '#ff9a9a' }}>Coche la confirmation d'accord médical ci-dessus pour activer la génération</p>
@@ -649,7 +649,7 @@ export default function ProgramBuilderPage() {
             {/* ÉTAPE 2 */}
             {etape === 1 && (
               <div className="space-y-4">
-                <h2 className="text-sm font-bold" style={{ color: '#d8daf0' }}>Discipline &amp; Objectifs</h2>
+                <h2 className="text-sm font-bold" style={{ color: '#d8daf0' }}>Discipline et objectifs</h2>
                 <label htmlFor="discipline_custom" className="sr-only">Discipline sportive</label>
                 <select id="discipline_custom" value={discipline} onChange={e => { setDiscipline(e.target.value); setObjectifsCustom([]); }} className="select">
                   <option value="">Choisir une discipline</option>
@@ -681,7 +681,7 @@ export default function ProgramBuilderPage() {
             {etape === 2 && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold" style={{ color: '#d8daf0' }}>Séances &amp; Exercices</h2>
+                  <h2 className="text-sm font-bold" style={{ color: '#d8daf0' }}>Séances et exercices</h2>
                   <button
                     onClick={addSeance}
                     disabled={seances.length >= MAX_SEANCES}
@@ -692,7 +692,7 @@ export default function ProgramBuilderPage() {
                   </button>
                 </div>
                 <p className="text-xs" style={{ color: '#8083a9' }}>
-                  {MAX_SEANCES} séances maximum par semaine — au moins un jour de repos complet est nécessaire.
+                  {MAX_SEANCES} séances par semaine au maximum, pour garder au moins un jour de repos complet.
                 </p>
 
                 {seances.map((seance, sIdx) => {

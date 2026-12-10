@@ -27,40 +27,34 @@ export type EncouragementContext =
 
 const MESSAGES: Record<EncouragementContext, string[]> = {
   apres_seance_entrainement: [
-    "Séance dans la boîte. Ce que tu viens de faire compte, peu importe à quoi ça ressemblait aujourd'hui.",
-    'Bien joué. Chaque séance construit la suivante — tu avances, même quand ça ne se sent pas.',
-    "C'est fait, et c'est ça qui compte. Prends soin de bien récupérer maintenant.",
-    'Une de plus. Sois fier·e du temps que tu viens de te donner.',
-    "Tu l'as fait. Pas besoin que ce soit parfait pour que ça compte vraiment.",
-    'Séance terminée. Le simple fait de te présenter, encore une fois, en dit long.',
+    "Séance enregistrée. Mange et dors bien ce soir, c'est là que tu récupères.",
+    'C\'est fait. La prochaine séance partira des charges que tu viens de noter.',
+    "Séance terminée. Bois un grand verre d'eau et regarde demain comment tes muscles réagissent.",
+    'Une séance de plus dans ton historique. Les progrès se voient sur plusieurs semaines, pas sur une seule.',
+    "Séance faite, même si tout n'était pas parfait. Elle compte quand même dans ta progression.",
   ],
   apres_seance_mobilite: [
-    'Ton corps te remercie pour ce moment. Prendre soin de sa mobilité, c\'est prendre soin de tout le reste.',
-    'Petit rituel, grand effet sur le long terme. Bien joué.',
-    'Ces quelques minutes comptent plus qu\'on ne le pense — continue comme ça.',
-    'Bien joué pour ce moment pris pour toi. Ton corps en a besoin, même quand ça ne se voit pas tout de suite.',
+    'Mobilité faite. Quelques minutes par jour suffisent pour garder tes amplitudes.',
+    "Routine terminée. Des étirements réguliers apportent plus qu'une longue séance de temps en temps.",
+    'Bien joué. Refais-la demain à la même heure pour en faire une habitude.',
   ],
   streak_actif: [
-    "Cette régularité, c'est ce qui fait vraiment la différence sur la durée. Continue à ton rythme.",
-    "Tu construis quelque chose de solide, jour après jour. C'est ça, le vrai progrès.",
-    'Beau rythme. Rappelle-toi que tu peux ralentir sans tout perdre, si besoin.',
+    "Tu t'entraînes régulièrement en ce moment. C'est la régularité qui fait monter les charges.",
+    'Beau rythme. Un jour de repos fait partie du programme, il ne casse pas ta progression.',
+    'Plusieurs jours de suite. Garde une séance plus légère si tu sens la fatigue monter.',
   ],
   record_personnel: [
-    'Nouveau record personnel de régularité. Beau travail — prends un instant pour le reconnaître.',
+    "Nouveau record de régularité. Va voir dans Graphiques le chemin parcouru depuis ton début.",
   ],
   retour_apres_pause: [
-    'Content de te revoir. Une pause ne casse rien — te revoilà, et ça suffit.',
-    'Peu importe le temps passé, ce qui compte c\'est que tu sois là maintenant.',
-    "Pas besoin de rattraper quoi que ce soit. On repart simplement, à ton rythme.",
-    "La vie prend parfois le dessus, c'est normal. Bienvenue de retour.",
-    'Chaque retour compte autant que chaque départ. Content·e que tu sois là.',
+    'Content de te revoir. Les premières séances après une pause sont allégées pour reprendre sans te blesser.',
+    'Pas besoin de rattraper les séances manquées. Reprends simplement avec celle du jour.',
+    'Une pause arrive à tout le monde. Les charges reviennent vite quand on reprend.',
   ],
   general: [
-    'Petit à petit, on va loin. Continue à te montrer présent·e pour toi-même.',
-    "Le progrès n'est pas toujours visible au jour le jour — fais confiance au processus.",
-    "Tu n'as pas besoin d'être parfait·e, juste régulier·e à ta façon.",
-    'Un jour à la fois. C\'est largement suffisant.',
-    'Ce que tu fais pour toi maintenant compte, même les jours discrets.',
+    'Ta prochaine séance est prête dans le programme. Lance-la quand tu veux.',
+    'Va voir dans Graphiques ce qui a déjà bougé depuis ton début.',
+    'Note aussi tes séances courtes. Elles comptent dans ton suivi.',
   ],
 };
 

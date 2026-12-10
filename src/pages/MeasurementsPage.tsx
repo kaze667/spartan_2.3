@@ -138,7 +138,7 @@ export default function MeasurementsPage() {
     // Valider qu'au moins un champ est renseigné
     const champsRenseignes = CHAMPS_MESURE.filter(c => form[c.key]);
     if (champsRenseignes.length === 0) {
-      setErreur('Renseignez au moins une mesure.');
+      setErreur('Remplis au moins une mesure.');
       return;
     }
     // Valider les valeurs numériques
@@ -182,7 +182,7 @@ export default function MeasurementsPage() {
       setForm(FORM_VIDE);
       clearDraft(user.id);
       setAfficherForm(false);
-      setSucces(entreeExistante ? 'Mesures du jour mises à jour !' : 'Mesures enregistrées !');
+      setSucces(entreeExistante ? 'Mesures du jour mises à jour.' : 'Mesures enregistrées.');
       setTimeout(() => setSucces(''), 2500);
       await charger();
     } catch {
@@ -263,7 +263,7 @@ export default function MeasurementsPage() {
           </div>
           {!isOnline && (
             <p className="text-xs" style={{ color: '#8083a9' }}>
-              Pas de connexion — ce que tu as déjà rempli reste enregistré localement et ne sera pas perdu.
+              Pas de connexion. Ce que tu as rempli reste gardé sur ton téléphone.
             </p>
           )}
         </form>
@@ -360,7 +360,7 @@ export default function MeasurementsPage() {
         )) : (
           <div className="flex items-center gap-3 p-4 rounded-xl text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', color: '#8083a9' }}>
             <AlertCircle className="w-4 h-4" />
-            Aucune mesure enregistrée. Commencez par ajouter une prise de mesures !
+            Aucune mesure pour l'instant. Remplis le formulaire au-dessus pour la première.
           </div>
         )}
       </div>

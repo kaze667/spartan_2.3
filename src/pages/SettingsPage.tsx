@@ -86,7 +86,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>Paramètres</h1>
         <p className="mt-2" style={{ color: '#8083a9' }}>
-          Gérez votre compte et les préférences de l'application.
+          Ton compte et les réglages de l'appli.
         </p>
       </div>
 
@@ -110,7 +110,7 @@ export default function SettingsPage() {
           style={{ background: 'rgba(255,90,90,0.12)', border: '1px solid rgba(255,90,90,0.30)', color: '#ff9a9a' }}
           onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,90,90,0.20)'; }}
           onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,90,90,0.12)'; }}
-          aria-label="Se déconnecter de votre compte"
+          aria-label="Se déconnecter"
         >
           <LogOut size={20} />
           Se déconnecter

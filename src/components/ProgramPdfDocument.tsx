@@ -100,15 +100,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   statValue: { fontSize: 16, fontFamily: 'Helvetica-Bold', color: COLORS.cyan },
-  statLabel: { fontSize: 7.5, color: COLORS.muted, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.3 },
+  statLabel: { fontSize: 7.5, color: COLORS.muted, marginTop: 2 },
 
   sectionTitle: {
     fontSize: 11,
     fontFamily: 'Helvetica-Bold',
     color: COLORS.navy,
     marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
 
   cardsRow: { flexDirection: 'row', gap: 12, marginBottom: 22 },
@@ -119,7 +117,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     padding: 12,
   },
-  cardTitle: { fontSize: 8.5, fontFamily: 'Helvetica-Bold', color: COLORS.gold, textTransform: 'uppercase', marginBottom: 6, letterSpacing: 0.5 },
+  cardTitle: { fontSize: 8.5, fontFamily: 'Helvetica-Bold', color: COLORS.gold, marginBottom: 6 },
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 3 },
   cardLabel: { color: COLORS.muted },
   cardValue: { fontFamily: 'Helvetica-Bold', color: COLORS.ink },
@@ -177,13 +175,13 @@ const styles = StyleSheet.create({
   tableHeaderRow: { flexDirection: 'row', backgroundColor: COLORS.goldLight },
   tableRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: COLORS.border },
   tableRowAlt: { backgroundColor: COLORS.rowAlt },
-  th: { fontFamily: 'Helvetica-Bold', fontSize: 8, color: COLORS.gold, paddingVertical: 5, paddingHorizontal: 8, textTransform: 'uppercase' },
+  th: { fontFamily: 'Helvetica-Bold', fontSize: 8, color: COLORS.gold, paddingVertical: 5, paddingHorizontal: 8 },
   td: { fontSize: 8.5, color: COLORS.ink, paddingVertical: 5, paddingHorizontal: 8 },
   colName: { flex: 3 },
   colSets: { flex: 1, textAlign: 'center' },
   colReps: { flex: 1.4, textAlign: 'center' },
   colRest: { flex: 1, textAlign: 'center' },
-  continuTag: { color: COLORS.cyan, fontFamily: 'Helvetica-Bold', fontSize: 6.5, textTransform: 'uppercase', marginTop: 1 },
+  continuTag: { color: COLORS.cyan, fontFamily: 'Helvetica-Bold', fontSize: 6.5, marginTop: 1 },
 
   tipsBlock: {
     marginTop: 22,
@@ -212,11 +210,11 @@ const styles = StyleSheet.create({
 });
 
 const TIPS = [
-  'Respectez la progression de votre programme',
-  'Enregistrez vos charges après chaque séance',
-  'Dormez 7-9 heures pour optimiser la récupération',
-  "Hydratez-vous régulièrement (35-40 ml / kg / jour)",
-  'Ajustez le plan après 8 semaines selon vos résultats',
+  'Suis la progression du programme semaine après semaine',
+  'Note tes charges après chaque séance',
+  'Dors 7 à 9 heures par nuit pour récupérer',
+  "Bois 35 à 40 ml d'eau par kilo de poids et par jour",
+  'Ajuste le plan après 8 semaines selon tes résultats',
 ];
 
 function formatGoal(goal?: string): string {
@@ -234,7 +232,7 @@ function estContinu(reps: string): boolean {
 function Footer() {
   return (
     <View style={styles.footer} fixed>
-      <Text>Spartan — Votre programme adapté à votre discipline sportive</Text>
+      <Text>Spartan, ton programme adapté à ta discipline</Text>
       <Text render={(info: { pageNumber: number; totalPages: number }) => `${info.pageNumber} / ${info.totalPages}`} />
     </View>
   );
@@ -247,13 +245,13 @@ export default function ProgramPdfDocument({ programme, profil, planNutrition, g
   const dureeMoyenne = dureesSeances.length > 0 ? Math.round(dureesSeances.reduce((a, b) => a + b, 0) / dureesSeances.length) : null;
 
   return (
-    <Document title={`${programme.title} — Spartan`} author="Spartan">
+    <Document title={`${programme.title}, Spartan`} author="Spartan">
       {/* ── Page 1: cover — branding, profile, nutrition, program summary ── */}
       <Page size="A4" style={styles.page}>
         <View style={styles.coverHeader}>
           <View>
             <Text style={styles.brand}>SPARTAN</Text>
-            <Text style={styles.brandSub}>Votre programme personnel</Text>
+            <Text style={styles.brandSub}>Ton programme personnel</Text>
             <Text style={styles.generatedOn}>Généré le {generatedOn}</Text>
           </View>
           <Image src={cheminPublic(LOGO)} style={styles.logo} />
@@ -291,7 +289,7 @@ export default function ProgramPdfDocument({ programme, profil, planNutrition, g
         <Text style={styles.sectionTitle}>Programme d'entraînement</Text>
         <View style={styles.programMeta}>
           <Text style={styles.programTitle}>{programme.title}</Text>
-          <Text style={styles.programSub}>Version {programme.version} · {programme.duration_weeks} semaines</Text>
+          <Text style={styles.programSub}>Version {programme.version}, {programme.duration_weeks} semaines</Text>
           {programme.ai_notes && <Text style={styles.notesText}>{programme.ai_notes}</Text>}
         </View>
 
@@ -317,13 +315,13 @@ export default function ProgramPdfDocument({ programme, profil, planNutrition, g
       <Page size="A4" style={styles.page} wrap>
         {weeks.map(week => (
           <View key={week.week_number} wrap>
-            <Text style={styles.weekHeader}>Semaine {week.week_number} — {week.theme}</Text>
+            <Text style={styles.weekHeader}>Semaine {week.week_number} : {week.theme}</Text>
             {(week.sessions ?? []).map((session, si) => (
               <View key={si} style={styles.sessionBlock} wrap={false}>
                 <View style={styles.sessionHeaderRow}>
                   <View style={styles.sessionDayGroup}>
                     <Text style={styles.weekBadge}>S{week.week_number}</Text>
-                    <Text style={styles.sessionDay}>{session.day} — {session.session_type}</Text>
+                    <Text style={styles.sessionDay}>{session.day} : {session.session_type}</Text>
                   </View>
                   <Text style={styles.sessionDuration}>{session.duration_minutes} min</Text>
                 </View>
@@ -340,7 +338,7 @@ export default function ProgramPdfDocument({ programme, profil, planNutrition, g
                       <View key={ei} style={[styles.tableRow, ei % 2 === 1 ? styles.tableRowAlt : {}]}>
                         <View style={[styles.td, styles.colName]}>
                           <Text>{ex.name}</Text>
-                          {ex.intensite && <Text style={styles.continuTag}>{ex.intensite.split(' · ')[0]}</Text>}
+                          {ex.intensite && <Text style={styles.continuTag}>{ex.intensite.split(/ · |, /)[0]}</Text>}
                         </View>
                         <Text style={[styles.td, styles.colSets]}>{ex.sets}</Text>
                         <View style={[styles.td, styles.colReps, { alignItems: 'center' }]}>

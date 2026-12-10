@@ -257,7 +257,7 @@ export function ExerciseCoach({ exerciseName, size = 180 }: { exerciseName: stri
   const view: View = frontOk ? chosenView : 'side';
   if (!clip) return null;
   const hasPath = (clip.props ?? []).some(p => WEIGHT_KINDS.has(p.kind));
-  const cueText = cue.label ? (cue.seconds >= 1.6 ? `${cue.label} · ${Math.round(cue.seconds)} s` : cue.label) : '';
+  const cueText = cue.label ? (cue.seconds >= 1.6 ? `${cue.label}, ${Math.round(cue.seconds)} s` : cue.label) : '';
   const btn = (active: boolean): React.CSSProperties => ({
     minHeight: 32, padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600, cursor: 'pointer',
     border: `1px solid ${active ? '#00c8ff' : '#1f2535'}`, background: active ? 'rgba(0,200,255,0.12)' : 'transparent',
@@ -275,7 +275,7 @@ export function ExerciseCoach({ exerciseName, size = 180 }: { exerciseName: stri
         <p style={{ margin: 0, fontSize: 12, color: '#8d90ad' }}>
           <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: '#e0a64a', marginRight: 6, verticalAlign: 'middle' }} />
           {muscles.primary.map(m => MUSCLE_LABEL[m] ?? m).join(', ')}
-          {muscles.secondary.length > 0 && <span style={{ opacity: 0.7 }}> · {muscles.secondary.map(m => MUSCLE_LABEL[m] ?? m).join(', ')}</span>}
+          {muscles.secondary.length > 0 && <span style={{ opacity: 0.7 }}>, {muscles.secondary.map(m => MUSCLE_LABEL[m] ?? m).join(', ')}</span>}
         </p>
       )}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>

@@ -16,7 +16,7 @@ import type { Exercice, Seance } from './programTemplates';
 export const ex = (name: string, sets: number, reps: string, rest_seconds: number): Exercice => ({ name, sets, reps, rest_seconds });
 
 export const pushA = (): Seance => ({
-  day: 'Lundi', session_type: 'Poussée A · pecs, épaules, triceps', duration_minutes: 60,
+  day: 'Lundi', session_type: 'Poussée A : pecs, épaules, triceps', duration_minutes: 60,
   exercises: [
     ex('Développé Couché', 4, '6-8', 150),
     ex('Développé Incliné Haltères', 3, '8-10', 120),
@@ -27,7 +27,7 @@ export const pushA = (): Seance => ({
   ],
 });
 export const pullA = (): Seance => ({
-  day: 'Mardi', session_type: 'Tirage A · dos, biceps', duration_minutes: 60,
+  day: 'Mardi', session_type: 'Tirage A : dos, biceps', duration_minutes: 60,
   exercises: [
     ex('Traction Pronation', 4, '6-8', 120),
     ex('Tirage Horizontal Barre', 3, '8-10', 120),
@@ -39,7 +39,7 @@ export const pullA = (): Seance => ({
   ],
 });
 export const legsA = (): Seance => ({
-  day: 'Jeudi', session_type: 'Jambes A · quadriceps, ischios, fessiers', duration_minutes: 65,
+  day: 'Jeudi', session_type: 'Jambes A : quadriceps, ischios, fessiers', duration_minutes: 65,
   exercises: [
     ex('Squat Barre', 4, '6-8', 150),
     ex('Soulevé de Terre Roumain', 3, '8-10', 120),
@@ -50,7 +50,7 @@ export const legsA = (): Seance => ({
   ],
 });
 export const pushB = (): Seance => ({
-  day: 'Vendredi', session_type: 'Poussée B · pecs, épaules, triceps', duration_minutes: 60,
+  day: 'Vendredi', session_type: 'Poussée B : pecs, épaules, triceps', duration_minutes: 60,
   exercises: [
     ex('Développé Incliné', 4, '6-8', 150),
     ex('Développé Couché Haltères', 3, '8-12', 90),
@@ -62,7 +62,7 @@ export const pushB = (): Seance => ({
   ],
 });
 export const pullB = (): Seance => ({
-  day: 'Samedi', session_type: 'Tirage B · dos, biceps', duration_minutes: 60,
+  day: 'Samedi', session_type: 'Tirage B : dos, biceps', duration_minutes: 60,
   exercises: [
     ex('Lat Pulldown', 4, '8-10', 90),
     ex('Rowing Haltères Buste Penché', 4, '8-10', 90),
@@ -74,7 +74,7 @@ export const pullB = (): Seance => ({
   ],
 });
 export const legsB = (): Seance => ({
-  day: 'Dimanche', session_type: 'Jambes B · quadriceps, ischios, fessiers', duration_minutes: 65,
+  day: 'Dimanche', session_type: 'Jambes B : quadriceps, ischios, fessiers', duration_minutes: 65,
   exercises: [
     ex('Soulevé de Terre', 3, '5', 180),
     ex('Hack Squat Machine', 3, '8-10', 120),
@@ -240,7 +240,7 @@ export const sessionsHautBas = (): Seance[] => [hautA(), basA()];
 // professional — see the disclaimer shown next to the health-notes field.
 export const sessionsAdaptees = (): Seance[] => [
   {
-    day: 'Lundi', session_type: 'Haut du corps — Poussée', duration_minutes: 45,
+    day: 'Lundi', session_type: 'Haut du corps, poussée', duration_minutes: 45,
     exercises: [
       { name: 'Développé Épaules Assis', sets: 3, reps: '10-12', rest_seconds: 75 },
       { name: 'Développé Poitrine Assis', sets: 3, reps: '10-12', rest_seconds: 75 },
@@ -251,7 +251,7 @@ export const sessionsAdaptees = (): Seance[] => [
     ],
   },
   {
-    day: 'Mercredi', session_type: 'Haut du corps — Tirage', duration_minutes: 45,
+    day: 'Mercredi', session_type: 'Haut du corps, tirage', duration_minutes: 45,
     exercises: [
       { name: 'Rowing Assis Élastique', sets: 3, reps: '10-12', rest_seconds: 75 },
       { name: 'Traction Élastique Assise', sets: 3, reps: '10-12', rest_seconds: 75 },
@@ -411,7 +411,7 @@ export const sessionsBoxeAnglaise = (): Seance[] => [
       { name: 'Développé Militaire', sets: 3, reps: '8-10', rest_seconds: 90 },
       {
         name: 'Medicine Ball Slam', sets: 4, reps: '10', rest_seconds: 60,
-        instructions: "Frappez le sol de toutes vos forces avec la médecine ball, bras tendus au-dessus de la tête puis contraction abdominale explosive vers le bas — recrute la même chaîne que la frappe (hanches → tronc → épaules).",
+        instructions: "Frappe le sol de toutes tes forces avec la médecine ball, bras tendus au-dessus de la tête puis contraction abdominale explosive vers le bas. Ce mouvement sollicite la même chaîne que la frappe (hanches → tronc → épaules).",
         instructionsLocked: true,
       },
       { name: 'Landmine Rotation', sets: 3, reps: '10 par côté', rest_seconds: 60 },
@@ -465,12 +465,12 @@ export const sessionsBoxeThai = (): Seance[] => [
       { name: 'Hip Thrust', sets: 4, reps: '8-10', rest_seconds: 90 },
       {
         name: 'Fentes Sautées', sets: 3, reps: '8 par jambe', rest_seconds: 75,
-        instructions: "Fentes sautées explosives, alternez la jambe avant à chaque saut. Recrute la même puissance de jambe que le genou sauté (knee strike) en Muay Thaï. Chaque série compte pour les deux côtés : les 8 répétitions par jambe se font en alternant à chaque saut (8 sur chaque jambe, soit 16 sauts au total), avant de prendre le repos indiqué.",
+        instructions: "Fentes sautées explosives, alterne la jambe avant à chaque saut. Recrute la même puissance de jambe que le genou sauté (knee strike) en Muay Thaï. Chaque série compte pour les deux côtés : les 8 répétitions par jambe se font en alternant à chaque saut (8 sur chaque jambe, soit 16 sauts au total), avant de prendre le repos indiqué.",
         instructionsLocked: true,
       },
       {
         name: 'Medicine Ball Slam', sets: 4, reps: '10', rest_seconds: 60,
-        instructions: "Frappe explosive au sol, bras tendus au-dessus de la tête puis contraction abdominale — même chaîne de puissance que le coup de genou en clinch.",
+        instructions: "Frappe explosive au sol, bras tendus au-dessus de la tête puis contraction abdominale. C'est la même chaîne musculaire que le coup de genou en clinch.",
         instructionsLocked: true,
       },
       { name: 'Gainage Planche', sets: 3, reps: '45s', rest_seconds: 45 },
@@ -488,7 +488,7 @@ export const sessionsBoxeThai = (): Seance[] => [
       { name: 'Fentes Marchées', sets: 3, reps: '10 par jambe', rest_seconds: 75 },
       {
         name: 'Équilibre Unipodal', sets: 3, reps: '30s par pied', rest_seconds: 30,
-        instructions: "Restez en équilibre sur un pied, genou légèrement fléchi, tronc gainé — reproduit la stabilité nécessaire pour tenir la garde après un coup de pied haut. Chaque série compte pour les deux pieds : tenez 30 secondes sur un pied, puis enchaînez immédiatement 30 secondes sur l'autre, avant de prendre le repos indiqué.",
+        instructions: "Reste en équilibre sur un pied, genou légèrement fléchi, tronc gainé, comme pour tenir la garde après un coup de pied haut. Chaque série compte pour les deux pieds : tiens 30 secondes sur un pied, puis enchaîne immédiatement 30 secondes sur l'autre, avant de prendre le repos indiqué.",
         instructionsLocked: true,
       },
       { name: 'Mollets Debout', sets: 4, reps: '20', rest_seconds: 45 },
@@ -521,7 +521,7 @@ export const sessionsBoxeFrancaise = (): Seance[] => [
       { name: 'Fentes Profondes', sets: 3, reps: '10 par jambe', rest_seconds: 60 },
       {
         name: 'Rotation Hanche Assise', sets: 3, reps: '10 par côté', rest_seconds: 30,
-        instructions: "Assis, genou fléchi à 90°, faites tourner la hanche vers l'extérieur puis l'intérieur en gardant le buste stable — mobilité indispensable pour armer un fouetté ou un chassé haut sans se blesser. Chaque série compte pour les deux côtés : faites les 10 répétitions d'une jambe, puis enchaînez les 10 de l'autre, avant de prendre le repos indiqué.",
+        instructions: "Assis, genou fléchi à 90°, fais tourner la hanche vers l'extérieur puis l'intérieur en gardant le buste stable. Cette mobilité sert à armer un fouetté ou un chassé haut sans se blesser. Chaque série compte pour les deux côtés : fais les 10 répétitions d'une jambe, puis enchaîne les 10 de l'autre, avant de prendre le repos indiqué.",
         instructionsLocked: true,
       },
       { name: 'Étirements Ischio-Jambiers (toucher orteils)', sets: 2, reps: '30s', rest_seconds: 15 },
@@ -542,7 +542,7 @@ export const sessionsBoxeFrancaise = (): Seance[] => [
       },
       {
         name: 'Slalom Cônes', sets: 3, reps: '30s', rest_seconds: 45,
-        instructions: "Déplacements latéraux rapides entre les cônes, appuis courts et légers — reproduit le jeu de jambes d'esquive typique de la Savate.",
+        instructions: "Déplacements latéraux rapides entre les cônes, appuis courts et légers, comme dans le jeu de jambes d'esquive de la savate.",
         instructionsLocked: true,
       },
       { name: 'Russian Twist', sets: 3, reps: '15', rest_seconds: 45 },
@@ -587,7 +587,7 @@ export const sessionsKickboxing = (): Seance[] => [
       },
       {
         name: 'Medicine Ball Slam', sets: 4, reps: '10', rest_seconds: 60,
-        instructions: "Frappe explosive au sol, bras tendus au-dessus de la tête puis contraction abdominale — développe la même puissance de rotation que les coups de poing et de pied.",
+        instructions: "Frappe explosive au sol, bras tendus au-dessus de la tête puis contraction abdominale. Ce mouvement développe la puissance de rotation des coups de poing et de pied.",
         instructionsLocked: true,
       },
       { name: 'Mollets Debout', sets: 3, reps: '20', rest_seconds: 45 },

@@ -107,7 +107,7 @@ export default function ProgressPage() {
       }); // fire-and-forget, non-critical
       setForm({ weight_kg: '', body_fat_pct: '', notes: '' });
       setAfficherFormulaire(false);
-      setMessageSucces('Entrée enregistrée !');
+      setMessageSucces('Pesée enregistrée.');
       setTimeout(() => setMessageSucces(''), 2500);
       await charger();
     } catch {
@@ -267,7 +267,7 @@ export default function ProgressPage() {
         ) : (
           <div className="flex items-center gap-3 p-4 rounded-xl text-sm" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', color: '#8083a9' }}>
             <AlertCircle className="w-4 h-4" />
-            Aucun journal de poids. Ajoutez votre première entrée !
+            Aucune pesée pour l'instant. Ajoute la première avec le formulaire au-dessus.
           </div>
         )}
       </div>
