@@ -719,10 +719,10 @@ export default function ProgramBuilderPage() {
                             <input type="text" value={ex.name} onChange={e => updateExercice(sIdx, eIdx, { name: e.target.value })} placeholder="Exercice" aria-label={`Nom de l'exercice ${eIdx + 1} (séance ${sIdx + 1})`} className="input text-xs py-1.5 flex-1" maxLength={100} />
                             <input type="number" value={ex.sets} onChange={e => updateExercice(sIdx, eIdx, { sets: Math.max(1, parseInt(e.target.value) || 1) })} min="1" max="10" aria-label={`Nombre de séries pour ${ex.name || `exercice ${eIdx + 1}`}`} className="input text-xs py-1.5 w-14 text-center" />
                             <input type="text" value={ex.reps} onChange={e => updateExercice(sIdx, eIdx, { reps: e.target.value })} placeholder="Reps" aria-label={`Répétitions pour ${ex.name || `exercice ${eIdx + 1}`}`} className="input text-xs py-1.5 w-20" maxLength={20} />
-                            <button type="button" onClick={() => removeExercice(sIdx, eIdx)} className="icon-btn flex-shrink-0" style={{ color: '#40425a' }}
+                            <button type="button" onClick={() => removeExercice(sIdx, eIdx)} className="icon-btn flex-shrink-0" style={{ color: '#8d90ad' }}
                               aria-label={`Supprimer l'exercice ${ex.name || eIdx + 1}`}
                               onMouseEnter={e => (e.currentTarget.style.color = '#4de8ff')}
-                              onMouseLeave={e => (e.currentTarget.style.color = '#40425a')}>
+                              onMouseLeave={e => (e.currentTarget.style.color = '#8d90ad')}>
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
@@ -741,9 +741,9 @@ export default function ProgramBuilderPage() {
                         <Plus className="w-3.5 h-3.5" /> Exercice
                       </button>
                       {seances.length > 1 && (
-                        <button onClick={() => removeSeance(sIdx)} className="text-xs" style={{ color: '#40425a' }}
+                        <button onClick={() => removeSeance(sIdx)} className="text-xs" style={{ color: '#8d90ad' }}
                           onMouseEnter={e => (e.currentTarget.style.color = '#4de8ff')}
-                          onMouseLeave={e => (e.currentTarget.style.color = '#40425a')}>
+                          onMouseLeave={e => (e.currentTarget.style.color = '#8d90ad')}>
                           Supprimer la séance
                         </button>
                       )}

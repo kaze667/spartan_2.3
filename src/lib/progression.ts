@@ -24,6 +24,8 @@ export type Ressenti = 'facile' | 'correct' | 'dur';
 
 export interface SerieLog {
   kg: number | null;
+  /** Répétitions réellement faites (séance guidée, depuis décembre 2026). */
+  reps?: number | null;
   ressenti?: Ressenti;
 }
 
@@ -34,6 +36,8 @@ export interface SeanceLog {
   allegee?: boolean;
   rpe?: number | null;
   series?: SerieLog[];
+  /** Bas de la fourchette de répétitions visée ce jour-là. */
+  repsObjectif?: number | null;
 }
 
 export type TypeObjectif = 'premiere' | 'hausse' | 'maintien' | 'decharge' | 'reprise';
@@ -81,6 +85,9 @@ function joursEntre(a: string, b: string): number {
 function reussie(s: SeanceLog): boolean {
   if (s.completed === false) return false;
   if (s.series?.some(x => x.ressenti === 'dur')) return false;
+  // Une série sous le bas de la fourchette (6 reps pour un objectif de 8-10)
+  // veut dire que la charge était trop lourde : pas de hausse.
+  if (s.repsObjectif && s.series?.some(x => typeof x.reps === 'number' && x.reps < s.repsObjectif!)) return false;
   if (s.rpe !== null && s.rpe !== undefined && s.rpe >= 9) return false;
   return true;
 }

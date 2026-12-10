@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { TrendingUp, TrendingDown, Plus, Trash2, CircleAlert as AlertCircle, Weight, Activity } from 'lucide-react';
@@ -24,13 +25,11 @@ interface PerfRecord {
   weight_kg: number | null;
 }
 
-function confirmer(msg: string): Promise<boolean> {
-  return new Promise(resolve => resolve(window.confirm(msg)));
-}
 
 export default function ProgressPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const demanderConfirmation = useConfirm();
   const [journaux, setJournaux] = useState<JournalPoids[]>([]);
   const [premierPoids, setPremierPoids] = useState<JournalPoids | null>(null);
   const [performances, setPerformances] = useState<Performance[]>([]);
@@ -120,7 +119,7 @@ export default function ProgressPage() {
 
   const handleSupprimer = async (id: string) => {
     if (!user) return;
-    const ok = await confirmer('Supprimer cette entrée ? Cette action est irréversible.');
+    const ok = await demanderConfirmation({ message: 'Supprimer cette entrée ? Cette action est irréversible.', danger: true });
     if (!ok) return;
     try {
       const { error } = await supabase.from('progress_logs').delete().eq('id', id).eq('user_id', user.id);

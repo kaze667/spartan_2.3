@@ -115,7 +115,7 @@ export default function AchievementsPage() {
                 </div>
               </div>
               <p className="stat-label">Badges obtenus</p>
-              <p className="stat-value mt-1" style={{ color: '#4de8ff' }}>{nbObtenu}<span className="text-lg font-normal" style={{ color: '#40425a' }}>/{TOUS_BADGES.length}</span></p>
+              <p className="stat-value mt-1" style={{ color: '#4de8ff' }}>{nbObtenu}<span className="text-lg font-normal" style={{ color: '#8d90ad' }}>/{TOUS_BADGES.length}</span></p>
             </div>
             <div className="card-steel">
               <div className="flex items-center gap-3 mb-3">
@@ -124,7 +124,7 @@ export default function AchievementsPage() {
                 </div>
               </div>
               <p className="stat-label">Série actuelle</p>
-              <p className="stat-value mt-1" style={{ color: '#c8a060' }}>{streak?.current_streak || 0}<span className="text-base font-normal" style={{ color: '#40425a' }}> jours</span></p>
+              <p className="stat-value mt-1" style={{ color: '#c8a060' }}>{streak?.current_streak || 0}<span className="text-base font-normal" style={{ color: '#8d90ad' }}> jours</span></p>
             </div>
             <div className="card">
               <div className="flex items-center gap-3 mb-3">
@@ -133,7 +133,7 @@ export default function AchievementsPage() {
                 </div>
               </div>
               <p className="stat-label">Meilleure série</p>
-              <p className="stat-value mt-1" style={{ color: '#f0f2fa' }}>{streak?.longest_streak || 0}<span className="text-base font-normal" style={{ color: '#40425a' }}> jours</span></p>
+              <p className="stat-value mt-1" style={{ color: '#f0f2fa' }}>{streak?.longest_streak || 0}<span className="text-base font-normal" style={{ color: '#8d90ad' }}> jours</span></p>
             </div>
           </>
         )}
@@ -156,7 +156,7 @@ export default function AchievementsPage() {
           <div className="flex items-center gap-2 mb-3">
             <Medal className="w-4 h-4" style={{ color: '#c8a060' }} />
             <p className="text-sm font-bold" style={{ color: '#c0c2d8' }}>
-              Records personnels <span style={{ color: '#40425a' }}>({recordsPersonnels.length})</span>
+              Records personnels <span style={{ color: '#8d90ad' }}>({recordsPersonnels.length})</span>
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -165,7 +165,7 @@ export default function AchievementsPage() {
                 <Medal className="w-4 h-4 flex-shrink-0" style={{ color: '#c8a060' }} />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold truncate" style={{ color: '#d8daf0' }}>{badge.badge_name}</p>
-                  <p className="text-xs" style={{ color: '#40425a' }}>{new Date(badge.earned_at).toLocaleDateString('fr-FR')}</p>
+                  <p className="text-xs" style={{ color: '#8d90ad' }}>{new Date(badge.earned_at).toLocaleDateString('fr-FR')}</p>
                 </div>
               </div>
             ))}
@@ -194,10 +194,10 @@ export default function AchievementsPage() {
                     <Icone className="w-5 h-5" style={{ color: obtenu ? badge.couleur : '#505070' }} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold" style={{ color: obtenu ? '#d8daf0' : '#40425a' }}>{badge.nom}</p>
+                    <p className="text-sm font-bold" style={{ color: obtenu ? '#d8daf0' : '#6e7196' }}>{badge.nom}</p>
                     <p className="text-xs mt-0.5" style={{ color: obtenu ? '#a0a2b8' : '#304050' }}>{badge.description}</p>
                     {obtenu && donneeBadge && (
-                      <p className="text-xs mt-1.5" style={{ color: '#40425a' }}>
+                      <p className="text-xs mt-1.5" style={{ color: '#8d90ad' }}>
                         Obtenu le {new Date(donneeBadge.earned_at).toLocaleDateString('fr-FR')}
                       </p>
                     )}

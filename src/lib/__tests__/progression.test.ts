@@ -82,3 +82,13 @@ describe('tendance de forme', () => {
     expect(r).toEqual({ proposer: false, mauvais: 1, recents: 1 });
   });
 });
+
+describe('répétitions faites (séance guidée)', () => {
+  it('pas de hausse si une série est passée sous le bas de la fourchette', () => {
+    const base = { date: '2026-12-01', weight: 60, completed: true, repsObjectif: 8 } as const;
+    const rate: SeanceLog = { ...base, series: [{ kg: 60, reps: 10 }, { kg: 60, reps: 9 }, { kg: 60, reps: 6 }] };
+    const ok: SeanceLog = { ...base, series: [{ kg: 60, reps: 10 }, { kg: 60, reps: 9 }, { kg: 60, reps: 8 }] };
+    expect(objectifDeCharge('Développé Couché', [rate], '2026-12-04').type).not.toBe('hausse');
+    expect(objectifDeCharge('Développé Couché', [ok], '2026-12-04').type).toBe('hausse');
+  });
+});

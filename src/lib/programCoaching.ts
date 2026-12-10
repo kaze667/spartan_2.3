@@ -430,16 +430,7 @@ export function plafonnerVolume<E extends ExLike, S extends SessionLike<E>>(
       const total = s.exercises.reduce((n, e) => n + e.sets, 0);
       for (const e of s.exercises) charge.set(e, total);
     }
-    for (const muscle of depasse) {
-      const tous = out.flatMap(s => s.exercises).filter(e => reductible(e) && protege(e, muscle));
-      const ordre = (a: ExLike, b: ExLike) => (Number(estPrincipal(a)) - Number(estPrincipal(b))) || (b.sets - a.sets) || ((charge.get(b) ?? 0) - (charge.get(a) ?? 0)) || (ROLE_PRIORITY[getExerciseMeta(b.name).role] - ROLE_PRIORITY[getExerciseMeta(a.name).role]);
-      const cible = tous.filter(e => getExerciseMeta(e.name).primary.includes(muscle)).sort(ordre)[0]
-        ?? tous.filter(e => getExerciseMeta(e.name).secondary.includes(muscle)).sort(ordre)[0];
-      if (cible) {
-        cible.sets -= 1;
-        fait = true;
-        break;
-      }
+    const retirerRedondant = (muscle: VolumeMuscle, seulementRedondant: boolean): boolean => {
       // Tout est déjà au minimum de séries : on retire un accessoire entier
       // (jamais un mouvement principal, et une séance garde 4 exercices).
       // D'abord un accessoire où le muscle est principal, sinon un où il est
@@ -465,10 +456,33 @@ export function plafonnerVolume<E extends ExLike, S extends SessionLike<E>>(
         });
       }
       cands.sort((a, b) => Number(b.prim) - Number(a.prim) || b.redondance - a.redondance || b.taille - a.taille || b.prio - a.prio);
-      if (cands[0]) {
-        cands[0].s.exercises.splice(cands[0].i, 1);
+      const choix = seulementRedondant ? cands.filter(c => c.redondance > 0) : cands;
+      if (!choix[0]) return false;
+      choix[0].s.exercises.splice(choix[0].i, 1);
+      return true;
+    };
+    for (const muscle of depasse) {
+      const tous = out.flatMap(s => s.exercises).filter(e => reductible(e) && protege(e, muscle));
+      const ordre = (a: ExLike, b: ExLike) => (Number(estPrincipal(a)) - Number(estPrincipal(b))) || (b.sets - a.sets) || ((charge.get(b) ?? 0) - (charge.get(a) ?? 0)) || (ROLE_PRIORITY[getExerciseMeta(b.name).role] - ROLE_PRIORITY[getExerciseMeta(a.name).role]);
+      const choisir = (liste: ExLike[]) => liste.filter(e => getExerciseMeta(e.name).primary.includes(muscle)).sort(ordre)[0]
+        ?? liste.filter(e => getExerciseMeta(e.name).secondary.includes(muscle)).sort(ordre)[0];
+      // D'abord les exercices à plus de 3 séries. En dessous, mieux vaut
+      // retirer un exercice redondant (un 4e développé dans la même séance)
+      // que finir avec neuf exercices à 2 séries chacun.
+      const cible = choisir(tous.filter(e => e.sets > 3));
+      if (cible) {
+        cible.sets -= 1;
         fait = true;
+        break;
       }
+      if (retirerRedondant(muscle, true)) { fait = true; break; }
+      const cible2 = choisir(tous);
+      if (cible2) {
+        cible2.sets -= 1;
+        fait = true;
+        break;
+      }
+      if (retirerRedondant(muscle, false)) { fait = true; break; }
       if (fait) break;
     }
     if (!fait) break;

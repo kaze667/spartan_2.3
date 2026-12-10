@@ -1,8 +1,9 @@
+import { useConfirm } from '../context/ConfirmContext';
 import { useEffect, useState } from 'react';
 import {
   Dumbbell, LayoutDashboard, Apple, TrendingUp, Settings,
   LogOut, ChartBar as BarChart3, Ruler, Zap, Download,
-  Trophy, Menu, X, User, Layers, PlayCircle, Waves,
+  Trophy, X, User, Layers, PlayCircle, Waves, MoreHorizontal,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -46,6 +47,14 @@ const NAV_GROUPS: { titre: string | null; items: NavItem[] }[] = [
   },
 ];
 
+const BARRE_BAS: { id: View | 'plus'; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'dashboard', label: 'Accueil',   icon: LayoutDashboard },
+  { id: 'program',   label: 'Programme', icon: Dumbbell },
+  { id: 'guided',    label: 'Séance',    icon: PlayCircle },
+  { id: 'progress',  label: 'Progrès',   icon: TrendingUp },
+  { id: 'plus',      label: 'Plus',      icon: MoreHorizontal },
+];
+
 const NIVEAUX: Record<string, string> = {
   debutant: 'Débutant',
   intermediaire: 'Intermédiaire',
@@ -68,6 +77,7 @@ function Logo({ size }: { size: number }) {
 
 export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
   const { user, signOut } = useAuth();
+  const demanderConfirmation = useConfirm();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profil, setProfil] = useState<{ nom: string; niveau: string } | null>(null);
 
@@ -82,8 +92,8 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
     return () => { annule = true; };
   }, [user]);
 
-  const handleSignOut = () => {
-    if (window.confirm('Se déconnecter de Spartan ?')) signOut();
+  const handleSignOut = async () => {
+    if (await demanderConfirmation({ message: 'Se déconnecter de Spartan ?', titre: 'Déconnexion', confirmer: 'Se déconnecter' })) signOut();
   };
 
   const handleNav = (view: View) => {
@@ -97,21 +107,46 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
     <>
       {/* En-tête mobile */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-4 py-3"
-        style={{ background: 'rgba(12,14,21,0.96)', backdropFilter: 'blur(20px)', borderBottom: '1px solid #1a1f2d' }}>
+        style={{ background: 'rgba(12,14,21,0.96)', backdropFilter: 'blur(20px)', borderBottom: '1px solid #1a1f2d', paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center gap-3">
           <Logo size={32} />
           <span className="font-display" style={{ font: '800 16px Cinzel, serif', letterSpacing: '0.12em', color: '#f0f2fa' }}>SPARTAN</span>
         </div>
-        <button
-          onClick={() => setMobileOpen(!mobileOpen)}
-          className="hud-icon-btn"
-          style={{ width: 40, height: 40 }}
-          aria-label={mobileOpen ? 'Fermer le menu de navigation' : 'Ouvrir le menu de navigation'}
-          aria-expanded={mobileOpen}
-        >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        {mobileOpen && (
+          <button onClick={() => setMobileOpen(false)} className="hud-icon-btn" style={{ width: 40, height: 40 }} aria-label="Fermer le menu">
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
+
+      {/* Barre du bas (téléphone) : les écrans du quotidien à portée de pouce.
+          « Plus » ouvre le menu complet. Avant, tout passait par un menu en
+          haut à droite, la zone la plus dure à atteindre d'une main. */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-[60] flex items-stretch justify-around"
+        style={{ background: 'rgba(12,14,21,0.97)', backdropFilter: 'blur(20px)', borderTop: '1px solid #1a1f2d', paddingBottom: 'env(safe-area-inset-bottom)' }}
+        aria-label="Navigation rapide">
+        {BARRE_BAS.map(({ id, label, icon: Icon }) => {
+          const actif = id === 'plus' ? mobileOpen : activeView === id && !mobileOpen;
+          const seance = id === 'guided';
+          return (
+            <button
+              key={id}
+              onClick={() => (id === 'plus' ? setMobileOpen(o => !o) : handleNav(id))}
+              aria-current={actif && id !== 'plus' ? 'page' : undefined}
+              aria-expanded={id === 'plus' ? mobileOpen : undefined}
+              className="flex-1 flex flex-col items-center justify-center gap-1 pt-2 pb-1.5"
+              style={{ minHeight: 58, color: actif ? '#4de8ff' : '#a4a7c2' }}
+            >
+              <span className="flex items-center justify-center" style={seance
+                ? { width: 40, height: 28, borderRadius: 14, background: actif ? '#00c8ff' : '#123a48', color: actif ? '#04121a' : '#4de8ff' }
+                : undefined}>
+                <Icon className="w-5 h-5" />
+              </span>
+              <span className="text-xs font-medium leading-none">{label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {mobileOpen && (
         <div
@@ -123,7 +158,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
       )}
 
       <aside
-        className={`w-64 flex flex-col fixed md:sticky md:top-0 md:h-screen inset-y-0 left-0 z-50 transition-transform duration-300 ${
+        className={`w-64 flex flex-col fixed md:sticky md:top-0 md:h-screen inset-y-0 left-0 z-50 pb-nav md:pb-0 transition-transform duration-300 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
         style={{ background: '#0c0e15', borderRight: '1px solid #1a1f2d' }}>

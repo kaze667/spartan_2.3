@@ -1,3 +1,4 @@
+import { useToast } from '../context/ToastContext';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -70,6 +71,7 @@ function validerTaille(v: string): boolean {
 }
 
 export default function ProfileEditPage() {
+  const { showToast } = useToast();
   const { user } = useAuth();
   const [profil, setProfil] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -152,6 +154,9 @@ export default function ProfileEditPage() {
       setProfil(form as Profile);
       if (alerte) setErreur(alerte);
       setMessage('Profil mis à jour avec succès !');
+      // Le message en haut de page n'est pas visible quand on vient de cliquer
+      // sur « Enregistrer », en bas d'un long formulaire.
+      showToast('Profil enregistré', 'success');
       setTimeout(() => setMessage(''), 3000);
     } catch {
       setErreur('Erreur lors de la sauvegarde. Réessayez.');
@@ -172,7 +177,7 @@ export default function ProfileEditPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
         <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>Modifier le profil</h1>
-        <User className="w-6 h-6" style={{ color: '#40425a' }} />
+        <User className="w-6 h-6" style={{ color: '#8d90ad' }} />
       </div>
 
       {erreur && (

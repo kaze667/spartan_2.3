@@ -403,7 +403,7 @@ export default function WorkoutPage() {
           </div>
         </div>
         <div className="flex items-center gap-4">
-          <div className="text-3xl font-black" style={{ color: timerActif ? '#4de8ff' : '#40425a', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="text-3xl font-black" style={{ color: timerActif ? '#4de8ff' : '#8d90ad', fontVariantNumeric: 'tabular-nums' }}>
             {timerActif ? `${timerRestant}s` : `${timerDuree}s`}
           </div>
           <button onClick={demarrerTimer} disabled={timerActif} className="btn-steel text-sm" style={{ opacity: timerActif ? 0.5 : 1 }}>

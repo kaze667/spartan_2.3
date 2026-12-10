@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { Plus, Trash2, CircleAlert as AlertCircle, Ruler } from 'lucide-react';
@@ -70,6 +71,7 @@ function clearDraft(userId: string): void {
 export default function MeasurementsPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const demanderConfirmation = useConfirm();
   const isOnline = useOnlineStatus();
   const [mesures, setMesures] = useState<Mesure[]>([]);
   const [loading, setLoading] = useState(true);
@@ -192,7 +194,7 @@ export default function MeasurementsPage() {
 
   const handleSupprimer = async (id: string) => {
     if (!user) return;
-    const ok = window.confirm('Supprimer ces mesures ? Action irréversible.');
+    const ok = await demanderConfirmation({ message: 'Supprimer ces mesures ? Action irréversible.', danger: true });
     if (!ok) return;
     try {
       const { error } = await supabase.from('body_measurements').delete().eq('id', id).eq('user_id', user.id);
@@ -293,7 +295,7 @@ export default function MeasurementsPage() {
                   <p className="font-bold text-lg" style={{ color: couleur }}>
                     {diff > 0 ? '+' : ''}{diff.toFixed(1)} cm
                   </p>
-                  <p className="text-xs" style={{ color: '#40425a' }}>{derVal} cm actuel</p>
+                  <p className="text-xs" style={{ color: '#8d90ad' }}>{derVal} cm actuel</p>
                 </div>
               );
             }).filter(Boolean)}
@@ -331,10 +333,10 @@ export default function MeasurementsPage() {
               <p className="text-sm font-semibold" style={{ color: '#c0c2d8' }}>
                 {new Date(m.measured_at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
               </p>
-              <button onClick={() => handleSupprimer(m.id)} className="icon-btn" style={{ color: '#40425a' }}
+              <button onClick={() => handleSupprimer(m.id)} className="icon-btn" style={{ color: '#8d90ad' }}
                 aria-label={`Supprimer les mesures du ${new Date(m.measured_at).toLocaleDateString('fr-FR')}`}
                 onMouseEnter={e => (e.currentTarget.style.color = '#4de8ff')}
-                onMouseLeave={e => (e.currentTarget.style.color = '#40425a')}>
+                onMouseLeave={e => (e.currentTarget.style.color = '#8d90ad')}>
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>

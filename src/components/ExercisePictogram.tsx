@@ -272,7 +272,7 @@ export function ExerciseCoach({ exerciseName, size = 180 }: { exerciseName: stri
         {cueText}
       </p>
       {muscles && (
-        <p style={{ margin: 0, fontSize: 11, color: '#8d90ad' }}>
+        <p style={{ margin: 0, fontSize: 12, color: '#8d90ad' }}>
           <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: '#e0a64a', marginRight: 6, verticalAlign: 'middle' }} />
           {muscles.primary.map(m => MUSCLE_LABEL[m] ?? m).join(', ')}
           {muscles.secondary.length > 0 && <span style={{ opacity: 0.7 }}> · {muscles.secondary.map(m => MUSCLE_LABEL[m] ?? m).join(', ')}</span>}

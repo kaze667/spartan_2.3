@@ -328,7 +328,7 @@ export default function NutritionPage() {
         <div className="space-y-4">
           {!showForm ? (
             <div className="card text-center py-10 space-y-4">
-              <Apple className="w-12 h-12 mx-auto" style={{ color: '#40425a' }} />
+              <Apple className="w-12 h-12 mx-auto" style={{ color: '#8d90ad' }} />
               <p className="font-semibold" style={{ color: '#c0c2d8' }}>Aucun plan nutritionnel</p>
               {profilComplet ? (
                 <>

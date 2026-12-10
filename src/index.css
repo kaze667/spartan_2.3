@@ -364,7 +364,7 @@
   }
 
   .input::placeholder {
-    color: #40425a;
+    color: #6e7196;
   }
 
   .input:focus {
@@ -703,6 +703,9 @@
     transition: border-color 0.2s ease, color 0.2s ease;
   }
   .hud-icon-btn:hover:not(:disabled) { border-color: #4de8ff; color: #f0f2fa; }
+  /* Boutons +/- de la séance guidée : plus gros, on les touche avec des mains
+     moites et entre deux séries. */
+  .hud-icon-btn-lg { width: 52px; height: 52px; }
   .hud-icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
   .hud-tag {
@@ -833,4 +836,13 @@
   }
 
   .divider { background: #1a1f2d; }
+}
+
+/* Place réservée à la barre de navigation du bas sur téléphone (58 px + la
+   barre de geste de l'iPhone). */
+.pb-nav { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
+.pt-header { padding-top: calc(3.5rem + env(safe-area-inset-top)); }
+@media (min-width: 768px) {
+  .md\:pb-0.pb-nav { padding-bottom: 0; }
+  .md\:pt-0.pt-header { padding-top: 0; }
 }

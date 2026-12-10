@@ -216,7 +216,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
               <Bell className="w-3.5 h-3.5" /> Activer les notifications de rappel
             </button>
           )}
-          <p className="text-[11px] mt-2" style={{ color: '#40425a' }}>
+          <p className="text-xs mt-2" style={{ color: '#8d90ad' }}>
             Le rappel se déclenche quand l'app est ouverte après l'heure choisie et que la routine du jour n'est pas encore faite — ce n'est pas une notification poussée en arrière-plan.
           </p>
         </div>

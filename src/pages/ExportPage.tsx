@@ -143,10 +143,10 @@ export default function ExportPage() {
                 <div className="flex items-center gap-2 mb-2">
                   {item.data
                     ? <CheckCircle className="w-4 h-4" style={{ color: '#c8a060' }} />
-                    : <AlertCircle className="w-4 h-4" style={{ color: '#40425a' }} />}
+                    : <AlertCircle className="w-4 h-4" style={{ color: '#8d90ad' }} />}
                   <p className="stat-label">{item.label}</p>
                 </div>
-                <p className="text-sm font-semibold" style={{ color: item.data ? '#c0c2d8' : '#40425a' }}>
+                <p className="text-sm font-semibold" style={{ color: item.data ? '#c0c2d8' : '#6e7196' }}>
                   {item.val || 'Non disponible'}
                 </p>
               </div>

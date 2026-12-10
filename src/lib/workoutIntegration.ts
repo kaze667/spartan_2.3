@@ -175,5 +175,21 @@ export function alleger(exercises: Exercice[], maxExercices = 6): SeanceAllegee 
     intensite: effortAllege(e.intensite),
   }));
   const total = (list: Exercice[]) => list.reduce((n, e) => n + Math.max(1, e.sets), 0);
-  return { exercises: result, retires, seriesAvant: total(exercises), seriesApres: total(result) };
+  // Garder au moins un tiers du volume (seuil de maintien) : quand la séance
+  // compte beaucoup d'exercices à 2 séries, passer chacun à 1 et retirer les
+  // accessoires pouvait descendre en dessous. On rend une série aux
+  // mouvements principaux d'abord, sans dépasser leur nombre d'origine.
+  const avant = total(exercises);
+  const ordre = result
+    .map((e, i) => ({ e, i, p: getExerciseMeta(e.name).role === 'principal' ? 0 : getExerciseMeta(e.name).role === 'secondaire' ? 1 : 2 }))
+    .sort((a, b) => a.p - b.p || a.i - b.i);
+  for (let n = 0; n < 40 && total(result) * 3 < avant; n++) {
+    const cible = ordre.find(({ e }) => {
+      const origine = exercises.find(x => x.name === e.name);
+      return origine && e.sets < origine.sets - 1;
+    });
+    if (!cible) break;
+    cible.e.sets += 1;
+  }
+  return { exercises: result, retires, seriesAvant: avant, seriesApres: total(result) };
 }

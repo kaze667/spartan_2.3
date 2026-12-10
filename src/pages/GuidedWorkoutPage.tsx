@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import {
@@ -12,6 +13,7 @@ import { findTodaysSession, alleger, type TodaysSession } from '../lib/workoutIn
 import { objectifDeCharge, seriesEchauffement, conseillerAllegee, proposerDecharge, dechargeEnCours, demarrerDecharge, arreterDecharge, type Objectif, type Ressenti, type SeanceLog, type SerieEchauffement, type BilanForme, type BilanDate } from '../lib/progression';
 import { mettreEnAttente, estErreurReseau } from '../lib/offlineQueue';
 import { notifierFinRepos } from '../lib/push';
+import { useEcranAllume } from '../lib/ecranAllume';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { getExerciseMeta } from '../lib/exerciseMeta';
 import type { RoutineMobilite } from '../lib/mobilityTemplates';
@@ -134,6 +136,14 @@ function formatReps(reps: string): string {
   return reps.replace(/(\d)\s*-\s*(\d)/, '$1–$2');
 }
 
+/** Bornes d'une fourchette de répétitions (« 8-10 », « 12 », « 10 par jambe »). */
+function bornesReps(reps: string): { bas: number; haut: number } | null {
+  const m = reps.match(/(\d+)\s*(?:-|–|à)\s*(\d+)/);
+  if (m) return { bas: Number(m[1]), haut: Number(m[2]) };
+  const n = reps.match(/^\s*(\d+)(?!\s*(s|sec|min))/);
+  return n ? { bas: Number(n[1]), haut: Number(n[1]) } : null;
+}
+
 function rirCourt(intensite?: string): string | null {
   const m = intensite?.match(/RIR\s*\d+(\s*[-à]\s*\d+)?/i);
   return m ? m[0].replace(/\s+/g, ' ') : null;
@@ -144,7 +154,7 @@ function porteCharge(name: string): boolean {
   return tier === 'lourde' || tier === 'moderee';
 }
 
-interface SetFait { exerciseIndex: number; weight: number | null; ressenti?: Ressenti }
+interface SetFait { exerciseIndex: number; weight: number | null; reps?: number; ressenti?: Ressenti }
 interface DernierLog { weight: number | null; best: number | null; historique: SeanceLog[] }
 
 const CLE_REPRISE = 'spartan_guided_session_v1';
@@ -185,6 +195,7 @@ interface GuidedWorkoutPageProps {
 export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = false }: GuidedWorkoutPageProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const demanderConfirmation = useConfirm();
   const [loading, setLoading] = useState(true);
   const [todaysSession, setTodaysSession] = useState<TodaysSession | null>(null);
   const [programmeId, setProgrammeId] = useState<string | null>(null);
@@ -201,6 +212,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [flash, setFlash] = useState(false);
   const [derniers, setDerniers] = useState<Record<string, DernierLog>>({});
   const [charges, setCharges] = useState<Record<string, number | null>>({});
+  // Répétitions réellement faites sur la série en cours (par exercice).
+  const [repsFaites, setRepsFaites] = useState<Record<string, number>>({});
   const aujourdhui = new Date().toISOString().slice(0, 10);
   const [finDecharge, setFinDecharge] = useState<string | null>(() => dechargeEnCours(aujourdhui));
   const [propositionDecharge, setPropositionDecharge] = useState(false);
@@ -297,11 +310,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           for (const log of logs ?? []) {
             const w = log.weight_kg === null || log.weight_kg === undefined ? null : Number(log.weight_kg);
             const sd = (log.sets_data && typeof log.sets_data === 'object' ? log.sets_data : {}) as {
-              rpe?: number | null; completed?: boolean; allegee?: boolean; series?: { kg: number | null; ressenti?: Ressenti }[];
+              rpe?: number | null; completed?: boolean; allegee?: boolean; series?: { kg: number | null; reps?: number | null; ressenti?: Ressenti }[]; reps_objectif?: number | null;
             };
             const entree: SeanceLog = {
               date: log.training_date, weight: w, completed: typeof sd.completed === 'boolean' ? sd.completed : null,
-              allegee: !!sd.allegee, rpe: sd.rpe ?? null, series: sd.series,
+              allegee: !!sd.allegee, rpe: sd.rpe ?? null, series: sd.series, repsObjectif: sd.reps_objectif ?? null,
             };
             const existant = map[log.exercise_name];
             if (!existant) {
@@ -358,6 +371,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const currentExercise = phase ? exercises[phase.exerciseIndex] : undefined;
   const nextWork = phases.slice(phaseIndex + 1).find((p): p is Extract<Phase, { kind: 'work' }> => p.kind === 'work');
   const finished = started && phaseIndex >= phases.length;
+  useEcranAllume(started && !finished);
   const isTraining = selectedKind === 'training';
 
   const finishedMessage = useMemo(() => {
@@ -484,11 +498,14 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     const isEnteringRest = phase?.kind === 'work';
     if (phase?.kind === 'work' && valider && phase.side !== 1 && !phase.warmup) {
       const idx = phase.exerciseIndex;
-      setSetsFaits(prev => [...prev, { exerciseIndex: idx, weight: charges[exercises[idx]?.name] ?? null }]);
+      const nomEx = exercises[idx]?.name;
+      const bornes = phase.timer.kind === 'reps' && nomEx ? bornesReps(exercises[idx].reps) : null;
+      const reps = bornes ? (repsFaites[nomEx!] ?? bornes.haut) : undefined;
+      setSetsFaits(prev => [...prev, { exerciseIndex: idx, weight: charges[nomEx] ?? null, reps }]);
     }
     alert(isEnteringRest ? 'work-end' : 'rest-end');
     goToPhase(phaseIndex + 1);
-  }, [phase, phaseIndex, goToPhase, alert, charges, exercises]);
+  }, [phase, phaseIndex, goToPhase, alert, charges, exercises, repsFaites]);
 
   const markSetDone = () => {
     if (!phase || phase.kind !== 'work' || phase.timer.kind !== 'reps') return;
@@ -542,8 +559,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
       setConseilForme(false);
     }
   };
-  const handleQuit = () => {
-    if (setsFaits.length === 0 || window.confirm('Quitter la séance ? Les séries validées ne seront pas enregistrées.')) handleRestart();
+  const handleQuit = async () => {
+    if (setsFaits.length === 0 || await demanderConfirmation({ message: 'Les séries validées ne seront pas enregistrées.', titre: 'Quitter la séance ?', confirmer: 'Quitter', annuler: 'Continuer la séance', danger: true })) handleRestart();
   };
   const ajouterRepos = () => {
     setSecondsLeft(s => s + 30);
@@ -579,7 +596,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           user_id: user.id,
           exercise_name: ex.name.slice(0, 100),
           weight_kg: poids.length ? Math.max(...poids) : null,
-          sets_reps: `${sets.length}×${ex.reps}`.slice(0, 100),
+          sets_reps: (sets.every(x => x.reps !== undefined) ? `${sets.length}× ${sets.map(x => x.reps).join('/')}` : `${sets.length}×${ex.reps}`).slice(0, 100),
           training_date: date,
           notes: allegee ? 'Séance allégée' : null,
           program_id: programmeId,
@@ -591,7 +608,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             rpe: null,
             completed: sets.length >= ex.sets,
             allegee,
-            series: sets.map(x => ({ kg: x.weight, ressenti: x.ressenti ?? 'correct' })),
+            series: sets.map(x => ({ kg: x.weight, reps: x.reps ?? null, ressenti: x.ressenti ?? 'correct' })),
+            reps_objectif: bornesReps(ex.reps)?.bas ?? null,
             forme: QUESTIONS_FORME.every(q => bilan[q.cle] !== undefined) ? bilan : null,
           },
         };
@@ -934,6 +952,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const setsDeLExercice = setsFaits.filter(s => s.exerciseIndex === phase.exerciseIndex).length;
   const prochainEx = nextWork ? exercises[nextWork.exerciseIndex] : undefined;
   const echauffe = phase.kind === 'work' ? phase.warmup : undefined;
+  const bornesSerie = bornesReps(currentExercise.reps);
+  const repsSerie = bornesSerie ? (repsFaites[currentExercise.name] ?? bornesSerie.haut) : 0;
 
   const topBar = (
     <div className="flex items-center justify-between">
@@ -947,7 +967,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           <button onClick={handleQuit} className="hud-icon-btn" aria-label="Quitter la séance"><X className="w-[18px] h-[18px]" /></button>
         )}
       <div className="text-center">
-        <p className="hud-lbl" style={{ color: '#a07840', fontSize: 10 }}>{activeContent?.title}</p>
+        <p className="hud-lbl" style={{ color: '#a07840', fontSize: 12 }}>{activeContent?.title}</p>
         <p className="hud-num m-0 mt-1" style={{ fontSize: 20, color: '#f0f2fa' }}>{formatClock(elapsed)}</p>
       </div>
       <button onClick={() => setSoundOn(s => !s)} className="hud-icon-btn" aria-label={soundOn ? 'Couper le son' : 'Activer le son'} aria-pressed={!soundOn}>
@@ -1014,7 +1034,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               <ExercisePictogram exerciseName={prochainEx.name} size={56} style={{ color: '#4de8ff' }} />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="hud-lbl" style={{ color: '#4de8ff', fontSize: 10 }}>
+              <p className="hud-lbl" style={{ color: '#4de8ff', fontSize: 12 }}>
                 {nextWork.warmup ? `Échauffement ${nextWork.setNumber} sur ${nextWork.totalSets}` : nextWork.exerciseIndex === phase.exerciseIndex ? `Série ${nextWork.setNumber} sur ${nextWork.totalSets}` : 'Exercice suivant'}
               </p>
               <p className="font-display m-0 mt-1.5 truncate" style={{ fontSize: 16, fontWeight: 700, color: '#f0f2fa' }}>{prochainEx.name}</p>
@@ -1044,7 +1064,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
 
       <div className="hud-corners flex items-center justify-center" style={{ minHeight: 250, borderColor: flash ? '#00c8ff' : undefined, transition: 'border-color 0.3s' }}>
         <HudCorners />
-        <p className="hud-lbl absolute" style={{ top: 14, left: 16, color: '#4de8ff', fontSize: 10 }}>Exercice {phase.exerciseIndex + 1} / {exercises.length}</p>
+        <p className="hud-lbl absolute" style={{ top: 14, left: 16, color: '#4de8ff', fontSize: 12 }}>Exercice {phase.exerciseIndex + 1} / {exercises.length}</p>
         <div className="py-8">
           <ExerciseCoach exerciseName={currentExercise.name} size={190} />
         </div>
@@ -1090,20 +1110,20 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
 
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded p-3" style={{ background: '#10121a', border: '1px solid #1f2535' }}>
-          <p className="hud-lbl" style={{ fontSize: 10, color: echauffe ? '#e0c080' : undefined }}>{echauffe ? 'Échauffement' : phase.timer.kind === 'continuous' ? 'Round' : 'Série'}</p>
+          <p className="hud-lbl" style={{ fontSize: 12, color: echauffe ? '#e0c080' : undefined }}>{echauffe ? 'Échauffement' : phase.timer.kind === 'continuous' ? 'Round' : 'Série'}</p>
           <p className="hud-num m-0 mt-2" style={{ fontSize: 30, color: '#f0f2fa' }}>
             {phase.setNumber}<span style={{ fontSize: 18, color: '#8d90ad' }}>/{phase.totalSets}</span>
           </p>
-          {phase.side && <p className="m-0 mt-1 text-[11px]" style={{ color: '#8d90ad' }}>côté {phase.side}</p>}
+          {phase.side && <p className="m-0 mt-1 text-xs" style={{ color: '#8d90ad' }}>côté {phase.side}</p>}
         </div>
         <div className="rounded p-3" style={{ background: '#10121a', border: '1px solid #1f2535' }}>
-          <p className="hud-lbl" style={{ fontSize: 10 }}>{isTimedWork ? 'Temps' : 'Reps'}</p>
+          <p className="hud-lbl" style={{ fontSize: 12 }}>{isTimedWork ? 'Temps' : 'Reps'}</p>
           <p className="hud-num m-0 mt-2" style={{ fontSize: 30, color: isTimedWork ? '#4de8ff' : '#f0f2fa' }}>
             {isTimedWork ? formatClock(secondsLeft) : echauffe ? echauffe.reps : formatReps(currentExercise.reps)}
           </p>
         </div>
         <div className="rounded p-3" style={{ background: '#10121a', border: '1px solid #1f2535' }}>
-          <p className="hud-lbl" style={{ fontSize: 10 }}>{echauffe ? 'Charge' : 'Réserve'}</p>
+          <p className="hud-lbl" style={{ fontSize: 12 }}>{echauffe ? 'Charge' : 'Réserve'}</p>
           <p className="hud-num m-0 mt-2" style={{ fontSize: echauffe ? 26 : 30, color: echauffe ? '#e0c080' : rir ? '#4de8ff' : '#8d90ad' }}>{echauffe ? `${formatKg(echauffe.kg)} kg` : rir ?? '—'}</p>
         </div>
       </div>
@@ -1117,7 +1137,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
       {avecCharge && !echauffe && (
         <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded" style={{ border: '1px solid #3a3220', background: '#0f1119' }}>
           <div className="min-w-0">
-            <p className="hud-lbl" style={{ color: '#a07840', fontSize: 10 }}>Charge (kg)</p>
+            <p className="hud-lbl" style={{ color: '#a07840', fontSize: 12 }}>Charge (kg)</p>
             <p className="m-0 mt-1.5 text-xs" style={{ color: '#a4a7c2' }}>
               {objectifs[currentExercise.name] && !allegee
                 ? objectifs[currentExercise.name].raison
@@ -1125,17 +1145,35 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => changerCharge(currentExercise.name, -2.5)} className="hud-icon-btn" aria-label="Retirer 2,5 kg"><Minus className="w-4 h-4" /></button>
+            <button onClick={() => changerCharge(currentExercise.name, -2.5)} className="hud-icon-btn hud-icon-btn-lg" aria-label="Retirer 2,5 kg"><Minus className="w-5 h-5" /></button>
             <input
               value={formatKg(charges[currentExercise.name] ?? null)}
               onChange={e => saisirCharge(currentExercise.name, e.target.value)}
               inputMode="decimal"
+              enterKeyHint="done"
+              onFocus={e => e.currentTarget.select()}
               placeholder="0"
               aria-label="Charge en kilos"
-              className="hud-num text-center bg-transparent outline-none"
+              className="hud-num text-center bg-transparent rounded"
               style={{ width: 70, fontSize: 26, color: '#f0f2fa' }}
             />
-            <button onClick={() => changerCharge(currentExercise.name, 2.5)} className="hud-icon-btn" aria-label="Ajouter 2,5 kg"><Plus className="w-4 h-4" /></button>
+            <button onClick={() => changerCharge(currentExercise.name, 2.5)} className="hud-icon-btn hud-icon-btn-lg" aria-label="Ajouter 2,5 kg"><Plus className="w-5 h-5" /></button>
+          </div>
+        </div>
+      )}
+
+      {isRepsWork && !echauffe && isTraining && bornesSerie && (
+        <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded" style={{ border: '1px solid #1f2535', background: '#0f1119' }}>
+          <div className="min-w-0">
+            <p className="hud-lbl" style={{ fontSize: 12 }}>Répétitions faites</p>
+            <p className="m-0 mt-1.5 text-xs" style={{ color: '#a4a7c2' }}>
+              objectif {formatReps(currentExercise.reps)}{repsSerie < bornesSerie.bas ? ' : charge à baisser la prochaine fois' : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setRepsFaites(r => ({ ...r, [currentExercise.name]: Math.max(0, repsSerie - 1) }))} className="hud-icon-btn hud-icon-btn-lg" aria-label="Une répétition de moins"><Minus className="w-5 h-5" /></button>
+            <span className="hud-num text-center" style={{ width: 52, fontSize: 26, color: repsSerie < bornesSerie.bas ? '#e0a060' : '#f0f2fa' }} aria-live="polite">{repsSerie}</span>
+            <button onClick={() => setRepsFaites(r => ({ ...r, [currentExercise.name]: Math.min(99, repsSerie + 1) }))} className="hud-icon-btn hud-icon-btn-lg" aria-label="Une répétition de plus"><Plus className="w-5 h-5" /></button>
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { LogOut, User, Ban, X, Plus, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { fetchExcludedExercises, removeExcludedExercise, addExcludedExercise, type ExcludedExercise } from '../lib/exerciseFeedback';
 import { ALL_KNOWN_EXERCISE_NAMES } from '../lib/equipment';
@@ -9,6 +10,7 @@ import ReminderSettings from '../components/ReminderSettings';
 export default function SettingsPage() {
   const { user, signOut } = useAuth();
   const { showToast } = useToast();
+  const demanderConfirmation = useConfirm();
   const [excluded, setExcluded] = useState<ExcludedExercise[]>([]);
   const [loadingExcluded, setLoadingExcluded] = useState(true);
   const [removingName, setRemovingName] = useState<string | null>(null);
@@ -73,8 +75,8 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSignOut = () => {
-    if (window.confirm('Se déconnecter de Spartan ?')) {
+  const handleSignOut = async () => {
+    if (await demanderConfirmation({ message: 'Se déconnecter de Spartan ?', titre: 'Déconnexion', confirmer: 'Se déconnecter' })) {
       signOut();
     }
   };

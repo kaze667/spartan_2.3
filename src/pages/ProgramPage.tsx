@@ -334,7 +334,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
         <div className="grid grid-cols-4 gap-2">
           {stats.map(stat => (
             <div key={stat.label} className="text-center py-2 rounded" style={{ background: '#10121a' }}>
-              <p className="hud-lbl" style={{ fontSize: 9 }}>{stat.label}</p>
+              <p className="hud-lbl" style={{ fontSize: 12 }}>{stat.label}</p>
               <p className="hud-num m-0 mt-1" style={{ fontSize: 17, color: stat.c }}>{stat.val}</p>
             </div>
           ))}

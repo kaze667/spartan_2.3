@@ -173,7 +173,7 @@ function RecipePhotoBanner({ recipeId, name }: { recipeId: string; name: string 
         onError={() => setFailed(true)}
         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
       />
-      <figcaption className="absolute right-0 bottom-0 px-2 py-0.5 text-[10px]" style={{ background: 'rgba(8,9,14,0.72)', color: '#a4a7c2', borderTopLeftRadius: 4 }}>
+      <figcaption className="absolute right-0 bottom-0 px-2 py-0.5 text-xs" style={{ background: 'rgba(8,9,14,0.72)', color: '#a4a7c2', borderTopLeftRadius: 4 }}>
         <a href={photo.source} target="_blank" rel="noopener noreferrer" style={{ color: '#a4a7c2' }}>
           Photo : {photo.author} · {photo.license}
         </a>
@@ -273,7 +273,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
         <MacroPill label="Glucides" value={recipe.perServing.carbs_g} unit=" g" color="#c8a060" nutrientKey="glucides" />
         <MacroPill label="Lipides" value={recipe.perServing.fat_g} unit=" g" color="#e0a060" nutrientKey="lipides" />
       </div>
-      <p className="text-[11px] text-center mt-1.5" style={{ color: '#40425a' }}>Valeurs par portion (recette de base : {recipe.servings} portion{recipe.servings > 1 ? 's' : ''})</p>
+      <p className="text-xs text-center mt-1.5" style={{ color: '#8d90ad' }}>Valeurs par portion (recette de base : {recipe.servings} portion{recipe.servings > 1 ? 's' : ''})</p>
 
       {recommended !== undefined && recommended !== 1 && (() => {
         const m = scaleMacros(recipe, recommended);
@@ -287,10 +287,10 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
       {(recipe.allergens.length > 0 || recipe.dietTags.length > 0) && (
         <div className="flex flex-wrap gap-1 mt-2 justify-center">
           {recipe.dietTags.map(d => (
-            <span key={d} className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ background: 'rgba(0,200,255,0.08)', color: '#4de8ff' }}>{DIET_LABEL[d] ?? d}</span>
+            <span key={d} className="px-1.5 py-0.5 rounded text-xs font-medium" style={{ background: 'rgba(0,200,255,0.08)', color: '#4de8ff' }}>{DIET_LABEL[d] ?? d}</span>
           ))}
           {recipe.allergens.map(a => (
-            <span key={a} className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ background: 'rgba(200,100,0,0.10)', color: '#e0a060' }} title="Allergène présent">⚠ {ALLERGEN_LABEL[a] ?? a}</span>
+            <span key={a} className="px-1.5 py-0.5 rounded text-xs font-medium" style={{ background: 'rgba(200,100,0,0.10)', color: '#e0a060' }} title="Allergène présent">⚠ {ALLERGEN_LABEL[a] ?? a}</span>
           ))}
         </div>
       )}
@@ -347,7 +347,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
             <ol className="space-y-2">
               {recipe.steps.map((s, i) => (
                 <li key={i} className="flex gap-2 text-xs" style={{ color: '#a0a2b8' }}>
-                  <span className="flex-shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold"
+                  <span className="flex-shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold"
                     style={{ background: 'rgba(0,200,255,0.12)', color: '#4de8ff' }}>{i + 1}</span>
                   {s}
                 </li>
@@ -386,7 +386,7 @@ function RecipeCard({ recipe, portion, inventoryInfo, isSaved, onToggleSave, onL
         </div>
         {!logged && (
           <div className="flex items-center gap-2">
-            <span className="text-[11px]" style={{ color: '#8083a9' }}>Portions consommees (pour le journal)</span>
+            <span className="text-xs" style={{ color: '#8083a9' }}>Portions consommees (pour le journal)</span>
             <button onClick={() => setPortionsEaten(p => Math.max(0.25, p - 0.25))} className="icon-btn" aria-label="Moins de portions consommees">
               <Minus className="w-3 h-3" />
             </button>
@@ -827,7 +827,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                       </div>
                     );
                   })}
-                  <p className="text-[11px]" style={{ color: '#8083a9' }}>Les pourcentages seront automatiquement ramenes a un total de 100% a l'enregistrement.</p>
+                  <p className="text-xs" style={{ color: '#8083a9' }}>Les pourcentages seront automatiquement ramenes a un total de 100% a l'enregistrement.</p>
                 </div>
               </div>
 
@@ -1002,7 +1002,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                         <div key={day.day} className="space-y-2">
                           <div className="flex items-baseline justify-between gap-2">
                             <p className="text-xs font-bold" style={{ color: '#c0c2d8' }}>Jour {day.day}</p>
-                            <p className="text-[11px]" style={{ color: Math.abs(day.totals.calories - day.targets.calories) <= day.targets.calories * 0.05 ? '#4de8ff' : '#e0a060' }}>
+                            <p className="text-xs" style={{ color: Math.abs(day.totals.calories - day.targets.calories) <= day.targets.calories * 0.05 ? '#4de8ff' : '#e0a060' }}>
                               {day.totals.calories} / {day.targets.calories} kcal · {day.totals.protein_g} / {day.targets.protein_g} g prot.
                             </p>
                           </div>
@@ -1033,7 +1033,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                         <div className="p-3 rounded-xl space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
                           <div className="flex items-center justify-between mb-1 gap-2">
                             <p className="stat-label">Liste de courses ({visibleShoppingList.length} articles, {people} pers.)</p>
-                            <label className="flex items-center gap-1.5 text-[11px] cursor-pointer" style={{ color: '#8083a9' }}>
+                            <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: '#8083a9' }}>
                               <input type="checkbox" checked={hidePantry} onChange={e => setHidePantry(e.target.checked)} />
                               Masquer le placard (sel, huile, épices...)
                             </label>
@@ -1043,12 +1043,12 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                             if (items.length === 0) return null;
                             return (
                               <div key={aisle} className="pt-1.5">
-                                <p className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: '#8083a9' }}>{aisle}</p>
+                                <p className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color: '#8083a9' }}>{aisle}</p>
                                 {items.map(item => (
                                   <label key={item.name} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
                                     <input type="checkbox" checked={checkedItems.has(item.name)} onChange={() => toggleChecked(item.name)} />
                                     <span style={{
-                                      color: checkedItems.has(item.name) ? '#40425a' : '#c0c2d8',
+                                      color: checkedItems.has(item.name) ? '#6e7196' : '#c0c2d8',
                                       textDecoration: checkedItems.has(item.name) ? 'line-through' : 'none',
                                     }}>
                                       {item.name} - {item.entries.map(e => formatQuantity(e.quantity, e.unit)).join(' + ')}
@@ -1066,7 +1066,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                               <Download className="w-3.5 h-3.5" />Telecharger (.txt)
                             </button>
                           </div>
-                          <p className="text-[11px] pt-1" style={{ color: '#8083a9' }}>
+                          <p className="text-xs pt-1" style={{ color: '#8083a9' }}>
                             Quantités calculées pour les portions du planning et le nombre de personnes choisi, arrondies vers le haut.
                           </p>
                         </div>
@@ -1150,7 +1150,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                 </div>
               )}
 
-              <p className="text-[11px] flex items-center gap-1.5" style={{ color: '#40425a' }}>
+              <p className="text-xs flex items-center gap-1.5" style={{ color: '#8d90ad' }}>
                 <Flame className="w-3 h-3" />Calories et macros affichees par portion, selon la recette.
               </p>
             </>

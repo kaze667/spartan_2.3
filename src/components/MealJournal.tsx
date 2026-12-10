@@ -239,7 +239,7 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
                   <div key={r.label} className="text-center">
                     <p className="text-xs" style={{ color: '#8083a9' }}>{r.label}</p>
                     <p className="text-sm font-bold" style={{ color: r.color }}>{r.value}{r.label === 'Calories' ? '' : 'g'}</p>
-                    <p className="text-[10px]" style={{ color: '#40425a' }}>/ {Math.round(r.target)}{r.label === 'Calories' ? ' kcal' : 'g'}</p>
+                    <p className="text-xs" style={{ color: '#8d90ad' }}>/ {Math.round(r.target)}{r.label === 'Calories' ? ' kcal' : 'g'}</p>
                   </div>
                 ))}
               </div>
@@ -349,7 +349,7 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
                   </div>
 
                   {manualError && (
-                    <p className="text-[11px]" style={{ color: '#e0a060' }}>{manualError}</p>
+                    <p className="text-xs" style={{ color: '#e0a060' }}>{manualError}</p>
                   )}
 
                   <button type="submit" disabled={savingManual} className="btn-primary w-full justify-center">
@@ -377,8 +377,8 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
                       </div>
                       {pendingDeleteId === entry.id ? (
                         <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <button onClick={() => requestDelete(entry.id)} className="px-2 py-1 rounded text-[11px] font-semibold" style={{ background: 'rgba(200,100,0,0.15)', color: '#e0a060' }}>Confirmer</button>
-                          <button onClick={() => setPendingDeleteId(null)} className="px-2 py-1 rounded text-[11px]" style={{ color: '#8083a9' }}>Annuler</button>
+                          <button onClick={() => requestDelete(entry.id)} className="px-2 py-1 rounded text-xs font-semibold" style={{ background: 'rgba(200,100,0,0.15)', color: '#e0a060' }}>Confirmer</button>
+                          <button onClick={() => setPendingDeleteId(null)} className="px-2 py-1 rounded text-xs" style={{ color: '#8083a9' }}>Annuler</button>
                         </div>
                       ) : (
                         <button onClick={() => requestDelete(entry.id)} aria-label="Supprimer" className="flex-shrink-0">
@@ -403,14 +403,14 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
                           background: isSelected ? '#4de8ff' : t.calories > 0 ? 'rgba(0,200,255,0.35)' : 'rgba(255,255,255,0.06)',
                           minHeight: '4px',
                         }} />
-                        <span className="text-[9px]" style={{ color: isSelected ? '#4de8ff' : '#8083a9' }}>
+                        <span className="text-xs" style={{ color: isSelected ? '#4de8ff' : '#8083a9' }}>
                           {new Date(t.date + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'narrow' })}
                         </span>
                       </button>
                     );
                   })}
                 </div>
-                <p className="text-[11px] mt-1" style={{ color: '#40425a' }}>Ligne de reference : objectif de {Math.round(dailyCalories)} kcal/jour.</p>
+                <p className="text-xs mt-1" style={{ color: '#8d90ad' }}>Ligne de reference : objectif de {Math.round(dailyCalories)} kcal/jour.</p>
               </div>
             </>
           )}

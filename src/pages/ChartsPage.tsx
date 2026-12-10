@@ -303,7 +303,7 @@ export default function ChartsPage() {
                       {val !== null ? `${val > 0 ? '+' : ''}${stats.progression} kg` : '—'}
                     </p>
                     {enBonneVoie !== null && (
-                      <p className="text-[11px] mt-1" style={{ color: '#40425a' }}>
+                      <p className="text-xs mt-1" style={{ color: '#8d90ad' }}>
                         {enBonneVoie ? 'En ligne avec ton objectif' : 'À l\'inverse de ton objectif'}
                       </p>
                     )}
@@ -338,14 +338,14 @@ export default function ChartsPage() {
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-              <XAxis dataKey="date" stroke="#40425a" tick={{ fontSize: 11 }} />
-              <YAxis stroke="#40425a" tick={{ fontSize: 11 }} />
+              <XAxis dataKey="date" stroke="#8083a9" tick={{ fontSize: 12 }} />
+              <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} />
               <Tooltip contentStyle={tooltipStyle} />
               <Area type="monotone" dataKey="weight" name="Poids (kg)" stroke="#00c8ff" fill="url(#gradPoids)" strokeWidth={2} dot={false} />
             </AreaChart>
           </ResponsiveContainer>
         ) : (
-          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#40425a' }}>
+          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#8d90ad' }}>
             <Weight className="w-8 h-8" />
             <p className="text-sm">Aucun journal de poids sur cette période</p>
             <p className="text-xs">Ajoutez des entrées dans "Progression" pour voir le graphique</p>
@@ -377,30 +377,30 @@ export default function ChartsPage() {
           <>
             <div className="flex flex-wrap gap-3 mb-4">
               <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(160,120,64,0.08)', border: '1px solid rgba(160,120,64,0.22)' }}>
-                <p className="text-xs" style={{ color: '#40425a' }}>Record personnel</p>
+                <p className="text-xs" style={{ color: '#8d90ad' }}>Record personnel</p>
                 <p className="text-sm font-black" style={{ color: '#c8a060' }}>{progressionExercice.pr} kg</p>
               </div>
               <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(0,200,255,0.06)', border: '1px solid rgba(0,200,255,0.14)' }}>
-                <p className="text-xs" style={{ color: '#40425a' }}>1RM estimé (Epley)</p>
+                <p className="text-xs" style={{ color: '#8d90ad' }}>1RM estimé (Epley)</p>
                 <p className="text-sm font-black" style={{ color: '#4de8ff' }}>{progressionExercice.meilleur1RM} kg</p>
               </div>
             </div>
             <ResponsiveContainer width="100%" height={260}>
               <LineChart data={progressionExercice.serie}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                <XAxis dataKey="date" stroke="#40425a" tick={{ fontSize: 11 }} />
-                <YAxis stroke="#40425a" tick={{ fontSize: 11 }} domain={['dataMin - 5', 'dataMax + 5']} />
+                <XAxis dataKey="date" stroke="#8083a9" tick={{ fontSize: 12 }} />
+                <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} domain={['dataMin - 5', 'dataMax + 5']} />
                 <Tooltip contentStyle={tooltipStyle} />
-                <ReferenceLine y={progressionExercice.pr} stroke="#c8a060" strokeDasharray="4 4" label={{ value: 'PR', fill: '#c8a060', fontSize: 11, position: 'insideTopRight' }} />
+                <ReferenceLine y={progressionExercice.pr} stroke="#c8a060" strokeDasharray="4 4" label={{ value: 'PR', fill: '#c8a060', fontSize: 12, position: 'insideTopRight' }} />
                 <Line type="monotone" dataKey="poids" name="Poids (kg)" stroke="#00c8ff" strokeWidth={2} dot={{ r: 3, fill: '#00c8ff' }} />
               </LineChart>
             </ResponsiveContainer>
-            <p className="text-xs mt-2" style={{ color: '#40425a' }}>
+            <p className="text-xs mt-2" style={{ color: '#8d90ad' }}>
               Le 1RM estimé (formule d'Epley) est une approximation basée sur le poids et les répétitions ; à titre indicatif seulement.
             </p>
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#40425a' }}>
+          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#8d90ad' }}>
             <Medal className="w-8 h-8" />
             <p className="text-sm">Aucune donnée pour cet exercice sur cette période</p>
           </div>
@@ -417,14 +417,14 @@ export default function ChartsPage() {
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={donneesExercices.slice(0, 8)}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-              <XAxis dataKey="name" stroke="#40425a" tick={{ fontSize: 10 }} />
-              <YAxis stroke="#40425a" tick={{ fontSize: 11 }} />
+              <XAxis dataKey="name" stroke="#8083a9" tick={{ fontSize: 12 }} />
+              <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} />
               <Tooltip contentStyle={tooltipStyle} />
               <Bar dataKey="maxWeight" name="Charge max (kg)" fill="#00c8ff" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#40425a' }}>
+          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#8d90ad' }}>
             <Activity className="w-8 h-8" />
             <p className="text-sm">Aucun entraînement sur cette période</p>
           </div>
@@ -450,7 +450,7 @@ export default function ChartsPage() {
                 <p className="stat-label">Taux d'adherence calorique</p>
               </div>
               <p className="stat-value" style={{ color: '#c8a060' }}>{tauxAdherence !== null ? `${tauxAdherence}%` : '—'}</p>
-              <p className="text-[11px] mt-1" style={{ color: '#40425a' }}>Jours a ±15% de l'objectif</p>
+              <p className="text-xs mt-1" style={{ color: '#8d90ad' }}>Jours a ±15% de l'objectif</p>
             </div>
             <div className="card">
               <div className="flex items-center gap-2 mb-2">
@@ -479,17 +479,17 @@ export default function ChartsPage() {
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-              <XAxis dataKey="date" stroke="#40425a" tick={{ fontSize: 11 }} />
-              <YAxis stroke="#40425a" tick={{ fontSize: 11 }} />
+              <XAxis dataKey="date" stroke="#8083a9" tick={{ fontSize: 12 }} />
+              <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} />
               <Tooltip contentStyle={tooltipStyle} />
               {calorieTarget && (
-                <ReferenceLine y={calorieTarget} stroke="#c8a060" strokeDasharray="4 4" label={{ value: 'Objectif', position: 'insideTopRight', fill: '#c8a060', fontSize: 11 }} />
+                <ReferenceLine y={calorieTarget} stroke="#c8a060" strokeDasharray="4 4" label={{ value: 'Objectif', position: 'insideTopRight', fill: '#c8a060', fontSize: 12 }} />
               )}
               <Area type="monotone" dataKey="calories" name="Calories (kcal)" stroke="#4de8ff" fill="url(#gradNutrition)" strokeWidth={2} dot={false} />
             </AreaChart>
           </ResponsiveContainer>
         ) : (
-          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#40425a' }}>
+          <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#8d90ad' }}>
             <Apple className="w-8 h-8" />
             <p className="text-sm">Aucun repas enregistre sur cette periode</p>
             <p className="text-xs">Utilisez le journal alimentaire dans "Nutrition" pour voir vos tendances</p>

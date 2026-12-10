@@ -214,7 +214,7 @@ function App() {
   return (
     <div className="flex min-h-screen">
       <Sidebar activeView={activeView} onViewChange={changerVue} />
-      <main className="flex-1 overflow-auto pt-14 md:pt-0">
+      <main className="flex-1 overflow-auto pt-header md:pt-0 pb-nav md:pb-0">
         <OfflineBanner />
         <div className="p-4 sm:p-6 lg:px-9 lg:py-8 max-w-6xl mx-auto">
           <ErrorBoundary
