@@ -188,7 +188,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       const [{ data: prof }, { data: perfs }, { data: prog }, { data: planRow }, { data: repas }, { data: routine }, { data: streakRow }] = await Promise.all([
         supabase.from('profiles').select('full_name, physical_goal, weight_kg, target_weight_kg').eq('id', user.id).maybeSingle(),
         supabase.from('exercise_performances').select('exercise_name, training_date').eq('user_id', user.id),
-        supabase.from('training_programs').select('program_data, duration_weeks, created_at').eq('user_id', user.id).eq('is_active', true).maybeSingle(),
+        supabase.from('training_programs').select('program_data, duration_weeks, created_at').eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('calorie_plans').select('daily_calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('meal_log_entries').select('calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).eq('log_date', today),
         supabase.from('mobility_routines').select('enabled, routine_data, last_completed_at').eq('user_id', user.id).maybeSingle(),

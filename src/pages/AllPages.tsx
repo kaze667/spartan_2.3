@@ -375,7 +375,9 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
     setLoading(true);
     setErreur('');
     try {
-      await supabase.from('profiles').upsert({
+      // L'erreur était ignorée : sans réseau, l'écran passait à la suite
+      // alors que le profil n'était pas enregistré.
+      const { error: erreurProfil } = await supabase.from('profiles').upsert({
         id: user.id,
         full_name: form.full_name.trim().slice(0, 100),
         age: parseInt(form.age) || null,
@@ -395,6 +397,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
         sport_level: form.sport_level,
         onboarding_completed: true,
       });
+      if (erreurProfil) throw erreurProfil;
       // À part : si la colonne n'existe pas encore (migration pas lancée),
       // le reste du profil est déjà enregistré.
       if (form.weak_points.length > 0) {

@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
 
     if (r.workout_enabled && r.last_workout_notified !== date && dansFenetre(minutes, minutesDe(r.workout_time))) {
       const { data: prog } = await db.from('training_programs').select('program_data, duration_weeks, created_at')
-        .eq('user_id', userId).eq('is_active', true).maybeSingle();
+        .eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle();
       const semaines = prog?.program_data?.weeks ?? [];
       if (semaines.length) {
         const jours = Math.floor((new Date(`${date}T12:00:00Z`).getTime() - new Date(prog!.created_at).getTime()) / 86_400_000);
