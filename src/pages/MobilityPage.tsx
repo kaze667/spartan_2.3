@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { Waves, Clock, Loader as Loader2, Play, RefreshCw, Bell, BellRing, CircleCheck } from 'lucide-react';
 import { genererRoutineMobilite, type RoutineMobilite } from '../lib/mobilityTemplates';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
+import { dateLocale } from '../lib/dates';
 
 interface MobilityRow {
   id: string;
@@ -127,7 +128,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
       <div className="flex items-center justify-between">
         <h1 className="font-display m-0" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>Mobilité quotidienne</h1>
         <div className="flex items-center gap-2">
-          {estActive && row?.last_completed_at === new Date().toISOString().slice(0, 10) && (
+          {estActive && row?.last_completed_at === dateLocale() && (
             <span className="badge" style={{ color: '#4de8ff' }}>
               <CircleCheck className="w-3 h-3" /> Fait aujourd'hui
             </span>

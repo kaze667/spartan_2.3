@@ -11,7 +11,7 @@ import type { Semaine, Exercice } from '../lib/programTemplates';
 import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement, type ExerciseTimerPlan } from '../lib/programTemplates';
 import { findTodaysSession, alleger, type TodaysSession } from '../lib/workoutIntegration';
 import { objectifDeCharge, seriesEchauffement, conseillerAllegee, proposerDecharge, dechargeEnCours, demarrerDecharge, arreterDecharge, type Objectif, type Ressenti, type SeanceLog, type SerieEchauffement, type BilanForme, type BilanDate } from '../lib/progression';
-import { mettreEnAttente, estErreurReseau } from '../lib/offlineQueue';
+import { mettreEnAttente, estErreurReseau, avecIdentifiants, insererSansDoublon } from '../lib/offlineQueue';
 import { notifierFinRepos } from '../lib/push';
 import { useEcranAllume } from '../lib/ecranAllume';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
@@ -21,6 +21,7 @@ import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import { recordWorkoutAndCheckAchievements, checkPersonalRecords, formatBadgeUnlockedMessage } from '../lib/achievements';
 import ExercisePictogram, { ExerciseCoach } from '../components/ExercisePictogram';
 import { Meander, HudCorners } from '../components/Hud';
+import { dateLocale } from '../lib/dates';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GUIDED WORKOUT PLAYER (habillage HUD validé en maquette, décembre 2026)
@@ -174,7 +175,7 @@ interface Reprise {
 function lireReprise(): Reprise | null {
   try {
     const r = JSON.parse(localStorage.getItem(CLE_REPRISE) ?? 'null') as Reprise | null;
-    return r && r.date === new Date().toISOString().slice(0, 10) ? r : null;
+    return r && r.date === dateLocale() ? r : null;
   } catch {
     return null;
   }
@@ -214,7 +215,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [charges, setCharges] = useState<Record<string, number | null>>({});
   // Répétitions réellement faites sur la série en cours (par exercice).
   const [repsFaites, setRepsFaites] = useState<Record<string, number>>({});
-  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const aujourdhui = dateLocale();
   const [finDecharge, setFinDecharge] = useState<string | null>(() => dechargeEnCours(aujourdhui));
   const [propositionDecharge, setPropositionDecharge] = useState(false);
   const [allegee, setAllegee] = useState(() => initialLight || !!dechargeEnCours(aujourdhui));
@@ -272,7 +273,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
 
         // Bilans de forme des dernières semaines : trois mauvais d'affilée
         // déclenchent la proposition d'une semaine de décharge.
-        const jour = new Date().toISOString().slice(0, 10);
+        const jour = dateLocale();
         if (!dechargeEnCours(jour)) {
           const depuis = new Date();
           depuis.setDate(depuis.getDate() - 21);
@@ -280,7 +281,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             .from('exercise_performances')
             .select('training_date, sets_data')
             .eq('user_id', user.id)
-            .gte('training_date', depuis.toISOString().slice(0, 10))
+            .gte('training_date', dateLocale(depuis))
             .order('training_date', { ascending: false });
           if (cancelled) return;
           const bilans: BilanDate[] = [];
@@ -384,7 +385,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   useEffect(() => {
     if (!finished || selectedKind !== 'mobility' || !user) return;
     supabase.from('mobility_routines')
-      .update({ last_completed_at: new Date().toISOString().slice(0, 10) })
+      .update({ last_completed_at: dateLocale() })
       .eq('user_id', user.id)
       .then(() => {});
   }, [finished, selectedKind, user]);
@@ -483,7 +484,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   useEffect(() => {
     if (!started || finished || !selectedKind || startedAt === null) return;
     try {
-      const r: Reprise = { date: new Date().toISOString().slice(0, 10), kind: selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan, remplacements };
+      const r: Reprise = { date: dateLocale(), kind: selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan, remplacements };
       localStorage.setItem(CLE_REPRISE, JSON.stringify(r));
     } catch { /* stockage indisponible */ }
   }, [started, finished, selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan, remplacements]);
@@ -588,8 +589,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     }
     setEnregistrement('saving');
     try {
-      const date = new Date().toISOString().split('T')[0];
-      const lignes = [...parExercice.entries()].map(([idx, sets]) => {
+      const date = dateLocale();
+      const lignes = avecIdentifiants([...parExercice.entries()].map(([idx, sets]) => {
         const ex = exercises[idx];
         const poids = sets.map(s => s.weight).filter((w): w is number => w !== null && w > 0);
         return {
@@ -613,7 +614,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             forme: QUESTIONS_FORME.every(q => bilan[q.cle] !== undefined) ? bilan : null,
           },
         };
-      });
+      }));
 
       // Pas de réseau : la séance est gardée sur l'appareil et partira
       // toute seule au retour de la connexion (voir App.tsx).
@@ -627,7 +628,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
         garderHorsLigne();
         return;
       }
-      const { error } = await supabase.from('exercise_performances').insert(lignes);
+      const { error } = await insererSansDoublon('exercise_performances', lignes);
       if (error) {
         if (estErreurReseau(error)) { garderHorsLigne(); return; }
         throw error;
@@ -948,6 +949,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const rir = rirCourt(currentExercise.intensite);
   const avecCharge = isTraining && porteCharge(currentExercise.name);
   const dernier = derniers[currentExercise.name];
+  const derniereSeance = dernier?.historique.find(h => !h.allegee && h.series?.length);
+  const serieEnCours = phase.kind === 'work' ? phase.setNumber - 1 : -1;
   const dernierSet = setsFaits[setsFaits.length - 1];
   const setsDeLExercice = setsFaits.filter(s => s.exerciseIndex === phase.exerciseIndex).length;
   const prochainEx = nextWork ? exercises[nextWork.exerciseIndex] : undefined;
@@ -1175,6 +1178,25 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             <span className="hud-num text-center" style={{ width: 52, fontSize: 26, color: repsSerie < bornesSerie.bas ? '#e0a060' : '#f0f2fa' }} aria-live="polite">{repsSerie}</span>
             <button onClick={() => setRepsFaites(r => ({ ...r, [currentExercise.name]: Math.min(99, repsSerie + 1) }))} className="hud-icon-btn hud-icon-btn-lg" aria-label="Une répétition de plus"><Plus className="w-5 h-5" /></button>
           </div>
+        </div>
+      )}
+
+      {/* La dernière fois, série par série : on sait tout de suite quoi
+          battre sur la série en cours (elle est mise en évidence). */}
+      {isTraining && !echauffe && derniereSeance?.series && derniereSeance.series.length > 0 && (
+        <div className="px-3 py-2.5 rounded" style={{ border: '1px solid #1f2535' }}>
+          <p className="m-0 text-xs" style={{ color: '#a4a7c2' }}>
+            La dernière fois, {new Date(derniereSeance.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })}
+          </p>
+          <ol className="m-0 mt-1.5 p-0 flex flex-wrap gap-x-3 gap-y-1 list-none">
+            {derniereSeance.series.map((x, i) => (
+              <li key={i} className="hud-num text-sm"
+                style={{ color: i === serieEnCours ? '#f0f2fa' : '#8d90ad', fontWeight: i === serieEnCours ? 700 : 400 }}
+                aria-current={i === serieEnCours ? 'step' : undefined}>
+                {x.kg ? `${formatKg(x.kg)} kg` : 'PDC'}{typeof x.reps === 'number' ? ` × ${x.reps}` : ''}
+              </li>
+            ))}
+          </ol>
         </div>
       )}
 

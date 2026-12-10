@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { MealSlot } from './recipeEngine';
+import { dateLocale } from './dates';
 
 export interface MealLogEntry {
   id: string;
@@ -16,7 +17,7 @@ export interface MealLogEntry {
 }
 
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return dateLocale();
 }
 
 export async function fetchMealLogForDate(userId: string, date: string): Promise<MealLogEntry[]> {

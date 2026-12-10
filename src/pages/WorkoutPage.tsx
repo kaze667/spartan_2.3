@@ -11,6 +11,7 @@ import { todayISO } from '../lib/mealLog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import ExercisePictogram from '../components/ExercisePictogram';
+import { dateLocale } from '../lib/dates';
 
 interface LigneSeance {
   exercise_name: string;
@@ -262,7 +263,7 @@ export default function WorkoutPage() {
     setLoading(true);
     setErreur('');
     try {
-      const date = new Date().toISOString().split('T')[0];
+      const date = dateLocale();
 
       // Snapshot each exercise's best-ever weight BEFORE inserting today's
       // rows — this is the only point where "before" and "after" are still

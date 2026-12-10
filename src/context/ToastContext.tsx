@@ -3,14 +3,20 @@ import { CheckCircle2, AlertTriangle, XCircle, Info, X } from 'lucide-react';
 
 type ToastType = 'success' | 'error' | 'info' | 'warning';
 
+interface ActionToast {
+  label: string;
+  onClick: () => void;
+}
+
 interface Toast {
   id: number;
   type: ToastType;
   message: string;
+  action?: ActionToast;
 }
 
 interface ToastContextType {
-  showToast: (message: string, type?: ToastType) => void;
+  showToast: (message: string, type?: ToastType, action?: ActionToast) => void;
 }
 
 const ToastContext = createContext<ToastContextType | null>(null);
@@ -32,10 +38,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
-  const showToast = useCallback((message: string, type: ToastType = 'info') => {
+  // Avec une action (« Annuler »), le message reste plus longtemps : il faut
+  // le temps de lire et de toucher le bouton.
+  const showToast = useCallback((message: string, type: ToastType = 'info', action?: ActionToast) => {
     const id = nextId.current++;
-    setToasts(prev => [...prev, { id, type, message }]);
-    window.setTimeout(() => dismiss(id), DEFAULT_DURATION);
+    setToasts(prev => [...prev, { id, type, message, action }]);
+    window.setTimeout(() => dismiss(id), action ? 7000 : DEFAULT_DURATION);
   }, [dismiss]);
 
   return (
@@ -44,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 w-[calc(100%-2rem)] max-w-sm"
+        className="toasts fixed right-4 z-[9999] flex flex-col gap-2 w-[calc(100%-2rem)] max-w-sm"
       >
         {toasts.map(t => {
           const style = STYLES[t.type];
@@ -61,6 +69,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             >
               <Icon className="shrink-0 mt-0.5" size={18} style={{ color: style.iconColor }} />
               <p className="text-sm flex-1" style={{ color: '#d8daf0' }}>{t.message}</p>
+              {t.action && (
+                <button
+                  onClick={() => { t.action!.onClick(); dismiss(t.id); }}
+                  className="shrink-0 text-sm font-bold px-2 -my-1 rounded"
+                  style={{ color: '#4de8ff', minHeight: 32 }}
+                >
+                  {t.action.label}
+                </button>
+              )}
               <button
                 onClick={() => dismiss(t.id)}
                 aria-label="Fermer la notification"

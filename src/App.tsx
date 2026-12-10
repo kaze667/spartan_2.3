@@ -9,6 +9,7 @@ import { useToast } from './context/ToastContext';
 import { enregistrerServiceWorker } from './lib/push';
 import { viderFile } from './lib/offlineQueue';
 import { cheminPublic } from './lib/chemins';
+import { dateLocale } from './lib/dates';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const ChartsPage = lazy(() => import('./pages/ChartsPage'));
@@ -62,7 +63,7 @@ function App() {
   const [activeView, setActiveView] = useState<View>(() => {
     try {
       const r = JSON.parse(localStorage.getItem('spartan_guided_session_v1') ?? 'null');
-      return r?.date === new Date().toISOString().slice(0, 10) ? 'guided' : 'dashboard';
+      return r?.date === dateLocale() ? 'guided' : 'dashboard';
     } catch {
       return 'dashboard';
     }
@@ -130,7 +131,7 @@ function App() {
         .maybeSingle();
       if (!data?.enabled || !data.reminder_time) return;
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = dateLocale();
       if (data.last_completed_at === today) return;
 
       // Once per day per browser (sessionStorage survives refreshes within
@@ -153,6 +154,19 @@ function App() {
         tag: 'mobility-reminder',
       });
     })();
+  }, [user]);
+
+  // Fuseau horaire : les dates de l'appli suivent déjà l'heure du téléphone
+  // (donc l'endroit où l'on se trouve). Les rappels, eux, sont calculés sur
+  // le serveur avec le fuseau enregistré dans les réglages : on le met à
+  // jour à chaque ouverture s'il a changé (voyage, déménagement), sinon le
+  // rappel de 18 h arriverait à l'heure de La Réunion.
+  useEffect(() => {
+    if (!user) return;
+    const fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!fuseau) return;
+    void supabase.from('reminder_settings').update({ timezone: fuseau, updated_at: new Date().toISOString() })
+      .eq('user_id', user.id).neq('timezone', fuseau);
   }, [user]);
 
   // Service worker (hors ligne + rappels push), version publiée seulement.

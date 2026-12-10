@@ -8,7 +8,8 @@
  * Enregistré seulement en production (pas dans l'aperçu de développement),
  * pour ne pas gêner le rechargement à chaud.
  */
-const CACHE = 'spartan-v3';
+const CACHE = 'spartan-v4';
+const CACHE_API = 'spartan-api';
 // Tout est relatif à l'emplacement du service worker : il marche à la racine
 // d'un domaine comme dans un sous-dossier (GitHub Pages).
 const BASE = self.registration.scope;
@@ -21,7 +22,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== CACHE_API).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -30,7 +31,26 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // Supabase, polices, images externes : pas touchées
+
+  // Lectures de la base (programme, profil, historique) : réseau d'abord,
+  // copie gardée pour pouvoir ouvrir son programme sans réseau. Vidé à la
+  // déconnexion (AuthContext).
+  if (url.hostname.endsWith('.supabase.co') && url.pathname.startsWith('/rest/v1/')) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copie = res.clone();
+            caches.open(CACHE_API).then((c) => c.put(req, copie));
+          }
+          return res;
+        })
+        .catch(() => caches.open(CACHE_API).then((c) => c.match(req, { ignoreVary: true })).then((hit) => hit || Response.error()))
+    );
+    return;
+  }
+
+  if (url.origin !== self.location.origin) return; // polices, images externes : pas touchées
 
   if (req.mode === 'navigate') {
     event.respondWith(

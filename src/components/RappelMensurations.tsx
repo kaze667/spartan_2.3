@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Ruler, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { dateLocale } from '../lib/dates';
 
 // Rappel de reprendre ses mensurations toutes les 4 semaines : c'est ce qui
 // garde à jour les suggestions de points faibles et le suivi de progression.
@@ -18,7 +19,7 @@ export default function RappelMensurations({ userId, onOuvrir }: { userId: strin
   const [masque, setMasque] = useState(() => {
     try {
       const jusqua = localStorage.getItem(CLE_MASQUE);
-      return !!jusqua && jusqua >= new Date().toISOString().slice(0, 10);
+      return !!jusqua && jusqua >= dateLocale();
     } catch { return false; }
   });
 
@@ -37,7 +38,7 @@ export default function RappelMensurations({ userId, onOuvrir }: { userId: strin
   const plusTard = () => {
     const d = new Date();
     d.setDate(d.getDate() + 7);
-    try { localStorage.setItem(CLE_MASQUE, d.toISOString().slice(0, 10)); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem(CLE_MASQUE, dateLocale(d)); } catch { /* stockage indisponible */ }
     setMasque(true);
   };
 

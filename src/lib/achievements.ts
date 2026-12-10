@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { StreakInfo } from './encouragement';
+import { dateLocale } from './dates';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ACHIEVEMENT ENGINE
@@ -75,7 +76,7 @@ export function diffInDays(a: string, b: string): number {
 // days increment the streak; a gap of more than one day resets it to 1;
 // logging again on the same day the streak was already counted is a no-op.
 async function updateStreak(userId: string): Promise<StreakInfo | null> {
-  const today = new Date().toISOString().split('T')[0];
+  const today = dateLocale();
   const { data: existing } = await supabase.from('workout_streaks').select('*').eq('user_id', userId).maybeSingle();
 
   if (!existing) {

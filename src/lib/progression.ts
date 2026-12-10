@@ -1,4 +1,5 @@
 import { getExerciseMeta } from './exerciseMeta';
+import { dateLocale, ajouterJours } from './dates';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SURCHARGE PROGRESSIVE AUTOMATIQUE
@@ -92,7 +93,7 @@ function reussie(s: SeanceLog): boolean {
   return true;
 }
 
-export function objectifDeCharge(name: string, historique: SeanceLog[], aujourdhui = new Date().toISOString().slice(0, 10), sexe?: string | null): Objectif {
+export function objectifDeCharge(name: string, historique: SeanceLog[], aujourdhui = dateLocale(), sexe?: string | null): Objectif {
   const palier = palierDeCharge(name, sexe);
   const valides = historique
     .filter(s => s.weight !== null && s.weight !== undefined && s.weight > 0 && !s.allegee)
@@ -172,10 +173,9 @@ export interface BilanDate { date: string; bilan: BilanForme }
 export const DUREE_DECHARGE_JOURS = 7;
 
 export function proposerDecharge(bilans: BilanDate[], aujourdhui: string): { proposer: boolean; mauvais: number; recents: number } {
-  const limite = new Date(aujourdhui);
-  limite.setDate(limite.getDate() - 14);
+  const limite = ajouterJours(aujourdhui, -14);
   const parDate = new Map<string, BilanForme>();
-  for (const b of bilans) if (new Date(b.date) >= limite && !parDate.has(b.date)) parDate.set(b.date, b.bilan);
+  for (const b of bilans) if (b.date.slice(0, 10) >= limite && !parDate.has(b.date)) parDate.set(b.date, b.bilan);
   const derniers = [...parDate.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 3);
   const mauvais = derniers.filter(([, b]) => conseillerAllegee(b)).length;
   return { proposer: derniers.length >= 3 && mauvais === 3, mauvais, recents: derniers.length };
@@ -194,9 +194,7 @@ export function dechargeEnCours(aujourdhui: string): string | null {
 }
 
 export function demarrerDecharge(aujourdhui: string): string {
-  const fin = new Date(aujourdhui);
-  fin.setDate(fin.getDate() + DUREE_DECHARGE_JOURS - 1);
-  const iso = fin.toISOString().slice(0, 10);
+  const iso = ajouterJours(aujourdhui, DUREE_DECHARGE_JOURS - 1);
   try { localStorage.setItem(CLE_DECHARGE, iso); } catch { /* stockage indisponible : la décharge vaut pour cette séance */ }
   return iso;
 }

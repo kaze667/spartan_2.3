@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, LineChart, Line, ReferenceLine } from 'recharts';
 import { TrendingUp, CircleAlert as AlertCircle, Weight, Activity, Medal, Apple, Target, Flame } from 'lucide-react';
+import { dateLocale } from '../lib/dates';
 
 type PlageTemps = 'semaine' | 'mois' | 'tout';
 
@@ -16,6 +17,7 @@ interface ExercisePerformanceEntry {
   weight_kg: number | null;
   training_date: string;
   sets_reps: string | null;
+  sets_data?: { series?: { kg: number | null; reps?: number | null }[] } | null;
 }
 
 interface NutritionLogEntry {
@@ -60,12 +62,12 @@ export default function ChartsPage() {
     setErreur('');
     const plageActuelle = PLAGES.find(p => p.val === plage);
     const dateStr = plageActuelle && plageActuelle.jours !== null
-      ? (() => { const d = new Date(); d.setDate(d.getDate() - plageActuelle.jours!); return d.toISOString().split('T')[0]; })()
+      ? (() => { const d = new Date(); d.setDate(d.getDate() - plageActuelle.jours!); return dateLocale(d); })()
       : null;
 
     try {
       const poidsQuery = supabase.from('progress_logs').select('logged_at, weight_kg').eq('user_id', user.id).order('logged_at', { ascending: true });
-      const perfsQuery = supabase.from('exercise_performances').select('exercise_name, weight_kg, training_date, sets_reps').eq('user_id', user.id).order('training_date', { ascending: true });
+      const perfsQuery = supabase.from('exercise_performances').select('exercise_name, weight_kg, training_date, sets_reps, sets_data').eq('user_id', user.id).order('training_date', { ascending: true });
       const nutritionQuery = supabase.from('meal_log_entries').select('log_date, calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).order('log_date', { ascending: true });
       const planQuery = supabase.from('calorie_plans').select('daily_calories').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
       const profilQuery = supabase.from('profiles').select('physical_goal, target_weight_kg, weight_kg').eq('id', user.id).maybeSingle();
@@ -171,26 +173,41 @@ export default function ChartsPage() {
 
   // Epley formula — the most common estimated-1RM formula, reasonably
   // accurate in the 1-10 rep range typical of strength training logs.
+  // Au-delà de 12 répétitions la formule surestime nettement : on plafonne.
   const estimer1RM = (weight: number, reps: number | null): number => {
     if (reps === null || reps <= 1) return weight;
-    return Math.round(weight * (1 + reps / 30) * 10) / 10;
+    return Math.round(weight * (1 + Math.min(reps, 12) / 30) * 10) / 10;
   };
 
   const progressionExercice = useMemo(() => {
-    if (!exerciceChoisi) return { serie: [], pr: 0, meilleur1RM: 0 };
+    if (!exerciceChoisi) return { serie: [], pr: 0, meilleur1RM: 0, nbRecords: 0 };
+    let meilleurJusquIci = 0;
+    let nbRecords = 0;
     const entries = perfsRaw
       .filter(p => p.exercise_name === exerciceChoisi && p.weight_kg !== null)
-      .map(p => {
-        const reps = extraireReps(p.sets_reps);
+      .map((p, i) => {
+        // Séances guidées : charge et répétitions réelles de chaque série,
+        // on garde la meilleure estimation de la séance. Sinon, la charge
+        // du jour avec les répétitions notées.
+        const series = (p.sets_data?.series ?? []).filter(x => x.kg && typeof x.reps === 'number' && x.reps > 0);
+        const estimation1RM = series.length
+          ? Math.max(...series.map(x => estimer1RM(x.kg as number, x.reps as number)))
+          : estimer1RM(p.weight_kg as number, extraireReps(p.sets_reps));
+        // Un record = meilleure estimation jamais atteinte jusque-là (la
+        // toute première séance ne compte pas : rien à battre).
+        const record = i > 0 && estimation1RM > meilleurJusquIci;
+        if (record) nbRecords++;
+        meilleurJusquIci = Math.max(meilleurJusquIci, estimation1RM);
         return {
-          date: new Date(p.training_date).toLocaleDateString('fr-FR', { month: 'short', day: 'numeric' }),
+          date: new Date(p.training_date + 'T12:00:00').toLocaleDateString('fr-FR', { month: 'short', day: 'numeric' }),
           poids: p.weight_kg as number,
-          estimation1RM: estimer1RM(p.weight_kg as number, reps),
+          estimation1RM,
+          record,
         };
       });
     const pr = entries.reduce((max, e) => Math.max(max, e.poids), 0);
     const meilleur1RM = entries.reduce((max, e) => Math.max(max, e.estimation1RM), 0);
-    return { serie: entries, pr, meilleur1RM };
+    return { serie: entries, pr, meilleur1RM, nbRecords };
   }, [exerciceChoisi, perfsRaw]);
 
   // What direction of weight change actually serves this person's goal —
@@ -381,8 +398,12 @@ export default function ChartsPage() {
                 <p className="text-sm font-black" style={{ color: '#c8a060' }}>{progressionExercice.pr} kg</p>
               </div>
               <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(0,200,255,0.06)', border: '1px solid rgba(0,200,255,0.14)' }}>
-                <p className="text-xs" style={{ color: '#8d90ad' }}>1RM estimé (Epley)</p>
+                <p className="text-xs" style={{ color: '#8d90ad' }}>Max estimé sur 1 répétition</p>
                 <p className="text-sm font-black" style={{ color: '#4de8ff' }}>{progressionExercice.meilleur1RM} kg</p>
+              </div>
+              <div className="px-3 py-2 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid #1f2535' }}>
+                <p className="text-xs" style={{ color: '#8d90ad' }}>Records battus</p>
+                <p className="text-sm font-black" style={{ color: '#d8daf0' }}>{progressionExercice.nbRecords}</p>
               </div>
             </div>
             <ResponsiveContainer width="100%" height={260}>
@@ -392,11 +413,18 @@ export default function ChartsPage() {
                 <YAxis stroke="#8083a9" tick={{ fontSize: 12 }} domain={['dataMin - 5', 'dataMax + 5']} />
                 <Tooltip contentStyle={tooltipStyle} />
                 <ReferenceLine y={progressionExercice.pr} stroke="#c8a060" strokeDasharray="4 4" label={{ value: 'PR', fill: '#c8a060', fontSize: 12, position: 'insideTopRight' }} />
-                <Line type="monotone" dataKey="poids" name="Poids (kg)" stroke="#00c8ff" strokeWidth={2} dot={{ r: 3, fill: '#00c8ff' }} />
+                <Line type="monotone" dataKey="poids" name="Charge (kg)" stroke="#8083a9" strokeWidth={1.5} dot={{ r: 2, fill: '#8083a9' }} />
+                <Line type="monotone" dataKey="estimation1RM" name="Max estimé (kg)" stroke="#00c8ff" strokeWidth={2}
+                  dot={(props: { cx?: number; cy?: number; index?: number; payload?: { record?: boolean } }) => {
+                    const { cx = 0, cy = 0, index = 0, payload } = props;
+                    return payload?.record
+                      ? <circle key={index} cx={cx} cy={cy} r={5.5} fill="#c8a060" stroke="#08090e" strokeWidth={1.5} />
+                      : <circle key={index} cx={cx} cy={cy} r={3} fill="#00c8ff" />;
+                  }} />
               </LineChart>
             </ResponsiveContainer>
             <p className="text-xs mt-2" style={{ color: '#8d90ad' }}>
-              Le 1RM estimé (formule d'Epley) est une approximation basée sur le poids et les répétitions ; à titre indicatif seulement.
+              Le max estimé est la charge que tu pourrais soulever une seule fois, calculée à partir de tes séries (formule d'Epley). C'est une estimation : elle sert à comparer tes séances entre elles. Les points dorés marquent un nouveau record.
             </p>
           </>
         ) : (

@@ -10,18 +10,35 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Utilisateur de la session enregistrée sur l'appareil, quand le jeton n'a
+ * pas pu être renouvelé faute de réseau. */
+function utilisateurGarde(): User | null {
+  try {
+    const cle = Object.keys(localStorage).find(k => /^sb-.+-auth-token$/.test(k));
+    const brut = cle ? localStorage.getItem(cle) : null;
+    return brut ? ((JSON.parse(brut) as { user?: User }).user ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Get initial user
-    supabase.auth.getUser()
-      .then(({ data }) => {
-        setUser(data.user);
+    // Session gardée sur le téléphone. Avant, getUser() interrogeait le
+    // serveur à chaque ouverture : sans réseau (salle en sous-sol), l'appli
+    // tombait sur l'écran de connexion et le programme était inaccessible.
+    // La sécurité des données reste assurée par la base, qui vérifie le
+    // jeton à chaque requête.
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        const horsLigne = typeof navigator !== 'undefined' && navigator.onLine === false;
+        setUser(data.session?.user ?? (error || horsLigne ? utilisateurGarde() : null));
       })
       .catch(() => {
-        setUser(null);
+        setUser(utilisateurGarde());
       })
       .finally(() => {
         setLoading(false);
@@ -39,6 +56,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    // Les données gardées pour le mode hors ligne ne doivent pas rester sur
+    // le téléphone après une déconnexion.
+    try { await caches.delete('spartan-api'); } catch { /* pas de cache disponible */ }
   };
 
   return (

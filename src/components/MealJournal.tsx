@@ -8,6 +8,7 @@ import {
 } from '../lib/mealLog';
 import { checkNutritionAchievements, formatBadgeUnlockedMessage } from '../lib/achievements';
 import { MEAL_SLOT_OPTIONS, type MealSlot } from '../lib/recipeEngine';
+import { dateLocale } from '../lib/dates';
 
 interface ManualEntryForm {
   name: string;
@@ -44,7 +45,7 @@ function slotLabel(slot: string): string {
 function addDaysISO(dateISO: string, delta: number): string {
   const d = new Date(dateISO + 'T00:00:00');
   d.setDate(d.getDate() + delta);
-  return d.toISOString().slice(0, 10);
+  return dateLocale(d);
 }
 
 function formatDateLabel(dateISO: string): string {

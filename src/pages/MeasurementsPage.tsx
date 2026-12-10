@@ -1,12 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useConfirm } from '../context/ConfirmContext';
+import { supprimerAvecCopie, restaurer } from '../lib/annulation';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { Plus, Trash2, CircleAlert as AlertCircle, Ruler } from 'lucide-react';
 import { checkAchievementsAfterUpdate, formatBadgeUnlockedMessage } from '../lib/achievements';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import WeakPointsSuggestion from '../components/WeakPointsSuggestion';
+import { dateLocale } from '../lib/dates';
 
 interface Mesure {
   id: string;
@@ -71,7 +72,6 @@ function clearDraft(userId: string): void {
 export default function MeasurementsPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const demanderConfirmation = useConfirm();
   const isOnline = useOnlineStatus();
   const [mesures, setMesures] = useState<Mesure[]>([]);
   const [loading, setLoading] = useState(true);
@@ -154,7 +154,7 @@ export default function MeasurementsPage() {
     try {
       const payload: Record<string, string | number | null> = {
         user_id: user.id,
-        measured_at: new Date().toISOString().split('T')[0],
+        measured_at: dateLocale(),
         notes: form.notes.trim().slice(0, 300) || null,
       };
       CHAMPS_MESURE.forEach(c => {
@@ -194,12 +194,15 @@ export default function MeasurementsPage() {
 
   const handleSupprimer = async (id: string) => {
     if (!user) return;
-    const ok = await demanderConfirmation({ message: 'Supprimer ces mesures ? Action irréversible.', danger: true });
-    if (!ok) return;
     try {
-      const { error } = await supabase.from('body_measurements').delete().eq('id', id).eq('user_id', user.id);
-      if (error) throw error;
+      const copie = await supprimerAvecCopie('body_measurements', id, user.id);
       setMesures(prev => prev.filter(m => m.id !== id));
+      if (copie) {
+        showToast('Mesures supprimées.', 'info', {
+          label: 'Annuler',
+          onClick: () => { void restaurer('body_measurements', copie).then(charger).catch(() => setErreur('Impossible de restaurer les mesures.')); },
+        });
+      }
     } catch {
       setErreur('Suppression échouée.');
     }

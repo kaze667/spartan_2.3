@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useConfirm } from '../context/ConfirmContext';
+import { supprimerAvecCopie, restaurer } from '../lib/annulation';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { TrendingUp, TrendingDown, Plus, Trash2, CircleAlert as AlertCircle, Weight, Activity } from 'lucide-react';
 import { checkAchievementsAfterUpdate, formatBadgeUnlockedMessage } from '../lib/achievements';
+import { dateLocale } from '../lib/dates';
 
 interface JournalPoids {
   id: string;
@@ -29,7 +30,6 @@ interface PerfRecord {
 export default function ProgressPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const demanderConfirmation = useConfirm();
   const [journaux, setJournaux] = useState<JournalPoids[]>([]);
   const [premierPoids, setPremierPoids] = useState<JournalPoids | null>(null);
   const [performances, setPerformances] = useState<Performance[]>([]);
@@ -96,7 +96,7 @@ export default function ProgressPage() {
     try {
       const { error } = await supabase.from('progress_logs').insert({
         user_id: user.id,
-        logged_at: new Date().toISOString().split('T')[0],
+        logged_at: dateLocale(),
         weight_kg: poids,
         body_fat_pct: form.body_fat_pct ? parseFloat(form.body_fat_pct) : null,
         notes: form.notes.trim().slice(0, 300) || null,
@@ -119,12 +119,15 @@ export default function ProgressPage() {
 
   const handleSupprimer = async (id: string) => {
     if (!user) return;
-    const ok = await demanderConfirmation({ message: 'Supprimer cette entrée ? Cette action est irréversible.', danger: true });
-    if (!ok) return;
     try {
-      const { error } = await supabase.from('progress_logs').delete().eq('id', id).eq('user_id', user.id);
-      if (error) throw error;
+      const copie = await supprimerAvecCopie('progress_logs', id, user.id);
       setJournaux(prev => prev.filter(j => j.id !== id));
+      if (copie) {
+        showToast('Pesée supprimée.', 'info', {
+          label: 'Annuler',
+          onClick: () => { void restaurer('progress_logs', copie).then(charger).catch(() => setErreur('Impossible de restaurer la pesée.')); },
+        });
+      }
     } catch {
       setErreur('Suppression échouée.');
     }

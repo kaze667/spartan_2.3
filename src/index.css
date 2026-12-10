@@ -846,3 +846,8 @@
   .md\:pb-0.pb-nav { padding-bottom: 0; }
   .md\:pt-0.pt-header { padding-top: 0; }
 }
+
+/* Messages en bas d'écran : au-dessus de la barre de navigation du bas sur
+   téléphone, sinon ils la recouvrent. */
+.toasts { bottom: calc(58px + env(safe-area-inset-bottom) + 0.75rem); }
+@media (min-width: 768px) { .toasts { bottom: 1rem; } }

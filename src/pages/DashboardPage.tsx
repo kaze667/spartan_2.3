@@ -9,6 +9,7 @@ import type { RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import { Meander, ShieldRing } from '../components/Hud';
 import RappelMensurations from '../components/RappelMensurations';
+import { dateLocale } from '../lib/dates';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TABLEAU DE BORD "COCKPIT" (maquette validée, décembre 2026)
@@ -79,7 +80,7 @@ function suggestedMealSlotLabel(): string {
 }
 
 function isoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return dateLocale(d);
 }
 
 function debutSemaine(d: Date): Date {
