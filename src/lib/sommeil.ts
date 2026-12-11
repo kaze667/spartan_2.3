@@ -8,6 +8,12 @@ export interface NuitSommeil {
   log_date: string;
   hours: number;
   quality: number | null;
+  /** Heures de coucher et de lever, « HH:MM » (null pour les nuits notées en durée seule). */
+  bedtime?: string | null;
+  wake_time?: string | null;
+  /** Bilan du matin : 0 bien, 1 moyen, 2 mauvais. */
+  energy?: number | null;
+  soreness?: number | null;
 }
 
 export const QUALITES = [
@@ -88,3 +94,60 @@ export function alerteForme(c: ContexteForme): AlerteForme | null {
   }
   return null;
 }
+
+// ── Suivi détaillé ──────────────────────────────────────────────────────────
+
+const enMinutes = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + (m || 0); };
+const enHeure = (min: number) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+
+/** Durée en heures entre le coucher et le lever (passage de minuit
+ * compris), arrondie au quart d'heure. */
+export function dureeNuit(coucher: string, lever: string): number {
+  const d = (enMinutes(lever) - enMinutes(coucher) + 1440) % 1440;
+  return Math.round(d / 15) / 4;
+}
+
+/** Dette de sommeil sur les `jours` dernières nuits notées : somme de ce
+ * qui manque face au besoin, moins les nuits plus longues qui rattrapent
+ * (jamais négative). Les nuits non notées ne comptent pas. */
+export function detteSommeil(nuits: NuitSommeil[], besoin: number, aujourdhui: string, jours = 7): { heures: number; nuits: number } {
+  const debut = ajouterJours(aujourdhui, -(jours - 1));
+  const dedans = nuits.filter(n => n.log_date >= debut && n.log_date <= aujourdhui && n.hours > 0);
+  const total = dedans.reduce((s, n) => s + (besoin - n.hours), 0);
+  return { heures: Math.max(0, Math.round(total * 4) / 4), nuits: dedans.length };
+}
+
+// Les heures de coucher passent minuit : on les ramène autour de minuit
+// (de 18 h à 6 h le lendemain devient -360 à +360) pour pouvoir les moyenner.
+const autourDeMinuit = (hhmm: string) => { const m = enMinutes(hhmm); return m >= 18 * 60 ? m - 1440 : m; };
+
+/** Régularité des couchers sur 14 jours : heure moyenne et écart moyen à
+ * cette heure, en minutes. null sous 4 nuits avec heure de coucher. */
+export function regulariteCoucher(nuits: NuitSommeil[], aujourdhui: string, jours = 14): { moyenne: string; ecartMinutes: number; nuits: number } | null {
+  const debut = ajouterJours(aujourdhui, -(jours - 1));
+  const m = nuits.filter(n => n.bedtime && n.log_date >= debut && n.log_date <= aujourdhui).map(n => autourDeMinuit(n.bedtime as string));
+  if (m.length < 4) return null;
+  const moy = m.reduce((a, b) => a + b, 0) / m.length;
+  const ecart = m.reduce((a, b) => a + Math.abs(b - moy), 0) / m.length;
+  return { moyenne: enHeure(moy), ecartMinutes: Math.round(ecart), nuits: m.length };
+}
+
+/** Décalage du week-end : écart entre le milieu de nuit des nuits de
+ * vendredi et samedi (réveil samedi et dimanche) et celui des autres nuits,
+ * sur 28 jours. Positif quand le week-end est plus tardif. */
+export function decalageWeekend(nuits: NuitSommeil[], aujourdhui: string, jours = 28): number | null {
+  const debut = ajouterJours(aujourdhui, -(jours - 1));
+  const milieu = (n: NuitSommeil) => { const c = autourDeMinuit(n.bedtime as string); return c + (n.hours * 60) / 2; };
+  const avec = nuits.filter(n => n.bedtime && n.log_date >= debut && n.log_date <= aujourdhui);
+  const jourSemaine = (d: string) => new Date(d + 'T12:00:00').getDay();
+  const we = avec.filter(n => [0, 6].includes(jourSemaine(n.log_date))).map(milieu);
+  const sem = avec.filter(n => ![0, 6].includes(jourSemaine(n.log_date))).map(milieu);
+  if (we.length < 2 || sem.length < 3) return null;
+  const moy = (t: number[]) => t.reduce((a, b) => a + b, 0) / t.length;
+  return Math.round(moy(we) - moy(sem));
+}
+
+export const duree = (minutes: number) => {
+  const h = Math.floor(Math.abs(minutes) / 60), m = Math.abs(minutes) % 60;
+  return h ? `${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}` : `${m} min`;
+};

@@ -12,7 +12,7 @@ with sync_playwright() as p:
     pg.goto('http://localhost:5199/'); pg.wait_for_timeout(3000)
     pg.screenshot(path=f'{SORTIE}/accueil.png', full_page=True)
     texte = pg.inner_text('main')
-    for attendu in ['Sommeil', 'Nuit courte (5,5 h)', 'Ta semaine']:
+    for attendu in ['Ta forme ce matin', '/100', 'Ta semaine']:
         if attendu not in texte: erreurs.append(f'accueil : « {attendu} » absent')
     pg.click('nav[aria-label="Navigation rapide"] >> text=Séance'); pg.wait_for_timeout(1500)
     for choix in ['Bien dormi', 'Aucune', 'En forme']:
@@ -25,10 +25,14 @@ with sync_playwright() as p:
     pg.click('nav[aria-label="Navigation rapide"] >> text=Programme'); pg.wait_for_timeout(2000)
     pg.screenshot(path=f'{SORTIE}/programme.png', full_page=True)
     if 'Tes programmes' not in pg.inner_text('main'): erreurs.append('programme : historique absent')
-    for page in ['Graphiques', 'Export', 'Mesures']:
+    for page in ['Graphiques', 'Export', 'Mesures', 'Récupération']:
         pg.click('nav[aria-label="Navigation rapide"] >> text=Plus'); pg.wait_for_timeout(400)
         pg.locator('aside').get_by_text(page, exact=True).click(); pg.wait_for_timeout(2000)
         pg.screenshot(path=f'{SORTIE}/{page.lower()}.png', full_page=True)
+        if page == 'Récupération':
+            texte = pg.inner_text('main')
+            for attendu in ['Aujourd', 'Ton besoin de sommeil', 'Tes nuits sur 4 semaines', "Charge d'entraînement"]:
+                if attendu not in texte: erreurs.append(f'récupération : « {attendu} » absent')
         if page == 'Graphiques':
             texte = pg.inner_text('main')
             for attendu in ['Sommeil', 'Voir les valeurs', 'par nuit en moyenne']:

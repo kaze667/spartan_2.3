@@ -17,6 +17,7 @@ const ProgramPage = lazy(() => import('./pages/ProgramPage'));
 const WorkoutPage = lazy(() => import('./pages/WorkoutPage'));
 const GuidedWorkoutPage = lazy(() => import('./pages/GuidedWorkoutPage'));
 const MobilityPage = lazy(() => import('./pages/MobilityPage'));
+const RecuperationPage = lazy(() => import('./pages/RecuperationPage'));
 const NutritionPage = lazy(() => import('./pages/NutritionPage'));
 const ProgressPage = lazy(() => import('./pages/ProgressPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -32,6 +33,7 @@ const VIEW_LABELS: Record<View, string> = {
   workout: "l'entraînement",
   guided: 'la séance guidée',
   mobility: 'la mobilité',
+  recovery: 'la récupération',
   nutrition: 'la nutrition',
   progress: 'la progression',
   charts: 'les graphiques',
@@ -189,7 +191,7 @@ function App() {
   // Ouverture depuis une notification : ?view=guided au lancement, ou
   // message du service worker si l'appli était déjà ouverte.
   useEffect(() => {
-    const vues: View[] = ['dashboard', 'program', 'workout', 'guided', 'mobility', 'nutrition', 'progress', 'charts', 'measurements', 'builder', 'export', 'achievements', 'profile', 'settings'];
+    const vues: View[] = ['dashboard', 'program', 'workout', 'guided', 'mobility', 'recovery', 'nutrition', 'progress', 'charts', 'measurements', 'builder', 'export', 'achievements', 'profile', 'settings'];
     const ouvrir = (v: string | null) => {
       if (v && (vues as string[]).includes(v)) setActiveView(v as View);
     };
@@ -237,11 +239,12 @@ function App() {
             onReset={() => setActiveView('dashboard')}
           >
             <Suspense fallback={<PageLoader />}>
-              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => changerVue('guided')} onNavigateGuidedLight={() => { setActiveView('guided'); setGuidedLight(true); }} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} onNavigateMeasurements={() => setActiveView('measurements')} />}
+              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => changerVue('guided')} onNavigateGuidedLight={() => { setActiveView('guided'); setGuidedLight(true); }} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} onNavigateMeasurements={() => setActiveView('measurements')} onNavigateRecovery={() => setActiveView('recovery')} />}
               {activeView === 'program'      && <ProgramPage onNavigateGuided={() => setActiveView('guided')} onNavigateExport={() => setActiveView('export')} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'workout'      && <WorkoutPage />}
               {activeView === 'guided'       && <GuidedWorkoutPage key={guidedLight ? 'light' : 'full'} initialLight={guidedLight} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'mobility'     && <MobilityPage onNavigateGuided={() => setActiveView('guided')} />}
+              {activeView === 'recovery'     && <RecuperationPage />}
               {activeView === 'nutrition'    && <NutritionPage />}
               {activeView === 'progress'     && <ProgressPage />}
               {activeView === 'charts'       && <ChartsPage />}

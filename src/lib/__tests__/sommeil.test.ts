@@ -46,3 +46,34 @@ describe('sommeil', () => {
     expect(alerteForme({ ...base, heure: 14, joursAvecRepas, seanceAujourdhui: false })).toBeNull();
   });
 });
+
+import { dureeNuit, detteSommeil, regulariteCoucher, decalageWeekend } from '../sommeil';
+
+describe('sommeil détaillé', () => {
+  it('durée entre coucher et lever, minuit passé', () => {
+    expect(dureeNuit('23:30', '07:00')).toBe(7.5);
+    expect(dureeNuit('01:10', '08:00')).toBe(6.75);
+    expect(dureeNuit('22:00', '22:00')).toBe(0);
+  });
+
+  it('dette : ce qui manque face au besoin, rattrapage compris, jamais négative', () => {
+    const nuits = [n('2026-12-09', 6), n('2026-12-10', 7), n('2026-12-11', 9)];
+    expect(detteSommeil(nuits, 8, '2026-12-11')).toEqual({ heures: 2, nuits: 3 });
+    expect(detteSommeil([n('2026-12-11', 10)], 8, '2026-12-11').heures).toBe(0);
+  });
+
+  it('régularité des couchers autour de minuit', () => {
+    const c = (d: string, bedtime: string): NuitSommeil => ({ ...n(d, 7), bedtime });
+    const r = regulariteCoucher([c('2026-12-08', '23:30'), c('2026-12-09', '00:30'), c('2026-12-10', '23:00'), c('2026-12-11', '01:00')], '2026-12-11');
+    expect(r?.moyenne).toBe('00:00');
+    expect(r?.ecartMinutes).toBe(45);
+    expect(regulariteCoucher([c('2026-12-11', '23:00')], '2026-12-11')).toBeNull();
+  });
+
+  it('décalage du week-end', () => {
+    const c = (d: string, bedtime: string): NuitSommeil => ({ ...n(d, 8), bedtime });
+    // vendredi 11/12/2026 ; samedi 12 et dimanche 13 = nuits du week-end
+    const nuits = [c('2026-12-08', '23:00'), c('2026-12-09', '23:00'), c('2026-12-10', '23:00'), c('2026-12-12', '01:00'), c('2026-12-13', '01:00')];
+    expect(decalageWeekend(nuits, '2026-12-13')).toBe(120);
+  });
+});

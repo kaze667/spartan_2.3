@@ -23,6 +23,8 @@ import ExercisePictogram, { ExerciseCoach } from '../components/ExercisePictogra
 import { Meander, HudCorners } from '../components/Hud';
 import { dateLocale } from '../lib/dates';
 import { nomExercice } from '../lib/nomExercice';
+import { chargerRecuperation } from '../lib/recuperationDonnees';
+import { COULEUR_ZONE, type ScoreRecuperation } from '../lib/recuperation';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GUIDED WORKOUT PLAYER (habillage HUD validé en maquette, décembre 2026)
@@ -234,6 +236,9 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [choixRemplacement, setChoixRemplacement] = useState(false);
   const [bilan, setBilan] = useState<Partial<BilanForme>>({});
   const [conseilForme, setConseilForme] = useState(false);
+  // Score de récupération du jour (bilan du matin, sommeil, charge) : il
+  // préremplit le bilan de forme et ajuste la séance.
+  const [recup, setRecup] = useState<ScoreRecuperation | null>(null);
   const [reprise, setReprise] = useState<Reprise | null>(() => lireReprise());
   const [reprendreA, setReprendreA] = useState<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -265,6 +270,24 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
         const sexeProfil = (profil?.gender as string | null | undefined) ?? null;
         setSexe(sexeProfil);
         if (cancelled) return;
+        let zoneRecup: ScoreRecuperation['zone'] | null = null;
+        let scoreRecup: number | null = null;
+        try {
+          const r = await chargerRecuperation(user.id, dateLocale());
+          if (cancelled) return;
+          setRecup(r.score);
+          zoneRecup = r.score?.zone ?? null;
+          scoreRecup = r.score?.score ?? null;
+          const n = r.nuitDuJour;
+          if (n) {
+            const pre: Partial<BilanForme> = {};
+            if (n.hours > 0) pre.sommeil = n.hours >= r.besoin - 0.5 ? 0 : n.hours >= r.besoin - 1.5 ? 1 : 2;
+            if (n.energy != null) pre.energie = n.energy as 0 | 1 | 2;
+            if (n.soreness != null) pre.courbatures = n.soreness as 0 | 1 | 2;
+            setBilan(b => ({ ...pre, ...b }));
+          }
+          if (zoneRecup === 'bas' && !initialLight) setAllegee(true);
+        } catch { /* sans suivi du sommeil, la séance se fait comme avant */ }
         const weeks: Semaine[] = programme?.program_data?.weeks ?? [];
         const eq = programme?.program_data?.constraints?.equipment;
         setMateriel(Array.isArray(eq) ? eq : null);
@@ -343,7 +366,12 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           const init: Record<string, number | null> = {};
           session!.session.exercises.forEach(ex => {
             if (!porteCharge(ex.name)) return;
-            const o = objectifDeCharge(ex.name, map[ex.name]?.historique ?? [], undefined, sexeProfil);
+            let o = objectifDeCharge(ex.name, map[ex.name]?.historique ?? [], undefined, sexeProfil);
+            // Récupération moyenne : on garde la dernière charge réussie.
+            if (zoneRecup === 'moyen' && o.type === 'hausse') {
+              const derniere = map[ex.name]?.historique.find(h => h.weight && !h.allegee)?.weight ?? o.kg;
+              o = { ...o, type: 'maintien', kg: derniere, raison: `Récupération moyenne aujourd'hui (${scoreRecup}/100) : charge gardée, la hausse attendra une meilleure forme.` };
+            }
             obj[ex.name] = o;
             init[ex.name] = o.kg;
           });
@@ -358,7 +386,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
       }
     })();
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, initialLight]);
 
   const versionAllegee = useMemo(
     () => (todaysSession ? alleger(todaysSession.session.exercises) : null),
@@ -857,6 +885,15 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
                 </button>
               </div>
             </div>
+          )}
+          {isTraining && recup && (
+            <p className="m-0 text-sm" role="status" style={{ color: COULEUR_ZONE[recup.zone] }}>
+              Récupération {recup.score}/100.{' '}
+              {recup.zone === 'pret' && 'Séance normale.'}
+              {recup.zone === 'moyen' && "Les charges restent celles de ta dernière séance réussie, pas de hausse aujourd'hui."}
+              {recup.zone === 'bas' && 'Version allégée choisie par défaut, tu peux la désactiver plus bas.'}
+              {recup.freins.length > 0 && ` En cause : ${recup.freins.join(', ')}.`}
+            </p>
           )}
           {isTraining && (
             <div className="flex flex-col gap-2.5">

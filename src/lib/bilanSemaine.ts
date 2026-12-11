@@ -12,7 +12,7 @@ export interface PerfBilan {
   weight_kg: number | null;
   sets_reps?: string | null;
   target_sets?: number | null;
-  sets_data?: { series?: { kg: number | null; reps?: number | null }[]; allegee?: boolean } | null;
+  sets_data?: { series?: { kg: number | null; reps?: number | null; ressenti?: string }[]; allegee?: boolean } | null;
 }
 
 export interface BilanSemaine {

@@ -12,6 +12,7 @@ import RappelMensurations from '../components/RappelMensurations';
 import BilanSemaineCarte from '../components/BilanSemaineCarte';
 import SommeilCarte from '../components/SommeilCarte';
 import { alerteForme, type NuitSommeil } from '../lib/sommeil';
+import { chargerRecuperation, calculerRecuperation } from '../lib/recuperationDonnees';
 import type { PerfBilan } from '../lib/bilanSemaine';
 import { dateLocale, ajouterJours } from '../lib/dates';
 import { nomExercice } from '../lib/nomExercice';
@@ -172,9 +173,10 @@ interface DashboardProps {
   onNavigateProgram?: () => void;
   onNavigateBuilder?: () => void;
   onNavigateMeasurements?: () => void;
+  onNavigateRecovery?: () => void;
 }
 
-export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder, onNavigateMeasurements }: DashboardProps) {
+export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder, onNavigateMeasurements, onNavigateRecovery }: DashboardProps) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [programme, setProgramme] = useState<Programme | null>(null);
@@ -184,6 +186,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const [mobilite, setMobilite] = useState<{ faitAujourdhui: boolean; routine: RoutineMobilite | null } | null>(null);
   const [streak, setStreak] = useState<StreakRow | null>(null);
   const [nuits, setNuits] = useState<NuitSommeil[]>([]);
+  const [perfsCharge, setPerfsCharge] = useState<PerfBilan[]>([]);
+  const [besoin, setBesoin] = useState(8);
   const [joursRepas, setJoursRepas] = useState<string[]>([]);
   const [encouragement, setEncouragement] = useState('');
   const [loading, setLoading] = useState(true);
@@ -194,8 +198,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
     setErreur('');
     try {
       const today = isoDate(new Date());
-      const ilYa14 = ajouterJours(today, -13);
-      const [{ data: prof }, { data: perfs }, { data: prog }, { data: planRow }, { data: repas }, { data: routine }, { data: streakRow }, { data: sommeil }, { data: repasSemaine }] = await Promise.all([
+      const [{ data: prof }, { data: perfs }, { data: prog }, { data: planRow }, { data: repas }, { data: routine }, { data: streakRow }, { data: repasSemaine }, recup] = await Promise.all([
         supabase.from('profiles').select('full_name, physical_goal, weight_kg, target_weight_kg').eq('id', user.id).maybeSingle(),
         supabase.from('exercise_performances').select('exercise_name, training_date, weight_kg, sets_reps, target_sets, sets_data').eq('user_id', user.id),
         supabase.from('training_programs').select('program_data, duration_weeks, created_at').eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle(),
@@ -205,8 +208,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
         supabase.from('workout_streaks').select('current_streak, longest_streak, last_workout_date').eq('user_id', user.id).maybeSingle(),
         // Le suivi du sommeil peut ne pas exister encore (migration pas
         // lancée) : une erreur ici donne juste une liste vide.
-        supabase.from('sleep_log').select('log_date, hours, quality').eq('user_id', user.id).gte('log_date', ilYa14).order('log_date'),
         supabase.from('meal_log_entries').select('log_date').eq('user_id', user.id).gte('log_date', ajouterJours(today, -6)),
+        chargerRecuperation(user.id, today).catch(() => null),
       ]);
 
       setProfile(prof);
@@ -223,7 +226,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       }), { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }));
       setMobilite(routine?.enabled ? { faitAujourdhui: routine.last_completed_at === today, routine: routine.routine_data } : null);
       setStreak(streakRow ?? null);
-      setNuits((sommeil ?? []).map((n: NuitSommeil) => ({ ...n, hours: Number(n.hours) })));
+      if (recup) { setNuits(recup.nuits); setPerfsCharge(recup.perfs); setBesoin(recup.besoin); }
       setJoursRepas([...new Set((repasSemaine ?? []).map((r: { log_date: string }) => r.log_date))]);
       setEncouragement(pickEncouragement(contextFromStreak(streakRow, today), user.id));
     } catch {
@@ -278,7 +281,12 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const serieJours = streak && (streak.last_workout_date === isoDate(now) || streak.last_workout_date === hier) ? streak.current_streak : 0;
 
   const seanceAffichee = duJour?.session ?? prochaine?.seance ?? null;
-  const alerte = alerteForme({ aujourdhui: isoDate(now), heure: now.getHours(), nuits, seanceAujourdhui: !!duJour, joursAvecRepas: joursRepas });
+  const recuperation = calculerRecuperation(nuits, perfsCharge, besoin, isoDate(now));
+  const score = recuperation.score;
+  const alerte = score?.zone === 'bas' && duJour
+    ? { type: 'sommeil' as const, allegee: true, message: `Récupération ${score.score}/100${score.freins.length ? ` (${score.freins.join(', ')})` : ''}. La version allégée est conseillée aujourd'hui, et c'est elle qui sera choisie par défaut.` }
+    // Le score couvre déjà le sommeil : seule l'alerte repas reste utile.
+    : alerteForme({ aujourdhui: isoDate(now), heure: now.getHours(), nuits: score ? [] : nuits, seanceAujourdhui: !!duJour, joursAvecRepas: joursRepas });
   const effort = seanceAffichee ? effortCible(seanceAffichee) : null;
 
   const volumeLignes = MUSCLES_SUIVIS.map(m => ({
@@ -342,6 +350,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
             <button onClick={onNavigateNutrition} className="hud-btn-ghost" style={{ padding: '10px 14px', fontSize: 13 }}>Noter un repas</button>
           )}
         </div>
+      )}
+
+      {!loading && user && (
+        <SommeilCarte userId={user.id} nuits={nuits} aujourdhui={isoDate(now)} besoin={besoin} score={score} onDetails={onNavigateRecovery}
+          onEnregistre={n => setNuits(prev => [...prev.filter(x => x.log_date !== n.log_date), n].sort((a, b) => a.log_date.localeCompare(b.log_date)))} />
       )}
 
       {/* Séance du jour */}
@@ -450,11 +463,6 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
           </>
         )}
       </div>
-
-      {!loading && user && (
-        <SommeilCarte userId={user.id} nuits={nuits} aujourdhui={isoDate(now)}
-          onEnregistre={n => setNuits(prev => [...prev.filter(x => x.log_date !== n.log_date), n].sort((a, b) => a.log_date.localeCompare(b.log_date)))} />
-      )}
 
       {!loading && (
         <BilanSemaineCarte perfs={journal} aujourdhui={isoDate(now)} lundi={isoDate(debutSemaine(now))}

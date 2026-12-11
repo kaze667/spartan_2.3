@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react';
 import {
   Dumbbell, LayoutDashboard, Apple, TrendingUp, Settings,
   LogOut, ChartBar as BarChart3, Ruler, Zap, Download,
-  Trophy, X, User, Layers, PlayCircle, Waves, MoreHorizontal,
+  Trophy, X, User, Layers, PlayCircle, Waves, MoreHorizontal, Moon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { cheminPublic, LOGO } from '../lib/chemins';
 
-export type View = 'dashboard' | 'program' | 'workout' | 'guided' | 'mobility' | 'nutrition' | 'progress' | 'charts' | 'measurements' | 'builder' | 'export' | 'achievements' | 'profile' | 'settings';
+export type View = 'dashboard' | 'program' | 'workout' | 'guided' | 'mobility' | 'recovery' | 'nutrition' | 'progress' | 'charts' | 'measurements' | 'builder' | 'export' | 'achievements' | 'profile' | 'settings';
 
 type NavItem = { id: View; label: string; icon: typeof LayoutDashboard };
 
@@ -29,6 +29,7 @@ const NAV_GROUPS: { titre: string | null; items: NavItem[] }[] = [
   {
     titre: 'Suivi',
     items: [
+      { id: 'recovery',     label: 'Récupération', icon: Moon },
       { id: 'progress',     label: 'Progression', icon: TrendingUp },
       { id: 'charts',       label: 'Graphiques',  icon: BarChart3 },
       { id: 'measurements', label: 'Mesures',     icon: Ruler },

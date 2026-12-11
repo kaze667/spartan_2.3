@@ -23,6 +23,8 @@ export default function ReminderSettings() {
   const [heure, setHeure] = useState('18:00');
   const [seance, setSeance] = useState(true);
   const [mobilite, setMobilite] = useState(true);
+  const [sommeil, setSommeil] = useState(false);
+  const [heureSommeil, setHeureSommeil] = useState('08:30');
   const [occupe, setOccupe] = useState(false);
   const [notifRepos, setNotifRepos] = useState(() => notifReposActive() && typeof Notification !== 'undefined' && Notification.permission === 'granted');
 
@@ -36,6 +38,14 @@ export default function ReminderSettings() {
         setSeance(data.workout_enabled);
         setHeure(String(data.workout_time).slice(0, 5));
         setMobilite(data.mobility_enabled);
+      });
+    // Colonnes du rappel du matin, lues à part : avant leur migration, la
+    // requête échoue sans gêner les autres réglages.
+    supabase.from('reminder_settings').select('sleep_reminder_enabled, sleep_reminder_time').eq('user_id', user.id).maybeSingle()
+      .then(({ data }) => {
+        if (annule || !data) return;
+        setSommeil(!!data.sleep_reminder_enabled);
+        if (data.sleep_reminder_time) setHeureSommeil(String(data.sleep_reminder_time).slice(0, 5));
       });
     return () => { annule = true; };
   }, [user]);
@@ -51,6 +61,21 @@ export default function ReminderSettings() {
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id' });
     if (error) showToast('Réglage non enregistré. Réessaie dans un instant.', 'error');
+  };
+
+  const enregistrerSommeil = async (patch: { sleep_reminder_enabled?: boolean; sleep_reminder_time?: string }) => {
+    if (!user) return;
+    const { error } = await supabase.from('reminder_settings').upsert({
+      user_id: user.id,
+      workout_enabled: seance,
+      workout_time: heure,
+      mobility_enabled: mobilite,
+      sleep_reminder_enabled: patch.sleep_reminder_enabled ?? sommeil,
+      sleep_reminder_time: patch.sleep_reminder_time ?? heureSommeil,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Indian/Reunion',
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id' });
+    if (error) showToast("Rappel du matin non enregistré. La base doit d'abord être mise à jour (migration du suivi du sommeil).", 'error');
   };
 
   const basculer = async () => {
@@ -104,7 +129,17 @@ export default function ReminderSettings() {
           <span className="text-sm" style={{ color: '#c0c2d8' }}>Rappel de mobilité (heure réglée sur la page Mobilité)</span>
           <input type="checkbox" checked={mobilite} onChange={e => { setMobilite(e.target.checked); enregistrer({ mobility_enabled: e.target.checked }); }} className="w-4 h-4" />
         </label>
-        <p className="text-xs m-0" style={{ color: '#8d90ad' }}>Pas de rappel de séance si elle est déjà enregistrée, ni les jours de repos.</p>
+        <label className="flex items-center justify-between gap-3">
+          <span className="text-sm" style={{ color: '#c0c2d8' }}>Rappel du matin pour le bilan de forme</span>
+          <input type="checkbox" checked={sommeil} onChange={e => { setSommeil(e.target.checked); enregistrerSommeil({ sleep_reminder_enabled: e.target.checked }); }} className="w-4 h-4" />
+        </label>
+        {sommeil && (
+          <label className="flex items-center justify-between gap-3">
+            <span className="text-sm" style={{ color: '#c0c2d8' }}>Heure du rappel du matin</span>
+            <input type="time" value={heureSommeil} onChange={e => setHeureSommeil(e.target.value)} onBlur={() => enregistrerSommeil({ sleep_reminder_time: heureSommeil })} className="input" style={{ width: 140 }} />
+          </label>
+        )}
+        <p className="text-xs m-0" style={{ color: '#8d90ad' }}>Pas de rappel de séance si elle est déjà enregistrée, ni les jours de repos. Pas de rappel du matin si ton bilan est déjà noté.</p>
         <label className="flex items-center justify-between gap-3 pt-2" style={{ borderTop: '1px solid #1f2535' }}>
           <span className="text-sm" style={{ color: '#c0c2d8' }}>Notification à la fin du repos quand l'appli est en arrière-plan</span>
           <input type="checkbox" checked={notifRepos} className="w-4 h-4" onChange={async e => {

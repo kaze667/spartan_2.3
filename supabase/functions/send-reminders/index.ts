@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
   let envoyes = 0;
   for (const [userId, appareils] of parUser) {
     const { data: reglages } = await db.from('reminder_settings').select('*').eq('user_id', userId).maybeSingle();
-    const r = reglages ?? { workout_enabled: true, workout_time: '18:00', mobility_enabled: true, timezone: 'Indian/Reunion', last_workout_notified: null, last_mobility_notified: null, last_weekly_notified: null };
+    const r = reglages ?? { workout_enabled: true, workout_time: '18:00', mobility_enabled: true, timezone: 'Indian/Reunion', last_workout_notified: null, last_mobility_notified: null, last_weekly_notified: null, sleep_reminder_enabled: false, sleep_reminder_time: '08:30', last_sleep_notified: null };
     const { date, minutes, jour } = heureLocale(r.timezone || 'Indian/Reunion');
     const messages: { title: string; body: string; tag: string; view: string; champ: string }[] = [];
 
@@ -117,6 +117,14 @@ Deno.serve(async (req) => {
         .eq('user_id', userId).maybeSingle();
       if (mob?.enabled && mob.reminder_time && mob.last_completed_at !== date && dansFenetre(minutes, minutesDe(mob.reminder_time))) {
         messages.push({ title: 'Routine de mobilité', body: `Mobilité et étirements du jour, ${mob.routine_data?.duration_minutes ?? 10} minutes.`, tag: 'mobility', view: 'mobility', champ: 'last_mobility_notified' });
+      }
+    }
+
+    // Rappel du matin : bilan de forme pas encore noté aujourd'hui.
+    if (r.sleep_reminder_enabled && r.last_sleep_notified !== date && dansFenetre(minutes, minutesDe(r.sleep_reminder_time ?? '08:30'))) {
+      const { data: nuit } = await db.from('sleep_log').select('log_date').eq('user_id', userId).eq('log_date', date).maybeSingle();
+      if (!nuit) {
+        messages.push({ title: 'Ta forme ce matin', body: 'Note ta nuit, ton énergie et tes courbatures : la séance du jour se règle dessus.', tag: 'sommeil', view: 'dashboard', champ: 'last_sleep_notified' });
       }
     }
 
