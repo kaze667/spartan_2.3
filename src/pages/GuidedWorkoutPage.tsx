@@ -22,6 +22,7 @@ import { recordWorkoutAndCheckAchievements, checkPersonalRecords, formatBadgeUnl
 import ExercisePictogram, { ExerciseCoach } from '../components/ExercisePictogram';
 import { Meander, HudCorners } from '../components/Hud';
 import { dateLocale } from '../lib/dates';
+import { consigneEnPoints } from '../lib/consignePoints';
 import { nomExercice } from '../lib/nomExercice';
 import { chargerRecuperation } from '../lib/recuperationDonnees';
 import { ajusterSerieSuivante } from '../lib/analyseEntrainement';
@@ -151,9 +152,13 @@ function bornesReps(reps: string): { bas: number; haut: number } | null {
   return n ? { bas: Number(n[1]), haut: Number(n[1]) } : null;
 }
 
+// « RIR 2 » ne parle qu'aux initiés : on affiche les répétitions à garder
+// en réserve, « 2 reps », sous l'étiquette « En réserve ».
 function rirCourt(intensite?: string): string | null {
-  const m = intensite?.match(/RIR\s*\d+(\s*[-à]\s*\d+)?/i);
-  return m ? m[0].replace(/\s+/g, ' ') : null;
+  const m = intensite?.match(/RIR\s*(\d+(?:\s*[-à]\s*\d+)?)/i);
+  if (!m) return null;
+  const n = m[1].replace(/\s*[-à]\s*/, ' à ');
+  return `${n} rep${n === '1' || n === '0' ? '' : 's'}`;
 }
 
 function porteCharge(name: string): boolean {
@@ -1055,7 +1060,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
       showToast('Le programme n\'a pas pu être modifié ; le remplacement vaut pour cette séance.', 'error');
     }
   }
-  const consigneCourte = instructions ? (instructions.split(/(?<=\.)\s/)[0] ?? instructions) : '';
+  const pointsConsigne = instructions ? consigneEnPoints(instructions) : [];
   const rir = rirCourt(currentExercise.intensite);
   const avecCharge = isTraining && porteCharge(currentExercise.name);
   const dernier = derniers[currentExercise.name];
@@ -1176,7 +1181,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               <p className="m-0 mt-1 text-xs" style={{ color: '#a4a7c2' }}>
                 {nextWork.warmup ? `${nextWork.warmup.reps}` : formatReps(prochainEx.reps)}{nextWork.warmup || getExerciseTimerPlan(prochainEx.reps).kind === 'reps' ? ' reps' : ''}
                 {chargeProchaine ? ` à ${formatKg(chargeProchaine)} kg` : ''}
-                {!nextWork.warmup && rirCourt(prochainEx.intensite) ? `, ${rirCourt(prochainEx.intensite)}` : ''}
+                {!nextWork.warmup && rirCourt(prochainEx.intensite) ? `, ${rirCourt(prochainEx.intensite)} en réserve` : ''}
               </p>
             </div>
           </div>
@@ -1215,7 +1220,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             </button>
           )}
         </div>
-        {consigneCourte && <p className="m-0 mt-1.5 text-[13px]" style={{ color: '#a4a7c2' }}>{consigneCourte}</p>}
+        {pointsConsigne.length > 0 && (
+          <ul className="m-0 mt-2 pl-4 flex flex-col gap-1 text-[13px]" style={{ color: '#a4a7c2', listStyle: 'disc' }}>
+            {pointsConsigne.map((p, i) => <li key={i}>{p}</li>)}
+          </ul>
+        )}
         {choixRemplacement && peutRemplacer && (
           <div className="mt-3 p-3 rounded flex flex-col gap-2" style={{ background: '#0c0e15', border: '1px solid #2a3145' }}>
             <p className="m-0 text-xs" style={{ color: '#a4a7c2' }}>
@@ -1268,7 +1277,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           </p>
         </div>
         <div className="rounded p-3" style={{ background: '#10121a', border: '1px solid #1f2535' }}>
-          <p className="hud-lbl" style={{ fontSize: 12 }}>{echauffe ? 'Charge' : 'Réserve'}</p>
+          <p className="hud-lbl" style={{ fontSize: 12 }}>{echauffe ? 'Charge' : 'En réserve'}</p>
           <p className="hud-num m-0 mt-2" style={{ fontSize: echauffe ? 26 : 30, color: echauffe ? '#e0c080' : rir ? '#4de8ff' : '#8d90ad' }}>{echauffe ? `${formatKg(echauffe.kg)} kg` : rir ?? '—'}</p>
         </div>
       </div>

@@ -7,13 +7,14 @@ import { findTodaysSession, getCurrentWeekNumber, getFrenchDayName } from '../li
 import { getExerciseMeta, type VolumeMuscle } from '../lib/exerciseMeta';
 import { titreRoutine, type RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
-import { Meander, ShieldRing } from '../components/Hud';
+import { Meander } from '../components/Hud';
 import RappelMensurations from '../components/RappelMensurations';
 import BilanSemaineCarte from '../components/BilanSemaineCarte';
 import SommeilCarte from '../components/SommeilCarte';
 import SurveillanceCarte from '../components/SurveillanceCarte';
 import { alerteForme, type NuitSommeil } from '../lib/sommeil';
 import { chargerRecuperation, calculerRecuperation, type DonneesRecuperation } from '../lib/recuperationDonnees';
+import { COULEUR_ZONE } from '../lib/recuperation';
 type DonneesSante = DonneesRecuperation['sante'];
 import type { PerfBilan } from '../lib/bilanSemaine';
 import { dateLocale, ajouterJours } from '../lib/dates';
@@ -107,6 +108,13 @@ function formatReps(reps: string): string {
 
 function totalSeries(s: Seance): number {
   return s.exercises.reduce((n, e) => n + Math.max(1, e.sets), 0);
+}
+
+// « RIR 2 » dit en clair : combien de répétitions garder en réserve.
+function effortEnClair(rir: string): string {
+  const n = rir.match(/\d+(\s*[-à]\s*\d+)?/)?.[0].replace(/\s*-\s*/, ' à ') ?? '';
+  if (n === '0' || n === '0 à 1') return "Effort : séries menées presque jusqu'à l'échec, technique propre.";
+  return `Effort : garde ${n} répétition${n === '1' ? '' : 's'} en réserve à chaque série.`;
 }
 
 function effortCible(s: Seance): string | null {
@@ -298,7 +306,6 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   })).filter(m => m.series > 0);
   const enRetrait = volumeLignes.filter(m => m.series < m.cible[0]);
 
-  const dateFr = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
   const finCycle = programme ? new Date(new Date(programme.created_at).getTime() + programme.duration_weeks * 7 * 86_400_000) : null;
 
   return (
@@ -316,13 +323,22 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
           {encouragement && <p className="text-sm m-0" style={{ color: '#a4a7c2' }}>{encouragement}</p>}
         </div>
         <div className="flex gap-2.5 flex-wrap">
-          <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded" style={{ border: '1px solid #6a4c20', background: '#0c0e15' }}>
-            <Flame className="w-[18px] h-[18px]" style={{ color: '#e0c080' }} aria-hidden="true" />
-            <div>
-              <p className="hud-lbl">Série</p>
-              <p className="hud-num m-0 mt-1" style={{ fontSize: 22, color: '#e0c080' }}>{serieJours} jour{serieJours > 1 ? 's' : ''}</p>
+          {/* « Série 0 jour » en gros démotive : la série n'apparaît que
+              lorsqu'elle est en cours, sinon on montre la semaine. */}
+          {serieJours > 0 ? (
+            <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded" style={{ border: '1px solid #6a4c20', background: '#0c0e15' }}>
+              <Flame className="w-[18px] h-[18px]" style={{ color: '#e0c080' }} aria-hidden="true" />
+              <div>
+                <p className="hud-lbl">Série</p>
+                <p className="hud-num m-0 mt-1" style={{ fontSize: 22, color: '#e0c080' }}>{serieJours} jour{serieJours > 1 ? 's' : ''}</p>
+              </div>
             </div>
-          </div>
+          ) : seancesParSemaine > 0 && (
+            <div className="px-3.5 py-2.5 rounded" style={{ border: '1px solid #1f2535', background: '#0c0e15' }}>
+              <p className="hud-lbl">Cette semaine</p>
+              <p className="hud-num m-0 mt-1" style={{ fontSize: 22, color: '#4de8ff' }}>{stats.cetteSemaine}<span style={{ fontSize: 15, color: '#8d90ad' }}> / {seancesParSemaine}</span></p>
+            </div>
+          )}
           {profile?.physical_goal && (
             <div className="px-3.5 py-2.5 rounded" style={{ border: '1px solid #1f2535', background: '#0c0e15' }}>
               <p className="hud-lbl">Objectif</p>
@@ -340,8 +356,6 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       )}
 
       <Meander />
-
-      {user && onNavigateMeasurements && !loading && <RappelMensurations userId={user.id} onOuvrir={onNavigateMeasurements} />}
 
       {!loading && alerte && (
         <div role="status" className="hud flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: '#6a4c20' }}>
@@ -373,7 +387,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
           <div className="flex flex-col gap-4" style={{ padding: '26px 28px', borderRight: '1px solid #1a1f2d' }}>
             <div className="flex justify-between items-center gap-3 flex-wrap">
               <p className="hud-lbl" style={{ color: '#4de8ff' }}>{duJour ? 'Séance du jour' : 'Repos aujourd\'hui'}</p>
-              {semaine && <p className="m-0 text-xs font-semibold" style={{ color: '#a4a7c2' }}>Semaine {semaineCourante} sur {programme.duration_weeks}, phase {semaine.theme}</p>}
+              {duJour && score ? (
+                <p className="m-0 text-xs font-semibold px-2.5 py-1 rounded" style={{ color: COULEUR_ZONE[score.zone], border: `1px solid ${COULEUR_ZONE[score.zone]}55` }}>
+                  Forme {score.score}/100, {score.zone === 'pret' ? 'séance normale' : score.zone === 'moyen' ? 'charges gardées' : 'version allégée'}
+                </p>
+              ) : semaine && <p className="m-0 text-xs font-semibold" style={{ color: '#a4a7c2' }}>Semaine {semaineCourante} sur {programme.duration_weeks}, phase {semaine.theme}</p>}
             </div>
             {seanceAffichee ? (
               <>
@@ -385,8 +403,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                   <div><p className="hud-lbl">Exercices</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 30, color: '#f0f2fa' }}>{seanceAffichee.exercises.length}</p></div>
                   <div><p className="hud-lbl">Durée</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 30, color: '#f0f2fa' }}>{seanceAffichee.duration_minutes} min</p></div>
                   <div><p className="hud-lbl">Séries</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 30, color: '#f0f2fa' }}>{totalSeries(seanceAffichee)}</p></div>
-                  {effort && <div><p className="hud-lbl">Effort</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 30, color: '#4de8ff' }}>{effort}</p></div>}
                 </div>
+                {effort && <p className="m-0 text-sm" style={{ color: '#4de8ff' }} title={effort}>{effortEnClair(effort)}</p>}
                 <div className="flex gap-2.5 flex-wrap mt-1">
                   {duJour && onNavigateGuided && (
                     <button onClick={onNavigateGuided} className="hud-btn-bronze" aria-describedby="arene-aide">
@@ -432,56 +450,15 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
         </section>
       )}
 
-      {/* Compteurs */}
-      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-        {loading ? [1, 2, 3].map(k => <Skeleton key={k} h={130} />) : (
-          <>
-            <div className="hud">
-              <p className="hud-lbl">Total séances</p>
-              <p className="hud-num m-0 mt-3" style={{ fontSize: 44, color: '#f0f2fa' }}>{stats.totalSeances}</p>
-              <p className="m-0 mt-2 text-xs" style={{ color: '#8d90ad' }}>{stats.depuis ? `depuis le ${dateFr(stats.depuis)}` : 'aucune séance enregistrée'}</p>
-            </div>
-            <div className="hud flex items-center justify-between gap-3">
-              <div>
-                <p className="hud-lbl">Cette semaine</p>
-                <p className="hud-num m-0 mt-3" style={{ fontSize: 44, color: '#4de8ff' }}>
-                  {stats.cetteSemaine}
-                  {seancesParSemaine > 0 && <span style={{ fontSize: 24, color: '#8d90ad' }}> / {seancesParSemaine}</span>}
-                </p>
-                <p className="m-0 mt-2 text-xs" style={{ color: '#8d90ad' }}>
-                  {duJour ? 'séance prévue aujourd\'hui' : prochaine ? `prochaine : ${prochaine.jour.toLowerCase()}` : 'depuis lundi'}
-                </p>
-              </div>
-              {seancesParSemaine > 0 && (
-                <ShieldRing value={stats.cetteSemaine} max={seancesParSemaine} label={`Bouclier de la semaine : ${stats.cetteSemaine} séance${stats.cetteSemaine > 1 ? 's' : ''} sur ${seancesParSemaine}`} />
-              )}
-            </div>
-            <div className="hud">
-              <p className="hud-lbl">Exercices pratiqués</p>
-              <p className="hud-num m-0 mt-3" style={{ fontSize: 44, color: '#f0f2fa' }}>{stats.exercices}</p>
-              <p className="m-0 mt-2 text-xs" style={{ color: '#8d90ad' }}>
-                {stats.nouveaux > 0 ? `dont ${stats.nouveaux} nouveau${stats.nouveaux > 1 ? 'x' : ''} ce mois` : 'aucun nouveau ce mois'}
-              </p>
-            </div>
-          </>
-        )}
-      </div>
-
       {!loading && user && <SurveillanceCarte userId={user.id} aujourdhui={isoDate(now)} />}
 
       {!loading && (
         <BilanSemaineCarte perfs={journal} aujourdhui={isoDate(now)} lundi={isoDate(debutSemaine(now))}
-          seancesPrevues={seancesPrevuesJusquIci} />
-      )}
-
-      {/* Volume et nutrition */}
-      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
-        {!loading && volumeLignes.length > 0 && (
-          <section className="hud" aria-label="Volume de la semaine par muscle">
-            <div className="flex justify-between items-baseline gap-3 mb-4 flex-wrap">
-              <p className="hud-lbl" style={{ color: '#e0c080' }}>Volume de la semaine</p>
-              <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>séries prévues par muscle, zone cible en bronze</p>
-            </div>
+          seancesPrevues={seancesPrevuesJusquIci}
+          compteurs={{ cetteSemaine: stats.cetteSemaine, prevues: seancesParSemaine, serieJours, totalSeances: stats.totalSeances, exercices: stats.exercices }}
+          prevuParMuscle={volumeLignes.length > 0 ? (
+            <>
+              <p className="m-0 mb-3 text-xs" style={{ color: '#8d90ad' }}>Zone cible en bronze.</p>
             <div className="flex flex-col gap-3">
               {volumeLignes.map(m => {
                 const bas = m.series < m.cible[0];
@@ -503,9 +480,12 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                 {enRetrait.map(m => m.nom).join(', ')} sous la zone cible cette semaine.
               </p>
             )}
-          </section>
-        )}
+            </>
+          ) : undefined} />
+      )}
 
+      {/* Volume et nutrition */}
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
         {!loading && (
           <section className="hud flex flex-col gap-4" aria-label="Nutrition du jour">
             <div className="flex justify-between items-baseline gap-3">
@@ -616,6 +596,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
           </ol>
         </section>
       )}
+
+      {user && onNavigateMeasurements && !loading && <RappelMensurations userId={user.id} onOuvrir={onNavigateMeasurements} />}
 
       <Meander />
     </div>
