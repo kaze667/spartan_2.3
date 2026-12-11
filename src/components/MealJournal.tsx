@@ -9,6 +9,7 @@ import {
 import { checkNutritionAchievements, formatBadgeUnlockedMessage } from '../lib/achievements';
 import { MEAL_SLOT_OPTIONS, type MealSlot } from '../lib/recipeEngine';
 import { dateLocale } from '../lib/dates';
+import { proteinesParRepas } from '../lib/nutritionAvancee';
 
 interface ManualEntryForm {
   name: string;
@@ -34,6 +35,9 @@ interface MealJournalProps {
   dailyCarbsG: number;
   dailyFatG: number;
   refreshKey: number;
+  /** Objectifs propres à une date (glucides selon jour de séance ou de
+   * repos). Sans cette fonction, les objectifs quotidiens s'appliquent. */
+  objectifsDuJour?: (dateISO: string) => { calories: number; proteines: number; glucides: number; lipides: number; seance: boolean } | null;
 }
 
 const WATER_TARGET_GLASSES = 8;
@@ -55,7 +59,7 @@ function formatDateLabel(dateISO: string): string {
   return new Date(dateISO + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG, dailyFatG, refreshKey }: MealJournalProps) {
+export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG, dailyFatG, refreshKey, objectifsDuJour }: MealJournalProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const [expanded, setExpanded] = useState(false);
@@ -184,12 +188,15 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
   const totals = computeDailyTotals(entries);
   const isToday = selectedDate === todayISO();
 
+  const duJour = objectifsDuJour?.(selectedDate) ?? null;
   const rows: { label: string; value: number; target: number; color: string }[] = [
-    { label: 'Calories', value: Math.round(totals.calories), target: dailyCalories, color: '#4de8ff' },
-    { label: 'Protéines', value: Math.round(totals.protein_g), target: dailyProteinG, color: '#00c8ff' },
-    { label: 'Glucides', value: Math.round(totals.carbs_g), target: dailyCarbsG, color: '#c8a060' },
-    { label: 'Lipides', value: Math.round(totals.fat_g), target: dailyFatG, color: '#e0a060' },
+    { label: 'Calories', value: Math.round(totals.calories), target: duJour?.calories ?? dailyCalories, color: '#4de8ff' },
+    { label: 'Protéines', value: Math.round(totals.protein_g), target: duJour?.proteines ?? dailyProteinG, color: '#00c8ff' },
+    { label: 'Glucides', value: Math.round(totals.carbs_g), target: duJour?.glucides ?? dailyCarbsG, color: '#c8a060' },
+    { label: 'Lipides', value: Math.round(totals.fat_g), target: duJour?.lipides ?? dailyFatG, color: '#e0a060' },
   ];
+  const proteinesRepas = proteinesParRepas(entries, duJour?.proteines ?? dailyProteinG);
+  const repasCourts = proteinesRepas.filter(r => r.manque);
 
   const trend = useMemo(() => {
     const byDate = new Map<string, number>();
@@ -235,6 +242,11 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
             <div className="h-16 rounded-xl animate-pulse" style={{ background: 'rgba(255,255,255,0.03)' }} />
           ) : (
             <>
+              {duJour && (
+                <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>
+                  {duJour.seance ? 'Jour de séance : glucides relevés.' : 'Jour de repos : glucides baissés.'} Le total de la semaine ne change pas.
+                </p>
+              )}
               <div className="grid grid-cols-4 gap-2">
                 {rows.map(r => (
                   <div key={r.label} className="text-center">
@@ -244,6 +256,19 @@ export default function MealJournal({ dailyCalories, dailyProteinG, dailyCarbsG,
                   </div>
                 ))}
               </div>
+
+              {proteinesRepas.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>
+                    Protéines par repas : {proteinesRepas.map(r => `${slotLabel(r.slot).toLowerCase()} ${r.proteines} g`).join(', ')}. Vise au moins {proteinesRepas[0].cible} g à chaque repas principal.
+                  </p>
+                  {repasCourts.length > 0 && (
+                    <p className="m-0 text-xs" role="status" style={{ color: '#e0c080' }}>
+                      {repasCourts.map(r => slotLabel(r.slot)).join(' et ')} : il manque {repasCourts.map(r => `${r.cible - r.proteines} g`).join(' et ')} de protéines. Ajoute œufs, yaourt grec, fromage blanc, poulet ou poisson au prochain repas.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg" style={{ background: 'rgba(0,200,255,0.05)', border: '1px solid rgba(0,200,255,0.14)' }}>
                 <div className="flex items-center gap-2">

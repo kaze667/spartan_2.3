@@ -26,20 +26,26 @@ export function calculerNutrition(
   };
   const tdee = bmr * (facteurs[activityLevel] ?? 1.55);
 
-  // Calorie adjustment proportional to the person's expenditure instead of a
-  // flat -400/+300 (a flat 400 kcal is 25 % for a small sedentary woman and
-  // 12 % for a tall active man). Bounds keep it in the usual safe ranges.
-  let calories = tdee;
-  if (objectif === 'perte_de_poids') calories -= Math.min(750, Math.max(300, tdee * 0.2));
-  else if (objectif === 'recomposition_corporelle') calories -= Math.min(400, Math.max(150, tdee * 0.1));
-  else if (objectif === 'prise_de_masse') calories += Math.min(400, Math.max(200, tdee * 0.1));
+  const calories = caloriesPourObjectif(tdee, objectif, genre);
+  return { calories, ...repartirMacros(calories, poids, taille, objectif) };
+}
 
-  // Garde-fou de sécurité : quelle que soit la combinaison poids/taille/âge
-  // (le formulaire autorise 30-300kg, 100-250cm, 10-100 ans indépendamment,
-  // ce qui permet des combinaisons extrêmes), on ne recommande jamais un
-  // apport calorique en dessous d'un minimum de sécurité reconnu.
+/** Apport conseillé à partir d'une dépense (calculée ou mesurée) et de
+ * l'objectif. Ajustement proportionnel à la dépense plutôt qu'un -400/+300
+ * fixe (400 kcal font 25 % pour une petite personne sédentaire, 12 % pour
+ * une grande personne active), dans des bornes habituelles. Jamais sous un
+ * minimum de sécurité reconnu, quelle que soit la dépense. */
+export function caloriesPourObjectif(depense: number, objectif: string, genre: string | null): number {
+  let calories = depense;
+  if (objectif === 'perte_de_poids') calories -= Math.min(750, Math.max(300, depense * 0.2));
+  else if (objectif === 'recomposition_corporelle') calories -= Math.min(400, Math.max(150, depense * 0.1));
+  else if (objectif === 'prise_de_masse') calories += Math.min(400, Math.max(200, depense * 0.1));
   const CALORIE_FLOOR = genre === 'femme' ? 1200 : 1500;
-  calories = Math.max(CALORIE_FLOOR, Math.round(calories));
+  return Math.max(CALORIE_FLOOR, Math.round(calories));
+}
+
+/** Protéines, lipides et glucides pour un apport donné. */
+export function repartirMacros(calories: number, poids: number, taille: number, objectif: string): { proteines: number; glucides: number; lipides: number } {
 
   // Protéines par objectif (g/kg), calculées sur un poids de référence :
   // au-delà d'un IMC de 25, sur le poids correspondant à un IMC de 25 plus
@@ -62,5 +68,5 @@ export function calculerNutrition(
   const proteines = Math.round(Math.min(proteinesCiblesG, proteinesMaxKcal / 4));
   const glucides = Math.max(50, Math.round((calories - proteines * 4 - lipides * 9) / 4));
 
-  return { calories, proteines, glucides, lipides };
+  return { proteines, glucides, lipides };
 }

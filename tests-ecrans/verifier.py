@@ -25,10 +25,14 @@ with sync_playwright() as p:
     pg.click('nav[aria-label="Navigation rapide"] >> text=Programme'); pg.wait_for_timeout(2000)
     pg.screenshot(path=f'{SORTIE}/programme.png', full_page=True)
     if 'Tes programmes' not in pg.inner_text('main'): erreurs.append('programme : historique absent')
-    for page in ['Graphiques', 'Export', 'Mesures', 'Récupération']:
+    for page in ['Graphiques', 'Export', 'Mesures', 'Récupération', 'Nutrition']:
         pg.click('nav[aria-label="Navigation rapide"] >> text=Plus'); pg.wait_for_timeout(400)
         pg.locator('aside').get_by_text(page, exact=True).click(); pg.wait_for_timeout(2000)
         pg.screenshot(path=f'{SORTIE}/{page.lower()}.png', full_page=True)
+        if page == 'Nutrition':
+            texte = pg.inner_text('main')
+            for attendu in ['Ton poids et ta dépense', 'Poids lissé', 'Dépense réelle', 'Glucides selon le jour']:
+                if attendu not in texte: erreurs.append(f'nutrition : « {attendu} » absent')
         if page == 'Récupération':
             texte = pg.inner_text('main')
             for attendu in ['Aujourd', 'Ton besoin de sommeil', 'Tes nuits sur 4 semaines', "Charge d'entraînement"]:

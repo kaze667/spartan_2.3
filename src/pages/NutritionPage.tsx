@@ -8,6 +8,9 @@ import RecipeGenerator from '../components/RecipeGenerator';
 import MealJournal from '../components/MealJournal';
 import NutrientInfoCard from '../components/NutrientInfoCard';
 import NutrientInfoBadge from '../components/NutrientInfoBadge';
+import NutritionAnalyseCarte from '../components/NutritionAnalyseCarte';
+import { macrosDuJour } from '../lib/nutritionAvancee';
+import { getFrenchDayName } from '../lib/workoutIntegration';
 
 interface PlanNutrition {
   id: string;
@@ -117,6 +120,37 @@ export default function NutritionPage() {
   });
   const [savingForm, setSavingForm] = useState(false);
   const [journalRefreshKey, setJournalRefreshKey] = useState(0);
+  // Jours de séance du programme actif et réglage « glucides selon le jour ».
+  const [joursSeance, setJoursSeance] = useState<Set<string>>(new Set());
+  const [cyclage, setCyclage] = useState(false);
+  useEffect(() => {
+    if (!user) return;
+    let annule = false;
+    supabase.from('training_programs').select('program_data').eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      .then(({ data }) => {
+        if (annule) return;
+        const semaines = (data?.program_data as { weeks?: { sessions: { day: string }[] }[] } | null)?.weeks ?? [];
+        setJoursSeance(new Set((semaines[0]?.sessions ?? []).map(se => se.day)));
+      });
+    // Colonne lue à part : avant sa migration, la requête échoue sans gêner le reste.
+    supabase.from('profiles').select('carb_cycling').eq('id', user.id).maybeSingle()
+      .then(({ data }) => { if (!annule && data) setCyclage(!!(data as { carb_cycling?: boolean }).carb_cycling); });
+    return () => { annule = true; };
+  }, [user]);
+
+  const changerCyclage = async (actif: boolean) => {
+    if (!user) return;
+    setCyclage(actif);
+    const { error } = await supabase.from('profiles').update({ carb_cycling: actif }).eq('id', user.id);
+    if (error) { setCyclage(!actif); showToast("Réglage non enregistré. La base doit d'abord être mise à jour (migration nutrition).", 'error'); }
+  };
+
+  const appliquerPlan = async (p: { calories: number; proteines: number; glucides: number; lipides: number }, note: string) => {
+    if (!user) return;
+    const nouveau = await sauvegarderPlanNutrition(user.id, { calories: p.calories, proteines: p.proteines, glucides: p.glucides, lipides: p.lipides }, note);
+    setPlan(nouveau);
+    setJournalRefreshKey(k => k + 1);
+  };
 
   const charger = useCallback(async () => {
     if (!user) return;
@@ -532,12 +566,32 @@ export default function NutritionPage() {
             </ul>
           </div>
 
+          {user && (
+            <NutritionAnalyseCarte
+              userId={user.id}
+              plan={{ calories: plan.daily_calories, proteines: plan.protein_g, glucides: plan.carbs_g, lipides: plan.fat_g }}
+              objectif={profile?.physical_goal ?? null}
+              genre={profile?.gender ?? null}
+              poids={profile?.weight_kg ?? null}
+              taille={profile?.height_cm ?? null}
+              seancesParSemaine={joursSeance.size}
+              cyclage={cyclage}
+              onCyclage={changerCyclage}
+              onAppliquer={appliquerPlan}
+            />
+          )}
+
           <MealJournal
             dailyCalories={plan.daily_calories}
             dailyProteinG={plan.protein_g}
             dailyCarbsG={plan.carbs_g}
             dailyFatG={plan.fat_g}
             refreshKey={journalRefreshKey}
+            objectifsDuJour={cyclage && joursSeance.size > 0 && joursSeance.size < 7 ? (iso => {
+              const seance = joursSeance.has(getFrenchDayName(new Date(iso + 'T12:00:00')));
+              const m = macrosDuJour({ calories: plan.daily_calories, proteines: plan.protein_g, glucides: plan.carbs_g, lipides: plan.fat_g }, seance, joursSeance.size);
+              return { ...m, seance };
+            }) : undefined}
           />
 
           <RecipeGenerator
