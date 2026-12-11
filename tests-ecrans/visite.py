@@ -17,7 +17,9 @@ with sync_playwright() as p:
     if not pg.locator('[data-visite-guidee]').count(): erreurs.append('visite : pas lancée')
     n = 0
     while pg.locator('[data-visite-guidee]').count() and n < 40:
-        pg.wait_for_timeout(900)
+        pg.wait_for_timeout(500)
+        pg.locator('[role="dialog"][aria-labelledby="visite-titre"]').wait_for(state='visible', timeout=6000)
+        pg.wait_for_timeout(400)
         titre = pg.inner_text('#visite-titre')
         cadre = pg.locator('[data-visite-guidee] > div[aria-hidden="true"]').count() > 0
         print(f'{n+1:2d} {"cadre " if cadre else "CENTRE"} {titre}')

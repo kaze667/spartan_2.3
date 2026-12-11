@@ -186,7 +186,8 @@ export const TUTOS: Tuto[] = [
     resume: 'Ton programme en PDF, tes données en tableur.',
     vue: 'export',
     etapes: [
-      { cible: 'main h1', titre: 'Exporter', texte: 'Ton programme en PDF, tes séances dans ton agenda et toutes tes données en tableur.', visite: true },
+      { cible: 'main h1', titre: 'Exporter', texte: 'Ton programme en PDF, un bilan de 4 semaines pour ton coach ou ton kiné, tes séances dans ton agenda et toutes tes données en tableur.', visite: true },
+      { cible: 'titre:Bilan pour ton coach ou ton kiné', titre: 'Le bilan pour ton coach', texte: 'Un PDF de tes 4 dernières semaines à montrer à un coach ou à un kiné : charges, sommeil, gênes et volume par muscle.' },
       { cible: 'titre:Mes données en tableur', titre: 'Tes données', texte: 'Un fichier à ouvrir dans Excel ou Google Sheets, avec tout ce que tu as enregistré.' },
     ],
   },
