@@ -104,6 +104,9 @@ export function contextFromStreak(streak: StreakInfo | null, today: string): Enc
   if (!streak) return 'general';
   const gapDays = Math.round((new Date(today).getTime() - new Date(streak.last_workout_date).getTime()) / 86_400_000);
   if (gapDays >= 4) return 'retour_apres_pause';
+  // Même règle que la carte « Série » de l'accueil : sans séance hier ni
+  // aujourd'hui, la série est cassée, même si la base garde l'ancien compte.
+  if (gapDays >= 2) return 'general';
   if (streak.current_streak > 0 && streak.current_streak === streak.longest_streak && streak.current_streak >= 3) return 'record_personnel';
   if (streak.current_streak >= 3) return 'streak_actif';
   return 'general';

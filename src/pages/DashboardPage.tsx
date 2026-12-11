@@ -589,22 +589,31 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
             <p className="hud-lbl" style={{ color: '#e0c080' }}>Le cycle de {programme.duration_weeks} semaines</p>
             {finCycle && <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>fin prévue le {finCycle.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</p>}
           </div>
-          <div className="grid gap-2" style={{ gridTemplateColumns: phases.map(p => `${p.fin - p.debut + 1}fr`).join(' ') }}>
+          {/* Barre proportionnelle à la durée de chaque phase, puis la liste
+              des phases en dessous : des libellés sous chaque morceau de barre
+              seraient coupés sur téléphone. */}
+          <div className="grid gap-1.5" aria-hidden="true" style={{ gridTemplateColumns: phases.map(p => `${p.fin - p.debut + 1}fr`).join(' ') }}>
             {phases.map(p => {
               const fini = semaineCourante > p.fin;
               const enCours = semaineCourante >= p.debut && semaineCourante <= p.fin;
               const pct = enCours ? ((semaineCourante - p.debut + 1) / (p.fin - p.debut + 1)) * 100 : 0;
-              return (
-                <div key={`${p.theme}-${p.debut}`} className="min-w-0">
-                  <div style={{ height: 8, background: fini ? '#6a4c20' : enCours ? `linear-gradient(90deg, #00c8ff ${pct}%, #1c2233 ${pct}%)` : '#1c2233' }} />
-                  <p className="m-0 mt-2.5 text-[13px] truncate" style={{ fontWeight: enCours ? 700 : 600, color: enCours ? '#f0f2fa' : '#a4a7c2' }}>{p.theme}</p>
-                  <p className="m-0 mt-1 text-xs truncate" style={{ color: enCours ? '#4de8ff' : '#8d90ad' }}>
-                    {enCours ? `semaine ${semaineCourante}, en cours` : semainesTexte(p.debut, p.fin)}
-                  </p>
-                </div>
-              );
+              return <div key={`${p.theme}-${p.debut}`} style={{ height: 8, background: fini ? '#6a4c20' : enCours ? `linear-gradient(90deg, #00c8ff ${pct}%, #1c2233 ${pct}%)` : '#1c2233' }} />;
             })}
           </div>
+          <ol className="list-none m-0 mt-3 p-0 flex flex-col gap-1.5">
+            {phases.map(p => {
+              const fini = semaineCourante > p.fin;
+              const enCours = semaineCourante >= p.debut && semaineCourante <= p.fin;
+              return (
+                <li key={`${p.theme}-${p.debut}-l`} className="flex items-baseline justify-between gap-3 text-[13px]">
+                  <span style={{ fontWeight: enCours ? 700 : 500, color: enCours ? '#f0f2fa' : fini ? '#8d90ad' : '#a4a7c2' }}>{p.theme}</span>
+                  <span className="text-xs text-right" style={{ color: enCours ? '#4de8ff' : '#8d90ad' }}>
+                    {enCours ? `semaine ${semaineCourante}, en cours` : `${semainesTexte(p.debut, p.fin)}${fini ? ', faite' : ''}`}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
         </section>
       )}
 
