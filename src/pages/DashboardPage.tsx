@@ -407,7 +407,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                 {effort && <p className="m-0 text-sm" style={{ color: '#4de8ff' }} title={effort}>{effortEnClair(effort)}</p>}
                 <div className="flex gap-2.5 flex-wrap mt-1">
                   {duJour && onNavigateGuided && (
-                    <button onClick={onNavigateGuided} className="hud-btn-bronze" aria-describedby="arene-aide">
+                    <button onClick={onNavigateGuided} className="hud-btn-bronze" aria-describedby="arene-aide" data-tuto="arene">
                       <Play className="w-4 h-4" fill="#140e04" aria-hidden="true" />
                       Entrer dans l'arène
                     </button>
@@ -425,7 +425,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                   </button>
                 )}
                 {duJour && onNavigateGuidedLight && (
-                  <button onClick={onNavigateGuidedLight} className="self-start text-[13px]" style={{ color: '#e0c080' }}>
+                  <button onClick={onNavigateGuidedLight} className="self-start text-[13px]" style={{ color: '#e0c080' }} data-tuto="allegee">
                     Peu d'énergie aujourd'hui ? Lancer la version allégée
                   </button>
                 )}

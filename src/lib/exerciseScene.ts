@@ -14,10 +14,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { Clip, JointName, Skeleton, StaticProp, Vec, AttachedProp } from './exerciseRig';
-import { projectFront } from './exerciseRig';
+import { projectTop, projectSide, projectFront } from './exerciseRig';
 import type { VolumeMuscle } from './exerciseMeta';
 
-export type View = 'side' | 'front';
+// side : profil tel qu'écrit ; front : de face (projeté) ; top : de dessus
+// (projeté, exercices allongés) ; profil : de profil, projeté d'un clip écrit
+// de face.
+export type View = 'side' | 'front' | 'top' | 'profil';
 
 /** Colours are CSS variables so pages can theme the hologram. */
 export const COLORS = {
@@ -230,6 +233,12 @@ export function jointPos(s: Skeleton, j: JointName | 'neck'): Vec {
 /** Front-view frames (projected) or the side frames unchanged. */
 export function viewFrames(frames: Skeleton[], view: View): { frames: Skeleton[]; depth: Record<keyof Skeleton, number> | null } {
   if (view === 'side') return { frames, depth: null };
+  if (view === 'top' || view === 'profil') {
+    const n = frames.length || 1;
+    const cx = frames.reduce((s, f) => s + f.hip[0], 0) / n;
+    const yRef = frames.reduce((s, f) => s + f.hip[1], 0) / n;
+    return { frames: frames.map(f => view === 'top' ? projectTop(f, 60, yRef) : projectSide(f, cx)), depth: null };
+  }
   const cx = frames.reduce((s, f) => s + f.hip[0], 0) / frames.length;
   const depthSum = {} as Record<keyof Skeleton, number>;
   const out = frames.map(f => {
@@ -243,7 +252,7 @@ export function viewFrames(frames: Skeleton[], view: View): { frames: Skeleton[]
 
 export function buildLayers(clip: Clip, frames: Skeleton[], opts: BuildOpts): Layer[] {
   const { view, muscles, effort } = opts;
-  const front = view === 'front' || clip.view === 'front';
+  const front = view === 'front' || (clip.view === 'front' && view !== 'profil');
   const layers: Layer[] = [];
   const { frames: F, depth } = viewFrames(frames, view);
 
@@ -434,7 +443,7 @@ export function computeFit(clip: Clip, frames: Skeleton[], view: View = 'side'):
   }
   const GROUND = 110, LEFT = 3, RIGHT = 97, TOP = 3, BOTTOM = 119;
   const w = maxX - minX;
-  if (clip.ground === false) {
+  if (clip.ground === false || view === 'top') {
     const h = maxY - minY;
     const sf = Math.max(0.5, Math.min(1, (RIGHT - LEFT) / w, (BOTTOM - TOP) / h));
     return { s: sf, tx: 50 - sf * (minX + maxX) / 2, ty: (TOP + BOTTOM) / 2 - sf * (minY + maxY) / 2 };

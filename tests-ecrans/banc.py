@@ -33,7 +33,7 @@ for i,(d,f) in enumerate([('2026-12-03',1.0),('2026-11-26',0.95),('2026-11-19',0
         perfs.append({'id':f'p{i}{ex["name"]}','user_id':UID,'exercise_name':ex['name'],'training_date':d,'weight_kg':kg,'sets_reps':f"{ex['sets']}×{ex['reps']}",'target_sets':ex['sets'],'target_reps':ex['reps'],
           'sets_data':{'completed':True,'series':[{'kg':kg,'reps':10-j,'ressenti':'correct'} for j in range(ex['sets'])],'reps_objectif':8,'reps_haut':10}})
 TABLES={
- 'profiles':[{'id':UID,'full_name':'Lucas','sleep_target_hours':8,'carb_cycling':True,'onboarding_completed':True,'gender':'homme','weight_kg':72,'target_weight_kg':75,'height_cm':178,'age':20,'physical_goal':'Prise de masse','training_frequency':4,'sport_discipline':'musculation','fitness_level':'intermediaire'}],
+ 'profiles':[{'id':UID,'full_name':'Lucas','sleep_target_hours':8,'carb_cycling':True,'onboarding_completed':True,'tutorial_done_at':'2026-12-01T08:00:00Z','gender':'homme','weight_kg':72,'target_weight_kg':75,'height_cm':178,'age':20,'physical_goal':'Prise de masse','training_frequency':4,'sport_discipline':'musculation','fitness_level':'intermediaire'}],
  'training_programs':[{'id':'prog1','user_id':UID,'is_active':True,'version':1,'title':'Programme Hypertrophie','duration_weeks':8,'created_at':'2026-11-23T08:00:00Z','program_data':prog,'ai_notes':'','semaine1':prog['weeks'][0]['sessions']},
    {'id':'prog0','user_id':UID,'is_active':False,'version':0,'title':'Programme Force','duration_weeks':6,'created_at':'2026-10-12T08:00:00Z','program_data':{'weeks':[]},'ai_notes':'','semaine1':[{},{},{}]}],
  'exercise_performances':perfs,

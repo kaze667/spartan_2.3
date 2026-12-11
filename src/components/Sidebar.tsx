@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   Dumbbell, LayoutDashboard, Apple, TrendingUp, Settings,
   LogOut, ChartBar as BarChart3, Ruler, Zap, Download,
-  Trophy, X, User, Layers, PlayCircle, Waves, MoreHorizontal, Moon,
+  Trophy, X, User, Layers, PlayCircle, Waves, MoreHorizontal, Moon, HelpCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -65,6 +65,7 @@ const NIVEAUX: Record<string, string> = {
 interface SidebarProps {
   activeView: View;
   onViewChange: (view: View) => void;
+  onAide?: () => void;
 }
 
 function Logo({ size }: { size: number }) {
@@ -76,7 +77,7 @@ function Logo({ size }: { size: number }) {
   );
 }
 
-export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
+export default function Sidebar({ activeView, onViewChange, onAide }: SidebarProps) {
   const { user, signOut } = useAuth();
   const demanderConfirmation = useConfirm();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -128,9 +129,13 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
           <Logo size={32} />
           <span className="font-display" style={{ font: '800 16px Cinzel, serif', letterSpacing: '0.12em', color: '#f0f2fa' }}>SPARTAN</span>
         </div>
-        {mobileOpen && (
+        {mobileOpen ? (
           <button onClick={() => setMobileOpen(false)} className="hud-icon-btn" style={{ width: 40, height: 40 }} aria-label="Fermer le menu">
             <X className="w-5 h-5" />
+          </button>
+        ) : onAide && (
+          <button onClick={onAide} data-tuto="aide" className="hud-icon-btn" style={{ width: 40, height: 40 }} aria-label="Tutoriels" title="Tutoriels">
+            <HelpCircle className="w-5 h-5" />
           </button>
         )}
       </div>
@@ -225,6 +230,11 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
             <p className="m-0 text-sm font-semibold truncate" style={{ color: '#f0f2fa' }}>{nom}</p>
             {profil?.niveau && <p className="m-0 mt-0.5 text-xs" style={{ color: '#8d90ad' }}>{profil.niveau}</p>}
           </div>
+          {onAide && (
+            <button onClick={onAide} data-tuto="aide" className="hud-icon-btn" style={{ width: 44, height: 44 }} aria-label="Tutoriels" title="Tutoriels">
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
           <button onClick={handleSignOut} className="hud-icon-btn" style={{ width: 44, height: 44 }} aria-label="Se déconnecter" title="Se déconnecter">
             <LogOut className="w-4 h-4" />
           </button>

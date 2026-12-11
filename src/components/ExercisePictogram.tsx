@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getExerciseClip } from '../lib/exerciseMotions';
-import { sampleFrames, sampleEffort, clipDuration, representativeFrame, phaseAt, canShowFront, type Clip, type Skeleton } from '../lib/exerciseRig';
+import { sampleFrames, sampleEffort, clipDuration, representativeFrame, phaseAt, secondView, type Clip, type Skeleton } from '../lib/exerciseRig';
 import { buildLayers, computeFit, loadPath, COLORS, WEIGHT_KINDS, type Fit, type Layer, type MuscleLoad, type View } from '../lib/exerciseScene';
 import { getExerciseMeta } from '../lib/exerciseMeta';
 
@@ -159,7 +159,7 @@ export function ExerciseAnimation({ clip, size = 56, className, muscles, view = 
       focusable="false"
       style={showGlow ? { filter: 'drop-shadow(0 0 2.5px rgba(0, 200, 255, 0.45))', overflow: 'visible' } : { overflow: 'visible' }}
     >
-      {clip.ground !== false && (
+      {clip.ground !== false && view !== 'top' && (
         <line x1="6" y1="110" x2="94" y2="110" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1.4" strokeLinecap="round" />
       )}
       <g transform={`translate(${fit.tx.toFixed(2)} ${fit.ty.toFixed(2)}) scale(${fit.s.toFixed(3)})`}>
@@ -248,13 +248,18 @@ function usePhaseCue(clip: Clip | null, svg: React.RefObject<SVGSVGElement | nul
 export function ExerciseCoach({ exerciseName, size = 180 }: { exerciseName: string; size?: number }) {
   const clip = useMemo(() => getExerciseClip(exerciseName), [exerciseName]);
   const muscles = useMemo(() => musclesFor(exerciseName), [exerciseName]);
-  const [chosenView, setView] = useState<View>('side');
+  // Deux caméras pour chaque mouvement : celle dans laquelle il est écrit
+  // et une seconde (face, dessus pour les exercices allongés, ou profil pour
+  // ceux écrits de face).
+  const [seconde, setSeconde] = useState(false);
   const [guides, setGuides] = useState(true);
   const svg = useRef<SVGSVGElement>(null);
   const reduced = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, () => false);
   const cue = usePhaseCue(clip, svg, !reduced);
-  const frontOk = clip ? canShowFront(clip) : false;
-  const view: View = frontOk ? chosenView : 'side';
+  const autre = useMemo(() => (clip ? secondView(clip) : 'front'), [clip]);
+  const view: View = seconde ? autre : 'side';
+  const ecritDeFace = clip?.view === 'front';
+  const libelles = ecritDeFace ? ['Face', 'Profil'] : ['Profil', autre === 'top' ? 'Dessus' : 'Face'];
   if (!clip) return null;
   const hasPath = (clip.props ?? []).some(p => WEIGHT_KINDS.has(p.kind));
   const cueText = cue.label ? (cue.seconds >= 1.6 ? `${cue.label}, ${Math.round(cue.seconds)} s` : cue.label) : '';
@@ -279,12 +284,9 @@ export function ExerciseCoach({ exerciseName, size = 180 }: { exerciseName: stri
         </p>
       )}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-        {frontOk && (
-          <>
-            <button type="button" onClick={() => setView('side')} style={btn(view === 'side')} aria-pressed={view === 'side'}>Profil</button>
-            <button type="button" onClick={() => setView('front')} style={btn(view === 'front')} aria-pressed={view === 'front'}>Face</button>
-          </>
-        )}
+        <button type="button" onClick={() => setSeconde(false)} style={btn(!seconde)} aria-pressed={!seconde}>{libelles[0]}</button>
+        <button type="button" onClick={() => setSeconde(true)} style={btn(seconde)} aria-pressed={seconde}
+          title={autre === 'top' ? 'Vue de dessus : de face, un corps allongé ne se lit pas' : undefined}>{libelles[1]}</button>
         {hasPath && (
           <button type="button" onClick={() => setGuides(g => !g)} style={btn(guides)} aria-pressed={guides}>Trajectoire</button>
         )}

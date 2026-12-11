@@ -152,13 +152,13 @@ function bornesReps(reps: string): { bas: number; haut: number } | null {
   return n ? { bas: Number(n[1]), haut: Number(n[1]) } : null;
 }
 
-// « RIR 2 » ne parle qu'aux initiés : on affiche les répétitions à garder
-// en réserve, « 2 reps », sous l'étiquette « En réserve ».
+// « RIR 2 » ne parle qu'aux initiés : on affiche le nombre de répétitions
+// à garder en réserve sous l'étiquette « Reps en réserve ».
 function rirCourt(intensite?: string): string | null {
   const m = intensite?.match(/RIR\s*(\d+(?:\s*[-à]\s*\d+)?)/i);
   if (!m) return null;
   const n = m[1].replace(/\s*[-à]\s*/, ' à ');
-  return `${n} rep${n === '1' || n === '0' ? '' : 's'}`;
+  return n;
 }
 
 function porteCharge(name: string): boolean {
@@ -1181,7 +1181,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               <p className="m-0 mt-1 text-xs" style={{ color: '#a4a7c2' }}>
                 {nextWork.warmup ? `${nextWork.warmup.reps}` : formatReps(prochainEx.reps)}{nextWork.warmup || getExerciseTimerPlan(prochainEx.reps).kind === 'reps' ? ' reps' : ''}
                 {chargeProchaine ? ` à ${formatKg(chargeProchaine)} kg` : ''}
-                {!nextWork.warmup && rirCourt(prochainEx.intensite) ? `, ${rirCourt(prochainEx.intensite)} en réserve` : ''}
+                {!nextWork.warmup && rirCourt(prochainEx.intensite) ? `, ${rirCourt(prochainEx.intensite)} reps en réserve` : ''}
               </p>
             </div>
           </div>
@@ -1277,7 +1277,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           </p>
         </div>
         <div className="rounded p-3" style={{ background: '#10121a', border: '1px solid #1f2535' }}>
-          <p className="hud-lbl" style={{ fontSize: 12 }}>{echauffe ? 'Charge' : 'En réserve'}</p>
+          <p className="hud-lbl" style={{ fontSize: 12 }}>{echauffe ? 'Charge' : 'Reps en réserve'}</p>
           <p className="hud-num m-0 mt-2" style={{ fontSize: echauffe ? 26 : 30, color: echauffe ? '#e0c080' : rir ? '#4de8ff' : '#8d90ad' }}>{echauffe ? `${formatKg(echauffe.kg)} kg` : rir ?? '—'}</p>
         </div>
       </div>

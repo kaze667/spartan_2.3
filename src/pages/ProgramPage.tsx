@@ -3,11 +3,10 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { Dumbbell, ChevronDown, ChevronUp, CircleAlert as AlertCircle, ArrowLeftRight, Repeat, X, Loader as Loader2, Play } from 'lucide-react';
-import { getMuscleGroups } from '../lib/exerciseDatabase';
 import { getGenericInstructions } from '../lib/exerciseDatabase';
 import { swapProgramSessions, repairProgramInstructions, replaceExerciseAcrossProgram, getExerciseReplacementOptions, type SessionSlot, type SwapScope } from '../lib/programTemplates';
 import { addExcludedExercise } from '../lib/exerciseFeedback';
-import ExercisePictogram from '../components/ExercisePictogram';
+import { ExerciseCoach } from '../components/ExercisePictogram';
 import { getExerciseMeta } from '../lib/exerciseMeta';
 import { getCurrentWeekNumber, getFrenchDayName, dateDepartPourSemaine } from '../lib/workoutIntegration';
 import { Meander, ShieldRing } from '../components/Hud';
@@ -330,7 +329,6 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
   }
 
   const detailExercice = (ex: Exercice) => {
-    const muscles = getMuscleGroups(ex.name);
     // Any raw duration ("18 min" or "45s") is a continuous/timed exercise,
     // not a rep count.
     const estDuree = /\d+\s*(min|s)\b/i.test(ex.reps);
@@ -350,13 +348,9 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
         ];
     return (
       <div className="mt-1 mb-2 p-3 rounded" style={{ background: '#0c0e15', border: '1px solid #1a1f2d' }}>
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <ExercisePictogram exerciseName={ex.name} size={72} style={{ color: '#4de8ff', flexShrink: 0 }} />
-          <div className="flex flex-wrap gap-1 justify-end">
-            {muscles.map(m => (
-              <span key={m} className="hud-tag" style={{ background: '#003a50', color: '#7ff0ff' }}>{m}</span>
-            ))}
-          </div>
+        {/* Animation en grand, avec le choix profil / face (ou dessus). */}
+        <div className="mb-3">
+          <ExerciseCoach exerciseName={ex.name} size={140} />
         </div>
         <div className="grid grid-cols-4 gap-2">
           {stats.map(stat => (

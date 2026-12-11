@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useAuth } from './context/AuthContext';
 import { supabase } from './lib/supabase';
 import { AuthPage, OnboardingPage } from './pages';
+import VisiteGuidee from './tuto/VisiteGuidee';
+import PanneauAide from './tuto/PanneauAide';
+import { etapesDe, etapesVisite, type EtapeVisite } from './tuto/tutos';
 import Sidebar, { type View } from './components/Sidebar';
 import OfflineBanner from './components/OfflineBanner';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -72,6 +75,34 @@ function App() {
   });
   const [guidedLight, setGuidedLight] = useState(false);
   const changerVue = (v: View) => { setGuidedLight(false); setActiveView(v); };
+  const allerVers = useCallback((v: View) => { setGuidedLight(false); setActiveView(v); }, []);
+
+  // Tutoriels : la visite complète se lance seule à la première connexion
+  // (profil sans tutorial_done_at) ; le bouton « ? » ouvre le panneau.
+  const [visite, setVisite] = useState<{ etapes: EtapeVisite[]; premiere: boolean } | null>(null);
+  const [aideOuverte, setAideOuverte] = useState(false);
+  useEffect(() => {
+    if (!user || !onboarded) return;
+    if (localStorage.getItem(`spartan_visite_${user.id}`)) return;
+    let annule = false;
+    supabase.from('profiles').select('tutorial_done_at').eq('id', user.id).maybeSingle()
+      .then(({ data, error }) => {
+        // Colonne absente (migration pas encore passée) : pas de visite.
+        if (annule || error || !data || data.tutorial_done_at) return;
+        setActiveView('dashboard');
+        setVisite({ etapes: etapesVisite(), premiere: true });
+      });
+    return () => { annule = true; };
+  }, [user, onboarded]);
+  const finVisite = useCallback(() => {
+    setVisite(v => {
+      if (v?.premiere && user) {
+        localStorage.setItem(`spartan_visite_${user.id}`, '1');
+        void supabase.from('profiles').update({ tutorial_done_at: new Date().toISOString() }).eq('id', user.id);
+      }
+      return null;
+    });
+  }, [user]);
 
   const checkOnboarding = useCallback(async () => {
     if (!user) return;
@@ -229,7 +260,7 @@ function App() {
 
   return (
     <div className="flex min-h-screen">
-      <Sidebar activeView={activeView} onViewChange={changerVue} />
+      <Sidebar activeView={activeView} onViewChange={changerVue} onAide={() => setAideOuverte(true)} />
       <main className="flex-1 overflow-auto pt-header md:pt-0 pb-nav md:pb-0">
         <OfflineBanner />
         <div className="p-4 sm:p-6 lg:px-9 lg:py-8 max-w-6xl mx-auto">
@@ -258,6 +289,12 @@ function App() {
           </ErrorBoundary>
         </div>
       </main>
+      {aideOuverte && (
+        <PanneauAide vue={activeView} onFermer={() => setAideOuverte(false)}
+          onTuto={t => { setAideOuverte(false); setVisite({ etapes: etapesDe(t), premiere: false }); }}
+          onVisite={() => { setAideOuverte(false); setVisite({ etapes: etapesVisite(), premiere: false }); }} />
+      )}
+      {visite && <VisiteGuidee etapes={visite.etapes} vue={activeView} allerVers={allerVers} onFin={finVisite} />}
     </div>
   );
 }

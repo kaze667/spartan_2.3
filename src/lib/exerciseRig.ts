@@ -363,10 +363,63 @@ export function projectFront(s: Skeleton, cx: number): { sk: Skeleton; depth: Re
   return { sk, depth };
 }
 
-/** Face-on view is offered where it teaches something (knee tracking,
- * symmetry, bar level) and the figure stands on the ground. */
+// ── Top view, for exercises done lying or on all fours ───────────────────
+// Seen face-on, a lying body collapses into a blob. From above, x stays
+// along the body and the lateral offset becomes the screen height. A small
+// share of the real height is kept (slightly oblique camera) so that a bar
+// pushed up or hips lifted still show some movement.
+
+const OBLIQUE = 0.45;
+
+export function projectTop(s: Skeleton, cy: number, yRef: number): Skeleton {
+  const sk = {} as Skeleton;
+  for (const k of Object.keys(s) as (keyof Skeleton)[]) {
+    sk[k] = [s[k][0], cy + LATERAL[k] * 1.1 + (s[k][1] - yRef) * OBLIQUE];
+  }
+  return sk;
+}
+
+// ── Side view, projected from a clip authored face-on ────────────────────
+// Lateral raises, shrugs, pulldowns are written facing the camera. Seen from
+// the side, joints keep their height; the sideways reach turns into a small
+// forward offset so the arms do not vanish behind the body.
+
+export function projectSide(s: Skeleton, cx: number): Skeleton {
+  const sk = {} as Skeleton;
+  for (const k of Object.keys(s) as (keyof Skeleton)[]) {
+    const lat = Math.abs(s[k][0] - cx);
+    const avant = k === 'toeN' || k === 'toeF' ? 5 : 0;
+    sk[k] = [cx + avant + Math.max(0, lat - Math.abs(LATERAL[k])) * 0.35, s[k][1]];
+  }
+  return sk;
+}
+
+/** Angle of the torso from vertical, in degrees, at its most upright moment. */
+export function torsoMostUpright(frames: Skeleton[]): number {
+  let min = 90;
+  for (const f of frames) {
+    const dx = f.shoulder[0] - f.hip[0], dy = f.shoulder[1] - f.hip[1];
+    // Épaules sous les hanches (tête en bas, chien tête en bas) : pas debout.
+    if (dy >= 0) continue;
+    min = Math.min(min, Math.abs((Math.atan2(Math.abs(dx), Math.abs(dy)) * 180) / Math.PI));
+  }
+  return min;
+}
+
+/** Second camera offered for every movement: face-on for clips written in
+ * profile with the athlete upright at some point, top view for those done
+ * lying or on all fours, profile for clips written face-on. */
+export function secondView(clip: Clip): 'front' | 'top' | 'profil' {
+  if ((clip.view ?? 'side') === 'front') return 'profil';
+  const angle = torsoMostUpright(sampleFrames(clip, 24));
+  // Sans sol (presse à cuisses, extension lombaire), un buste à 45° se lit
+  // mal de face : on passe plus tôt à la vue de dessus.
+  return angle <= (clip.ground === false ? 40 : 50) ? 'front' : 'top';
+}
+
+/** Kept for older callers: every clip now has a second view. */
 export function canShowFront(clip: Clip): boolean {
-  return clip.front === true && (clip.view ?? 'side') === 'side' && clip.ground !== false;
+  return secondView(clip) === 'front';
 }
 
 // ── Inverse kinematics and balance ────────────────────────────────────────
