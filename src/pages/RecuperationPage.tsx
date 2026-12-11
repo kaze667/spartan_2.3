@@ -42,7 +42,7 @@ export default function RecuperationPage() {
     return () => { annule = true; };
   }, [user, aujourdhui]);
 
-  const calc = useMemo(() => d && besoin ? calculerRecuperation(d.nuits, d.perfs, besoin, aujourdhui) : null, [d, besoin, aujourdhui]);
+  const calc = useMemo(() => d && besoin ? calculerRecuperation(d.nuits, d.perfs, besoin, aujourdhui, d.sante) : null, [d, besoin, aujourdhui]);
   const lien = useMemo(() => d && besoin ? lienSommeilPerfs(d.nuits, d.perfs, besoin) : null, [d, besoin]);
 
   if (!d || !calc || besoin === null) {
@@ -59,7 +59,7 @@ export default function RecuperationPage() {
     showToast(`Besoin de sommeil réglé à ${heures(besoin)}.`, 'success');
   };
 
-  const { score, nuitDuJour, dette, charge } = calc;
+  const { score, nuitDuJour, dette, charge, signaux } = calc;
   const reg = regulariteCoucher(d.nuits, aujourdhui);
   const we = decalageWeekend(d.nuits, aujourdhui);
   const moy7 = moyenneSommeil(d.nuits, aujourdhui, 7);
@@ -89,6 +89,8 @@ export default function RecuperationPage() {
               {dette.nuits >= 3 && <><dt style={{ color: '#8d90ad' }}>Dette sur 7 jours</dt><dd className="m-0">{dette.heures > 0 ? duree(Math.round(dette.heures * 60)) : 'aucune'}</dd></>}
               {nuitDuJour?.energy != null && <><dt style={{ color: '#8d90ad' }}>Énergie</dt><dd className="m-0">{ENERGIE[nuitDuJour.energy]}</dd></>}
               {nuitDuJour?.soreness != null && <><dt style={{ color: '#8d90ad' }}>Courbatures</dt><dd className="m-0">{COURBATURES[nuitDuJour.soreness]}</dd></>}
+              {signaux.vfc != null && <><dt style={{ color: '#8d90ad' }}>Variabilité cardiaque</dt><dd className="m-0">{virgule(signaux.vfc)} ms{signaux.baseVfc ? `, pour ${signaux.baseVfc} ms en moyenne sur 7 jours` : ''}</dd></>}
+              {signaux.fcRepos != null && <><dt style={{ color: '#8d90ad' }}>FC au repos</dt><dd className="m-0">{virgule(signaux.fcRepos)} bpm{signaux.baseFc ? `, pour ${virgule(signaux.baseFc)} bpm en moyenne sur 7 jours` : ''}</dd></>}
               {charge.rapport !== null && <><dt style={{ color: '#8d90ad' }}>Charge</dt><dd className="m-0">rapport {virgule(charge.rapport)}, {LIBELLE_CHARGE[charge.zone!].toLowerCase()}</dd></>}
             </dl>
             <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>

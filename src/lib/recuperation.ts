@@ -8,6 +8,10 @@
 //   énergie      20  bilan du matin
 //   courbatures  15  bilan du matin
 //   charge       15  rapport charge aiguë / chronique (lib/charge.ts)
+//   VFC          15  variabilité cardiaque du matin face à ta moyenne des
+//                    7 jours d'avant (montre) : 95 % ou plus donne 1, 75 % 0
+//   FC au repos  10  écart à ta moyenne des 7 jours d'avant : +2 bpm ou
+//                    moins donne 1, +8 bpm 0
 // Un élément inconnu (nuit pas notée, pas encore d'historique) est retiré
 // et les autres gardent leurs proportions. Sans nuit ni bilan, pas de score.
 //
@@ -27,6 +31,10 @@ export interface EntreesRecuperation {
   courbatures?: number | null;
   /** Rapport charge aiguë / chronique, null sans historique suffisant. */
   rapportCharge?: number | null;
+  /** VFC du jour divisée par la moyenne des 7 jours d'avant. */
+  rapportVfc?: number | null;
+  /** FC au repos du jour moins la moyenne des 7 jours d'avant, en bpm. */
+  ecartFcRepos?: number | null;
 }
 
 export interface ScoreRecuperation {
@@ -54,6 +62,8 @@ export function scoreRecuperation(e: EntreesRecuperation): ScoreRecuperation | n
     const r = e.rapportCharge;
     parts.push({ poids: 15, valeur: r <= 1.3 ? 1 : r <= 1.5 ? 0.6 : 0.25, frein: 'charge d\'entraînement en forte hausse' });
   }
+  if (e.rapportVfc != null) parts.push({ poids: 15, valeur: borne((e.rapportVfc - 0.75) / 0.2), frein: 'variabilité cardiaque basse' });
+  if (e.ecartFcRepos != null) parts.push({ poids: 10, valeur: borne(1 - (e.ecartFcRepos - 2) / 6), frein: 'fréquence cardiaque au repos haute' });
   const total = parts.reduce((s, p) => s + p.poids, 0);
   const score = Math.round(parts.reduce((s, p) => s + p.poids * p.valeur, 0) / total * 100);
   const freins = parts
@@ -74,3 +84,25 @@ export const COULEUR_ZONE: Record<ZoneRecuperation, string> = {
   moyen: '#e0c080',
   bas: '#e0a060',
 };
+
+// ── Signaux de la montre ───────────────────────────────────────────────────
+
+export interface JourCardiaque { day: string; resting_hr: number | null; hrv_ms: number | null }
+
+/** VFC et FC au repos du jour face à la moyenne des 7 jours d'avant (au
+ * moins 3 jours mesurés pour la moyenne). */
+export function signauxCardiaques(jours: JourCardiaque[], aujourdhui: string, ajouterJours: (d: string, n: number) => string) {
+  const duJour = jours.find(j => j.day === aujourdhui);
+  const avant = jours.filter(j => j.day < aujourdhui && j.day >= ajouterJours(aujourdhui, -7));
+  const moy = (t: number[]) => (t.length >= 3 ? t.reduce((a, b) => a + b, 0) / t.length : null);
+  const baseVfc = moy(avant.map(j => j.hrv_ms).filter((x): x is number => x != null));
+  const baseFc = moy(avant.map(j => j.resting_hr).filter((x): x is number => x != null));
+  return {
+    vfc: duJour?.hrv_ms ?? null,
+    baseVfc: baseVfc === null ? null : Math.round(baseVfc),
+    fcRepos: duJour?.resting_hr ?? null,
+    baseFc: baseFc === null ? null : Math.round(baseFc * 10) / 10,
+    rapportVfc: duJour?.hrv_ms != null && baseVfc ? Math.round(duJour.hrv_ms / baseVfc * 100) / 100 : null,
+    ecartFcRepos: duJour?.resting_hr != null && baseFc !== null ? Math.round((duJour.resting_hr - baseFc) * 10) / 10 : null,
+  };
+}

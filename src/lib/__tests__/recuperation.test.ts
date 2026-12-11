@@ -33,3 +33,25 @@ describe('score de récupération', () => {
     expect(scoreRecuperation({ ...base, rapportCharge: 1.7 })!.score).toBeLessThan(scoreRecuperation({ ...base, rapportCharge: 1 })!.score);
   });
 });
+
+import { signauxCardiaques } from '../recuperation';
+import { ajouterJours } from '../dates';
+
+describe('signaux de la montre', () => {
+  it('VFC basse et FC au repos haute baissent le score', () => {
+    const base = { heuresNuit: 8, besoin: 8, energie: 0 as const, courbatures: 0 as const };
+    const bon = scoreRecuperation({ ...base, rapportVfc: 1, ecartFcRepos: 0 })!;
+    const mauvais = scoreRecuperation({ ...base, rapportVfc: 0.7, ecartFcRepos: 9 })!;
+    expect(bon.score).toBe(100);
+    expect(mauvais.score).toBeLessThan(80);
+    expect(mauvais.freins).toContain('variabilité cardiaque basse');
+  });
+
+  it("comparaison à la moyenne des 7 jours d'avant", () => {
+    const jours = [1, 2, 3, 4].map(i => ({ day: ajouterJours('2026-12-11', -i), resting_hr: 52, hrv_ms: 70 }));
+    const s = signauxCardiaques([...jours, { day: '2026-12-11', resting_hr: 57, hrv_ms: 56 }], '2026-12-11', ajouterJours);
+    expect(s.rapportVfc).toBe(0.8);
+    expect(s.ecartFcRepos).toBe(5);
+    expect(signauxCardiaques(jours.slice(0, 2), '2026-12-11', ajouterJours).rapportVfc).toBeNull();
+  });
+});

@@ -6,6 +6,8 @@ import { useToast } from '../context/ToastContext';
 import { fetchExcludedExercises, removeExcludedExercise, addExcludedExercise, type ExcludedExercise } from '../lib/exerciseFeedback';
 import { ALL_KNOWN_EXERCISE_NAMES } from '../lib/equipment';
 import ReminderSettings from '../components/ReminderSettings';
+import PlafondsListe from '../components/PlafondsListe';
+import SanteConnexion from '../components/SanteConnexion';
 import { nomExercice } from '../lib/nomExercice';
 
 export default function SettingsPage() {
@@ -120,6 +122,10 @@ export default function SettingsPage() {
       </div>
 
       <ReminderSettings />
+
+      <SanteConnexion />
+
+      <PlafondsListe />
 
       <div className="card space-y-4">
         <div className="flex items-center gap-3">

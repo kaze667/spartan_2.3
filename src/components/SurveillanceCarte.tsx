@@ -8,6 +8,7 @@ import { rapportCharge, LIBELLE_CHARGE, type RapportCharge } from '../lib/charge
 import { classifyObjective, getExerciseReplacementOptions, type Semaine } from '../lib/programTemplates';
 import { normaliserPointsFaibles, type Archetype, type Level } from '../lib/programCoaching';
 import { remplacerDansProgrammeActif } from '../lib/actionsProgramme';
+import { plafondPour, type Plafond } from '../lib/plafonds';
 import { nomExercice } from '../lib/nomExercice';
 import type { PerfBilan } from '../lib/bilanSemaine';
 
@@ -28,11 +29,13 @@ export default function SurveillanceCarte({ userId, aujourdhui }: { userId: stri
   useEffect(() => {
     let annule = false;
     (async () => {
-      const [{ data: perfs }, { data: profil }, { data: prog }] = await Promise.all([
+      const [{ data: perfs }, { data: profil }, { data: prog }, { data: caps }] = await Promise.all([
         supabase.from('exercise_performances').select('exercise_name, training_date, weight_kg, sets_reps, target_sets, sets_data').eq('user_id', userId).gte('training_date', ajouterJours(aujourdhui, -70)),
         supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('training_programs').select('program_data').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('load_caps').select('scope, key, max_kg, reason').eq('user_id', userId),
       ]);
+      const plafonds = (caps ?? []) as Plafond[];
       if (annule) return;
       const liste = (perfs ?? []) as PerfBilan[];
       const p = (profil ?? {}) as { sport_level?: string; physical_goal?: string; weak_points?: string[] | null };
@@ -45,7 +48,8 @@ export default function SurveillanceCarte({ userId, aujourdhui }: { userId: stri
       setSous(seances7 >= 2 ? volumeParMuscle(liste, aujourdhui, niveau, archetype, normaliserPointsFaibles(p.weak_points)).filter(v => v.etat === 'sous') : []);
       const dansProgramme = new Set(((prog?.program_data as { weeks?: Semaine[] } | null)?.weeks ?? []).flatMap(w => w.sessions.flatMap(s => s.exercises.map(e => e.name))));
       setBloques(exercicesQuiBloquent(liste, aujourdhui)
-        .filter(b => dansProgramme.has(b.exercice))
+        // Un exercice plafonné ne monte plus en charge par choix : pas un blocage.
+        .filter(b => dansProgramme.has(b.exercice) && !plafondPour(b.exercice, plafonds))
         .slice(0, 3)
         .map(b => ({ ...b, variante: getExerciseReplacementOptions(b.exercice)[0] ?? null })));
     })();

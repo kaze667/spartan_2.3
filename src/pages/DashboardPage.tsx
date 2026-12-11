@@ -13,7 +13,8 @@ import BilanSemaineCarte from '../components/BilanSemaineCarte';
 import SommeilCarte from '../components/SommeilCarte';
 import SurveillanceCarte from '../components/SurveillanceCarte';
 import { alerteForme, type NuitSommeil } from '../lib/sommeil';
-import { chargerRecuperation, calculerRecuperation } from '../lib/recuperationDonnees';
+import { chargerRecuperation, calculerRecuperation, type DonneesRecuperation } from '../lib/recuperationDonnees';
+type DonneesSante = DonneesRecuperation['sante'];
 import type { PerfBilan } from '../lib/bilanSemaine';
 import { dateLocale, ajouterJours } from '../lib/dates';
 import { nomExercice } from '../lib/nomExercice';
@@ -189,6 +190,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const [nuits, setNuits] = useState<NuitSommeil[]>([]);
   const [perfsCharge, setPerfsCharge] = useState<PerfBilan[]>([]);
   const [besoin, setBesoin] = useState(8);
+  const [sante, setSante] = useState<DonneesSante>([]);
   const [joursRepas, setJoursRepas] = useState<string[]>([]);
   const [encouragement, setEncouragement] = useState('');
   const [loading, setLoading] = useState(true);
@@ -227,7 +229,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       }), { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }));
       setMobilite(routine?.enabled ? { faitAujourdhui: routine.last_completed_at === today, routine: routine.routine_data } : null);
       setStreak(streakRow ?? null);
-      if (recup) { setNuits(recup.nuits); setPerfsCharge(recup.perfs); setBesoin(recup.besoin); }
+      if (recup) { setNuits(recup.nuits); setPerfsCharge(recup.perfs); setBesoin(recup.besoin); setSante(recup.sante); }
       setJoursRepas([...new Set((repasSemaine ?? []).map((r: { log_date: string }) => r.log_date))]);
       setEncouragement(pickEncouragement(contextFromStreak(streakRow, today), user.id));
     } catch {
@@ -282,7 +284,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const serieJours = streak && (streak.last_workout_date === isoDate(now) || streak.last_workout_date === hier) ? streak.current_streak : 0;
 
   const seanceAffichee = duJour?.session ?? prochaine?.seance ?? null;
-  const recuperation = calculerRecuperation(nuits, perfsCharge, besoin, isoDate(now));
+  const recuperation = calculerRecuperation(nuits, perfsCharge, besoin, isoDate(now), sante);
   const score = recuperation.score;
   const alerte = score?.zone === 'bas' && duJour
     ? { type: 'sommeil' as const, allegee: true, message: `Récupération ${score.score}/100${score.freins.length ? ` (${score.freins.join(', ')})` : ''}. La version allégée est conseillée aujourd'hui, et c'est elle qui sera choisie par défaut.` }

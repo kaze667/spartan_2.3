@@ -44,7 +44,7 @@ export interface SeanceLog {
   repsHaut?: number | null;
 }
 
-export type TypeObjectif = 'premiere' | 'hausse' | 'maintien' | 'decharge' | 'reprise' | 'baisse';
+export type TypeObjectif = 'premiere' | 'hausse' | 'maintien' | 'decharge' | 'reprise' | 'baisse' | 'plafond';
 
 export interface Objectif {
   kg: number | null;

@@ -25,6 +25,8 @@ import { dateLocale } from '../lib/dates';
 import { nomExercice } from '../lib/nomExercice';
 import { chargerRecuperation } from '../lib/recuperationDonnees';
 import { ajusterSerieSuivante } from '../lib/analyseEntrainement';
+import { appliquerPlafond, plafondPour, MATERIEL_PLAFONNABLE, type Plafond } from '../lib/plafonds';
+import PlafondForm from '../components/PlafondForm';
 import { COULEUR_ZONE, type ScoreRecuperation } from '../lib/recuperation';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -240,6 +242,9 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   // Score de récupération du jour (bilan du matin, sommeil, charge) : il
   // préremplit le bilan de forme et ajuste la séance.
   const [recup, setRecup] = useState<ScoreRecuperation | null>(null);
+  // Plafonds de charge (matériel limité, gêne) et formulaire ouvert.
+  const [plafonds, setPlafonds] = useState<Plafond[]>([]);
+  const [formPlafond, setFormPlafond] = useState(false);
   const [reprise, setReprise] = useState<Reprise | null>(() => lireReprise());
   const [reprendreA, setReprendreA] = useState<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -289,6 +294,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           }
           if (zoneRecup === 'bas' && !initialLight) setAllegee(true);
         } catch { /* sans suivi du sommeil, la séance se fait comme avant */ }
+        // Avant la migration des plafonds, la table n'existe pas : liste vide.
+        const { data: caps } = await supabase.from('load_caps').select('scope, key, max_kg, reason').eq('user_id', user.id);
+        if (cancelled) return;
+        const listePlafonds = ((caps ?? []) as Plafond[]).map(c => ({ ...c, max_kg: Number(c.max_kg) }));
+        setPlafonds(listePlafonds);
         const weeks: Semaine[] = programme?.program_data?.weeks ?? [];
         const eq = programme?.program_data?.constraints?.equipment;
         setMateriel(Array.isArray(eq) ? eq : null);
@@ -373,6 +383,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               const derniere = map[ex.name]?.historique.find(h => h.weight && !h.allegee)?.weight ?? o.kg;
               o = { ...o, type: 'maintien', kg: derniere, raison: `Récupération moyenne aujourd'hui (${scoreRecup}/100) : charge gardée, la hausse attendra une meilleure forme.` };
             }
+            o = appliquerPlafond(o, plafondPour(ex.name, listePlafonds), map[ex.name]?.historique ?? [], bornesReps(ex.reps)?.haut ?? null);
             obj[ex.name] = o;
             init[ex.name] = o.kg;
           });
@@ -1100,9 +1111,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     const exDernier = dernierSet ? exercises[dernierSet.exerciseIndex] : undefined;
     const nomAjuste = exDernier?.name;
     const bornesDernier = exDernier ? bornesReps(exDernier.reps) : null;
-    const ajustement = apresVraieSerie && isTraining && dernierSet && nomAjuste && nextWork && !nextWork.warmup && nextWork.exerciseIndex === dernierSet.exerciseIndex
+    const ajustementBrut = apresVraieSerie && isTraining && dernierSet && nomAjuste && nextWork && !nextWork.warmup && nextWork.exerciseIndex === dernierSet.exerciseIndex
       ? ajusterSerieSuivante({ kg: dernierSet.weight, repsFaites: dernierSet.reps ?? null, repsBas: bornesDernier?.bas ?? null, repsHaut: bornesDernier?.haut ?? null, ressenti: dernierSet.ressenti, palier: objectifs[nomAjuste]?.palier })
       : null;
+    const plafondDernier = nomAjuste ? plafondPour(nomAjuste, plafonds) : null;
+    const ajustement = ajustementBrut && plafondDernier && ajustementBrut.kg > plafondDernier.max_kg ? null : ajustementBrut;
     return (
       <div className="max-w-md mx-auto flex flex-col gap-4 animate-fade-in" style={{ background: flash ? 'rgba(200,160,96,0.04)' : undefined }}>
         {topBar}
@@ -1275,6 +1288,14 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
                 ? objectifs[currentExercise.name].raison
                 : dernier?.weight ? `la dernière fois : ${formatKg(dernier.weight)} kg` : 'première fois : note ta charge'}
             </p>
+            {user && !formPlafond && (() => {
+              const pl = plafondPour(currentExercise.name, plafonds);
+              return (
+                <button onClick={() => setFormPlafond(true)} className="mt-1.5 text-xs underline" style={{ color: '#8d90ad', minHeight: 32 }}>
+                  {pl ? `Plafond : ${formatKg(pl.max_kg)} kg${pl.scope === 'materiel' ? ` (${MATERIEL_PLAFONNABLE[pl.key]})` : ''}. Modifier` : 'Je ne peux pas monter plus'}
+                </button>
+              );
+            })()}
           </div>
           <div className="flex items-center gap-2">
             <button onClick={() => changerCharge(currentExercise.name, -2.5)} className="hud-icon-btn hud-icon-btn-lg" aria-label="Retirer 2,5 kg"><Minus className="w-5 h-5" /></button>
@@ -1292,6 +1313,33 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             <button onClick={() => changerCharge(currentExercise.name, 2.5)} className="hud-icon-btn hud-icon-btn-lg" aria-label="Ajouter 2,5 kg"><Plus className="w-5 h-5" /></button>
           </div>
         </div>
+      )}
+
+      {avecCharge && !echauffe && formPlafond && user && (
+        <PlafondForm userId={user.id} exercice={currentExercise.name} kgActuel={charges[currentExercise.name] ?? null}
+          onAnnuler={() => setFormPlafond(false)}
+          onEnregistre={p => {
+            const liste = [...plafonds.filter(x => !(x.scope === p.scope && x.key === p.key)), p];
+            setPlafonds(liste);
+            setFormPlafond(false);
+            // Objectifs et charges du jour recalculés avec le nouveau plafond.
+            setObjectifs(prev => {
+              const next = { ...prev };
+              for (const ex of exercises) {
+                const o = prev[ex.name];
+                if (o) next[ex.name] = appliquerPlafond(o, plafondPour(ex.name, liste), derniers[ex.name]?.historique ?? [], bornesReps(ex.reps)?.haut ?? null);
+              }
+              return next;
+            });
+            setCharges(prev => {
+              const next = { ...prev };
+              for (const ex of exercises) {
+                const pl = plafondPour(ex.name, liste);
+                if (pl && (next[ex.name] ?? 0) > pl.max_kg) next[ex.name] = pl.max_kg;
+              }
+              return next;
+            });
+          }} />
       )}
 
       {isRepsWork && !echauffe && isTraining && bornesSerie && (
