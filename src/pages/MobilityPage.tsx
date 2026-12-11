@@ -6,6 +6,7 @@ import { Waves, Clock, Loader as Loader2, Play, RefreshCw, Bell, BellRing, Circl
 import { genererRoutineMobilite, titreRoutine, type RoutineMobilite } from '../lib/mobilityTemplates';
 import HealthNotesFeedback from '../components/HealthNotesFeedback';
 import { dateLocale } from '../lib/dates';
+import { nomExercice } from '../lib/nomExercice';
 
 interface MobilityRow {
   id: string;
@@ -259,7 +260,7 @@ export default function MobilityPage({ onNavigateGuided }: MobilityPageProps) {
           <div className="space-y-2">
             {row.routine_data.exercises.map((ex, i) => (
               <div key={i} className="flex items-center justify-between text-xs py-2 px-3 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                <span style={{ color: '#c0c2d8' }}>{ex.name}</span>
+                <span style={{ color: '#c0c2d8' }}>{nomExercice(ex.name)}</span>
                 <span style={{ color: '#8083a9' }}>{ex.sets}×{ex.reps}</span>
               </div>
             ))}

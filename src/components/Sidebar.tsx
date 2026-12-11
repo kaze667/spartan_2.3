@@ -79,6 +79,21 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
   const { user, signOut } = useAuth();
   const demanderConfirmation = useConfirm();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Sur téléphone, le menu fermé est hors écran : on le rend inerte pour
+  // que la tabulation ne s'y perde pas.
+  const [estBureau, setEstBureau] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const maj = () => setEstBureau(mq.matches);
+    mq.addEventListener('change', maj);
+    return () => mq.removeEventListener('change', maj);
+  }, []);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const echap = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileOpen(false); };
+    window.addEventListener('keydown', echap);
+    return () => window.removeEventListener('keydown', echap);
+  }, [mobileOpen]);
   const [profil, setProfil] = useState<{ nom: string; niveau: string } | null>(null);
 
   useEffect(() => {
@@ -87,7 +102,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
     supabase.from('profiles').select('full_name, sport_level').eq('id', user.id).maybeSingle()
       .then(({ data }) => {
         if (annule || !data) return;
-        setProfil({ nom: data.full_name || 'Mon profil', niveau: NIVEAUX[data.sport_level] ?? '' });
+        setProfil({ nom: data.full_name || 'Spartiate', niveau: NIVEAUX[data.sport_level] ?? '' });
       });
     return () => { annule = true; };
   }, [user]);
@@ -101,7 +116,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
     setMobileOpen(false);
   };
 
-  const nom = profil?.nom ?? 'Mon profil';
+  const nom = profil?.nom ?? 'Spartiate';
 
   return (
     <>
@@ -158,6 +173,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
       )}
 
       <aside
+        inert={!estBureau && !mobileOpen}
         className={`w-64 flex flex-col fixed md:sticky md:top-0 md:h-screen inset-y-0 left-0 z-50 pb-nav md:pb-0 transition-transform duration-300 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
@@ -182,7 +198,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
                     key={id}
                     onClick={() => handleNav(id)}
                     aria-current={actif ? 'page' : undefined}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded text-sm font-medium text-left transition-colors"
+                    className="w-full flex items-center gap-2.5 px-3 py-3 rounded text-sm font-medium text-left transition-colors"
                     style={actif
                       ? { background: '#161b27', color: '#f0f2fa', boxShadow: 'inset 2px 0 0 #4de8ff' }
                       : { color: '#a4a7c2' }}
@@ -208,7 +224,7 @@ export default function Sidebar({ activeView, onViewChange }: SidebarProps) {
             <p className="m-0 text-sm font-semibold truncate" style={{ color: '#f0f2fa' }}>{nom}</p>
             {profil?.niveau && <p className="m-0 mt-0.5 text-xs" style={{ color: '#8d90ad' }}>{profil.niveau}</p>}
           </div>
-          <button onClick={handleSignOut} className="hud-icon-btn" style={{ width: 36, height: 36 }} aria-label="Se déconnecter" title="Se déconnecter">
+          <button onClick={handleSignOut} className="hud-icon-btn" style={{ width: 44, height: 44 }} aria-label="Se déconnecter" title="Se déconnecter">
             <LogOut className="w-4 h-4" />
           </button>
         </div>

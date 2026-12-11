@@ -12,6 +12,7 @@ import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
 import ExercisePictogram from '../components/ExercisePictogram';
 import { dateLocale } from '../lib/dates';
+import { nomExercice } from '../lib/nomExercice';
 
 interface LigneSeance {
   exercise_name: string;
@@ -497,7 +498,7 @@ export default function WorkoutPage() {
                   value={signalementRaison}
                   onChange={e => setSignalementRaison(e.target.value.slice(0, 300))}
                   placeholder="Pourquoi cet exercice ne te convient pas ? (optionnel)"
-                  aria-label={`Raison du signalement pour ${ligne.exercise_name}`}
+                  aria-label={`Raison du signalement pour ${nomExercice(ligne.exercise_name)}`}
                   maxLength={300}
                   className="input text-xs py-1.5 flex-1"
                 />

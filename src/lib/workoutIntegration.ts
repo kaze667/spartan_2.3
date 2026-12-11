@@ -193,3 +193,12 @@ export function alleger(exercises: Exercice[], maxExercices = 6): SeanceAllegee 
   }
   return { exercises: result, retires, seriesAvant: avant, seriesApres: total(result) };
 }
+
+/** Date de départ à enregistrer pour qu'aujourd'hui tombe au premier jour de
+ * la semaine `semaine` du programme (réglage « je suis en semaine X »). */
+export function dateDepartPourSemaine(semaine: number, today: Date = new Date()): Date {
+  const debut = new Date(today);
+  debut.setHours(0, 0, 0, 0);
+  debut.setDate(debut.getDate() - (Math.max(1, semaine) - 1) * 7);
+  return debut;
+}

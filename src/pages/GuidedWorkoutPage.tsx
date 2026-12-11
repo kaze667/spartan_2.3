@@ -22,6 +22,7 @@ import { recordWorkoutAndCheckAchievements, checkPersonalRecords, formatBadgeUnl
 import ExercisePictogram, { ExerciseCoach } from '../components/ExercisePictogram';
 import { Meander, HudCorners } from '../components/Hud';
 import { dateLocale } from '../lib/dates';
+import { nomExercice } from '../lib/nomExercice';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GUIDED WORKOUT PLAYER (habillage HUD validé en maquette, décembre 2026)
@@ -934,7 +935,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
                 <span className="flex items-center gap-3 min-w-0">
                   <span className="hud-num" style={{ color: '#a07840', width: 22 }}>{String(i + 1).padStart(2, '0')}</span>
                   <ExercisePictogram exerciseName={ex.name} size={40} style={{ color: '#4de8ff', flexShrink: 0 }} />
-                  <span className="text-sm truncate" style={{ color: '#f0f2fa' }}>{ex.name}</span>
+                  <span className="text-sm truncate" style={{ color: '#f0f2fa' }}>{nomExercice(ex.name)}</span>
                 </span>
                 <span className="flex flex-col items-end flex-shrink-0">
                   <span className="hud-num" style={{ fontSize: 16, color: '#a4a7c2' }}>{Math.max(1, ex.sets)} × {formatReps(ex.reps)}</span>
@@ -954,10 +955,15 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               Charges calculées d'après tes dernières séances : on monte quand la séance précédente était réussie, on garde sinon, on décharge après 3 séances bloquées.
             </p>
           )}
-          <button onClick={handleStart} className="hud-btn-bronze w-full" style={{ height: 54 }}>
+          <button onClick={handleStart} className="hud-btn-bronze w-full" style={{ height: 54 }} aria-describedby="arene-aide">
             <Play className="w-4 h-4" fill="#140e04" aria-hidden="true" />
-            Commencer la séance
+            Entrer dans l'arène
           </button>
+          <p id="arene-aide" className="m-0 text-xs text-center" style={{ color: '#8d90ad' }}>
+            {isTraining
+              ? "L'écran reste allumé. Chaque série affiche sa charge, tu valides, et le repos se lance tout seul."
+              : "L'écran reste allumé. Chaque mouvement a son minuteur et s'enchaîne avec le suivant."}
+          </p>
         </section>
       </div>
     );
@@ -995,7 +1001,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
       }));
       const { error: e2 } = await supabase.from('training_programs').update({ program_data: { ...pd, weeks } }).eq('id', programmeId).eq('user_id', user.id);
       if (e2) throw e2;
-      showToast(`${ancien} remplacé par ${nouveau} dans tout le programme.`, 'success');
+      showToast(`${nomExercice(ancien)} remplacé par ${nomExercice(nouveau)} dans tout le programme.`, 'success');
     } catch {
       showToast('Le programme n\'a pas pu être modifié ; le remplacement vaut pour cette séance.', 'error');
     }
@@ -1095,7 +1101,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               <p className="hud-lbl" style={{ color: '#4de8ff', fontSize: 12 }}>
                 {nextWork.warmup ? `Échauffement ${nextWork.setNumber} sur ${nextWork.totalSets}` : nextWork.exerciseIndex === phase.exerciseIndex ? `Série ${nextWork.setNumber} sur ${nextWork.totalSets}` : 'Exercice suivant'}
               </p>
-              <p className="font-display m-0 mt-1.5 truncate" style={{ fontSize: 16, fontWeight: 700, color: '#f0f2fa' }}>{prochainEx.name}</p>
+              <p className="font-display m-0 mt-1.5 truncate" style={{ fontSize: 16, fontWeight: 700, color: '#f0f2fa' }}>{nomExercice(prochainEx.name)}</p>
               <p className="m-0 mt-1 text-xs" style={{ color: '#a4a7c2' }}>
                 {nextWork.warmup ? `${nextWork.warmup.reps}` : formatReps(prochainEx.reps)}{nextWork.warmup || getExerciseTimerPlan(prochainEx.reps).kind === 'reps' ? ' reps' : ''}
                 {chargeProchaine ? ` à ${formatKg(chargeProchaine)} kg` : ''}
@@ -1131,7 +1137,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
       <Meander height={12} />
       <div>
         <div className="flex items-start justify-between gap-3">
-          <h1 className="font-display m-0" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>{currentExercise.name}</h1>
+          <h1 className="font-display m-0" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>{nomExercice(currentExercise.name)}</h1>
           {isTraining && peutRemplacer && (
             <button onClick={() => setChoixRemplacement(v => !v)} className="hud-icon-btn flex-shrink-0" aria-expanded={choixRemplacement} aria-label="Remplacer cet exercice" title="Machine prise, douleur : remplacer cet exercice">
               <Repeat className="w-4 h-4" />
@@ -1161,7 +1167,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
                       setChoixRemplacement(false);
                       if (pourToujours) void remplacerDansProgramme(nomPrevu, o);
                     }}>
-                    {o}
+                    {nomExercice(o)}
                   </button>
                 ))}
               </div>
@@ -1283,7 +1289,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           <button onClick={handleBack} disabled={phaseIndex === 0} className="hud-icon-btn" aria-label="Étape précédente"><SkipBack className="w-4 h-4" /></button>
           <p className="m-0 text-xs text-center flex-1 min-w-0 truncate" style={{ color: '#8d90ad' }}>
             {prochainEx && nextWork && nextWork.exerciseIndex !== phase.exerciseIndex
-              ? <>Ensuite : <span className="font-semibold" style={{ color: '#c0c2d8' }}>{prochainEx.name}, {Math.max(1, prochainEx.sets)} × {formatReps(prochainEx.reps)}</span></>
+              ? <>Ensuite : <span className="font-semibold" style={{ color: '#c0c2d8' }}>{nomExercice(prochainEx.name)}, {Math.max(1, prochainEx.sets)} × {formatReps(prochainEx.reps)}</span></>
               : !nextWork ? 'Dernière série de la séance' : echauffe ? (phase.setNumber < phase.totalSets ? `Encore ${phase.totalSets - phase.setNumber} série${phase.totalSets - phase.setNumber > 1 ? 's' : ''} d'échauffement` : 'Ensuite : les séries de travail') : `Encore ${phase.totalSets - phase.setNumber} série${phase.totalSets - phase.setNumber > 1 ? 's' : ''} après celle-ci`}
           </p>
           <button onClick={handleSkip} className="hud-icon-btn" aria-label="Passer à l'étape suivante sans la valider"><SkipForward className="w-4 h-4" /></button>

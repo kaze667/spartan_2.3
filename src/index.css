@@ -364,7 +364,7 @@
   }
 
   .input::placeholder {
-    color: #6e7196;
+    color: #8083a9;
   }
 
   .input:focus {
@@ -801,11 +801,12 @@
   .input, .select {
     background: #0c0e15;
     backdrop-filter: none;
-    border: 1px solid #1f2535;
+    /* 3,5:1 face au fond : le contour d'un champ doit se voir (WCAG 1.4.11). */
+    border: 1px solid #636b8c;
     border-radius: 3px;
     color: #f0f2fa;
   }
-  .input::placeholder { color: #5c5f7a; }
+  .input::placeholder { color: #8083a9; }
   .input:focus, .select:focus {
     border-color: #4de8ff;
     box-shadow: 0 0 0 1px #4de8ff;

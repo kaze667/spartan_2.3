@@ -14,6 +14,7 @@ import SommeilCarte from '../components/SommeilCarte';
 import { alerteForme, type NuitSommeil } from '../lib/sommeil';
 import type { PerfBilan } from '../lib/bilanSemaine';
 import { dateLocale, ajouterJours } from '../lib/dates';
+import { nomExercice } from '../lib/nomExercice';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TABLEAU DE BORD "COCKPIT" (maquette validée, décembre 2026)
@@ -299,7 +300,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
               : now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h1 className="font-display mt-2 mb-1.5" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1.1, color: '#f0f2fa' }}>
-            Bienvenue{profile?.full_name ? `, ${profile.full_name}` : ''}
+            Bienvenue, {profile?.full_name || 'Spartiate'}
           </h1>
           {encouragement && <p className="text-sm m-0" style={{ color: '#a4a7c2' }}>{encouragement}</p>}
         </div>
@@ -372,13 +373,18 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                 </div>
                 <div className="flex gap-2.5 flex-wrap mt-1">
                   {duJour && onNavigateGuided && (
-                    <button onClick={onNavigateGuided} className="hud-btn-bronze">
+                    <button onClick={onNavigateGuided} className="hud-btn-bronze" aria-describedby="arene-aide">
                       <Play className="w-4 h-4" fill="#140e04" aria-hidden="true" />
-                      Commencer la séance
+                      Entrer dans l'arène
                     </button>
                   )}
                   {onNavigateProgram && <button onClick={onNavigateProgram} className="hud-btn-ghost" style={{ padding: '14px 18px', fontSize: 14 }}>Voir le programme</button>}
                 </div>
+                {duJour && onNavigateGuided && (
+                  <p id="arene-aide" className="m-0 text-xs" style={{ color: '#8d90ad' }}>
+                    Lance la séance guidée : chaque série avec sa charge, puis le minuteur de repos jusqu'à la suivante.
+                  </p>
+                )}
                 {!duJour && onNavigateGuided && !mobilite?.faitAujourdhui && (
                   <button onClick={onNavigateGuided} className="self-start text-[13px]" style={{ color: '#e0c080' }}>
                     Jour de repos : {mobilite?.routine ? `ta routine de mobilité (${mobilite.routine.duration_minutes} min)` : 'environ 10 minutes de mobilité pour récupérer'}
@@ -400,7 +406,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                 <li key={i} className="flex justify-between gap-3 py-2.5" style={{ borderBottom: i < seanceAffichee.exercises.length - 1 ? '1px solid #161b27' : 'none' }}>
                   <span className="text-sm font-medium" style={{ color: '#f0f2fa' }}>
                     <span className="hud-num mr-3" style={{ color: '#a07840' }}>{String(i + 1).padStart(2, '0')}</span>
-                    {ex.name}
+                    {nomExercice(ex.name)}
                   </span>
                   <span className="hud-num flex-shrink-0" style={{ fontSize: 16, color: '#a4a7c2' }}>{Math.max(1, ex.sets)} × {formatReps(ex.reps)}</span>
                 </li>

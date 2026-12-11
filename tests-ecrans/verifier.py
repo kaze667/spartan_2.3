@@ -17,7 +17,7 @@ with sync_playwright() as p:
     pg.click('nav[aria-label="Navigation rapide"] >> text=Séance'); pg.wait_for_timeout(1500)
     for choix in ['Bien dormi', 'Aucune', 'En forme']:
         pg.click(f'text={choix}')
-    pg.get_by_role('button', name="Commencer la séance").click(); pg.wait_for_timeout(1200)
+    pg.get_by_role('button', name="Entrer dans l'arène").click(); pg.wait_for_timeout(1200)
     pg.screenshot(path=f'{SORTIE}/seance.png')
     pg.get_by_role('button', name='Série terminée').click(); pg.wait_for_timeout(1000)
     pg.screenshot(path=f'{SORTIE}/repos.png')

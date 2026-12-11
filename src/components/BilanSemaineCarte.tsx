@@ -1,4 +1,5 @@
 import { calculerBilan, type PerfBilan } from '../lib/bilanSemaine';
+import { nomExercice } from '../lib/nomExercice';
 
 // Carte « Ta semaine » du tableau de bord : les 7 derniers jours d'un coup
 // d'œil. Rien n'est affiché tant qu'il n'y a ni séance prévue ni séance faite.
@@ -28,7 +29,7 @@ export default function BilanSemaineCarte({ perfs, seancesPrevues, aujourdhui, l
       )}
       {b.records.length > 0 && (
         <p className="m-0 text-sm" style={{ color: '#c8a060' }}>
-          {b.records.length === 1 ? 'Record' : `${b.records.length} records`} : {b.records.slice(0, 3).map(r => r.exercice).join(', ')}
+          {b.records.length === 1 ? 'Record' : `${b.records.length} records`} : {b.records.slice(0, 3).map(r => nomExercice(r.exercice)).join(', ')}
         </p>
       )}
       <p className="m-0 text-sm" style={{ color: '#c0c2d8' }}>{b.conseil}</p>

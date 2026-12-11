@@ -3,6 +3,7 @@ import { History } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { dateLocale } from '../lib/dates';
 import { construireHistorique, type CycleProgramme } from '../lib/historiqueProgrammes';
+import { nomExercice } from '../lib/nomExercice';
 
 // Programmes précédents, du plus récent au plus ancien, pour comparer les
 // cycles entre eux. Rien n'est affiché tant qu'il n'y a qu'un seul cycle.
@@ -50,7 +51,7 @@ export default function HistoriqueProgrammes({ userId }: { userId: string }) {
               <p className="m-0 text-sm" style={{ color: '#c0c2d8' }}>
                 Max estimé : {c.progres.map(p => {
                   const pct = Math.round((p.apres / p.avant - 1) * 100);
-                  return `${p.exercice} de ${virgule(p.avant)} à ${virgule(p.apres)} kg${pct > 0 ? `, soit +${pct} %` : ''}`;
+                  return `${nomExercice(p.exercice)} de ${virgule(p.avant)} à ${virgule(p.apres)} kg${pct > 0 ? `, soit +${pct} %` : ''}`;
                 }).join(', ')}
               </p>
             )}

@@ -161,3 +161,15 @@ describe('detectStagnation', () => {
     expect(detectStagnation(logs)).toBe(true);
   });
 });
+describe('dateDepartPourSemaine', () => {
+  it("aujourd'hui tombe dans la semaine choisie, au premier jour", async () => {
+    const { dateDepartPourSemaine, getCurrentWeekNumber } = await import('../workoutIntegration');
+    const auj = new Date(2026, 11, 11, 15, 30);
+    for (const s of [1, 3, 8]) {
+      const debut = dateDepartPourSemaine(s, auj);
+      expect(getCurrentWeekNumber(debut.toISOString(), 8, auj)).toBe(s);
+      expect(getCurrentWeekNumber(debut.toISOString(), 8, new Date(2026, 11, 17, 23, 0))).toBe(s);
+      expect(getCurrentWeekNumber(debut.toISOString(), 8, new Date(2026, 11, 18, 0, 30))).toBe(Math.min(8, s + 1));
+    }
+  });
+});

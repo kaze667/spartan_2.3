@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { fetchExcludedExercises, removeExcludedExercise, addExcludedExercise, type ExcludedExercise } from '../lib/exerciseFeedback';
 import { ALL_KNOWN_EXERCISE_NAMES } from '../lib/equipment';
 import ReminderSettings from '../components/ReminderSettings';
+import { nomExercice } from '../lib/nomExercice';
 
 export default function SettingsPage() {
   const { user, signOut } = useAuth();
@@ -217,7 +218,7 @@ export default function SettingsPage() {
                 style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-medium truncate" style={{ color: '#f0f2fa' }}>{ex.exercise_name}</p>
+                  <p className="text-sm font-medium truncate" style={{ color: '#f0f2fa' }}>{nomExercice(ex.exercise_name)}</p>
                   {ex.reason && (
                     <p className="text-xs truncate" style={{ color: '#8083a9' }}>{ex.reason}</p>
                   )}
@@ -228,7 +229,7 @@ export default function SettingsPage() {
                   disabled={removingName === ex.exercise_name}
                   className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg flex-shrink-0"
                   style={{ color: '#8083a9', opacity: removingName === ex.exercise_name ? 0.5 : 1 }}
-                  aria-label={`Retirer ${ex.exercise_name} de la liste des exercices évités`}
+                  aria-label={`Retirer ${nomExercice(ex.exercise_name)} de la liste des exercices évités`}
                 >
                   <X className="w-3.5 h-3.5" />
                   Retirer

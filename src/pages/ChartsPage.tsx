@@ -5,6 +5,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { TrendingUp, CircleAlert as AlertCircle, Weight, Activity, Medal, Apple, Target, Flame, Moon } from 'lucide-react';
 import DonneesGraphique from '../components/DonneesGraphique';
 import { dateLocale } from '../lib/dates';
+import { nomExercice } from '../lib/nomExercice';
 
 type PlageTemps = 'semaine' | 'mois' | 'tout';
 
@@ -411,7 +412,7 @@ export default function ChartsPage() {
               aria-label="Choisir un exercice"
             >
               {donneesExercices.map(ex => (
-                <option key={ex.name} value={ex.name}>{ex.name}</option>
+                <option key={ex.name} value={ex.name}>{nomExercice(ex.name)}</option>
               ))}
             </select>
           )}
@@ -452,7 +453,7 @@ export default function ChartsPage() {
             </ResponsiveContainer>
             </div>
             <DonneesGraphique
-              resume={`${exerciceChoisi} : max estimé de ${virgule(progressionExercice.serie[0].estimation1RM)} kg à la première séance, ${virgule(progressionExercice.serie[progressionExercice.serie.length - 1].estimation1RM)} kg à la dernière, ${progressionExercice.nbRecords} record${progressionExercice.nbRecords > 1 ? 's' : ''} sur la période.`}
+              resume={`${nomExercice(exerciceChoisi)} : max estimé de ${virgule(progressionExercice.serie[0].estimation1RM)} kg à la première séance, ${virgule(progressionExercice.serie[progressionExercice.serie.length - 1].estimation1RM)} kg à la dernière, ${progressionExercice.nbRecords} record${progressionExercice.nbRecords > 1 ? 's' : ''} sur la période.`}
               colonnes={['Date', 'Charge (kg)', 'Max estimé (kg)', 'Record']}
               lignes={progressionExercice.serie.map(e => [e.date, e.poids, e.estimation1RM, e.record ? 'oui' : ''])} />
             <p className="text-xs mt-2" style={{ color: '#8d90ad' }}>
@@ -482,7 +483,7 @@ export default function ChartsPage() {
             <BarChart data={donneesExercices.slice(0, 8)} layout="vertical" margin={{ left: 0, right: 12 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
               <XAxis type="number" stroke="#8083a9" tick={{ fontSize: 12 }} />
-              <YAxis type="category" dataKey="name" stroke="#8083a9" tick={{ fontSize: 12 }} width={130} />
+              <YAxis type="category" dataKey="name" stroke="#8083a9" tick={{ fontSize: 12 }} width={130} tickFormatter={nomExercice} />
               <Tooltip contentStyle={tooltipStyle} />
               <Bar dataKey="maxWeight" name="Charge max (kg)" fill="#00c8ff" radius={[0, 4, 4, 0]} barSize={18} />
             </BarChart>
@@ -491,7 +492,7 @@ export default function ChartsPage() {
           <DonneesGraphique
             resume={`Les ${Math.min(8, donneesExercices.length)} exercices les plus pratiqués, avec la charge la plus lourde de la période.`}
             colonnes={['Exercice', 'Charge max (kg)', 'Séances']}
-            lignes={donneesExercices.map(e => [e.name, e.maxWeight, e.totalSets])} />
+            lignes={donneesExercices.map(e => [nomExercice(e.name), e.maxWeight, e.totalSets])} />
           </>
         ) : (
           <div className="flex flex-col items-center justify-center py-12 gap-3" style={{ color: '#8d90ad' }}>

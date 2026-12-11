@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { TrendingUp, TrendingDown, Plus, Trash2, CircleAlert as AlertCircle, Weight, Activity } from 'lucide-react';
 import { checkAchievementsAfterUpdate, formatBadgeUnlockedMessage } from '../lib/achievements';
 import { dateLocale } from '../lib/dates';
+import { nomExercice } from '../lib/nomExercice';
 
 interface JournalPoids {
   id: string;
@@ -230,7 +231,7 @@ export default function ProgressPage() {
             {performances.map((p, i) => (
               <div key={p.exercise_name} className="flex items-center gap-3 py-2 border-b" style={{ borderColor: 'rgba(255,255,255,0.05)' }}>
                 <span className="text-xs font-bold w-5 text-center" style={{ color: '#8083a9' }}>{i + 1}</span>
-                <span className="flex-1 text-sm" style={{ color: '#c0c2d8' }}>{p.exercise_name}</span>
+                <span className="flex-1 text-sm" style={{ color: '#c0c2d8' }}>{nomExercice(p.exercise_name)}</span>
                 <span className="badge-steel text-xs">{p.count} séances</span>
                 {p.max_weight > 0 && <span className="badge text-xs">{p.max_weight} kg max</span>}
               </div>

@@ -9,10 +9,11 @@ import { swapProgramSessions, repairProgramInstructions, replaceExerciseAcrossPr
 import { addExcludedExercise } from '../lib/exerciseFeedback';
 import ExercisePictogram from '../components/ExercisePictogram';
 import { getExerciseMeta } from '../lib/exerciseMeta';
-import { getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
+import { getCurrentWeekNumber, getFrenchDayName, dateDepartPourSemaine } from '../lib/workoutIntegration';
 import { Meander, ShieldRing } from '../components/Hud';
 import ExportAgenda from '../components/ExportAgenda';
 import HistoriqueProgrammes from '../components/HistoriqueProgrammes';
+import { nomExercice } from '../lib/nomExercice';
 
 interface Exercice {
   name: string;
@@ -249,7 +250,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
         try {
           await addExcludedExercise(user.id, oldName, `Remplacé par "${newName}" depuis la page Programme`);
         } catch {
-          showToast(`"${oldName}" remplacé, mais n'a pas pu être ajouté à ta liste d'exercices évités.`, 'error');
+          showToast(`${nomExercice(oldName)} remplacé, mais n'a pas pu être ajouté à ta liste d'exercices évités.`, 'error');
         }
       }
 
@@ -258,8 +259,8 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
       setAussiEviter(false);
       showToast(
         aussiEviter
-          ? `"${oldName}" remplacé par "${newName}" dans tout le programme et ajouté à tes exercices évités.`
-          : `"${oldName}" remplacé par "${newName}" dans tout le programme.`,
+          ? `${nomExercice(oldName)} remplacé par ${nomExercice(newName)} dans tout le programme et ajouté à tes exercices évités.`
+          : `${nomExercice(oldName)} remplacé par ${nomExercice(newName)} dans tout le programme.`,
         'success'
       );
     } catch {
@@ -271,6 +272,23 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
 
   const semaineCourante = programme ? getCurrentWeekNumber(programme.created_at, programme.duration_weeks || semaines.length) : 1;
   const semaineActive = semaineChoisie ?? semaineCourante;
+
+  // « Je suis en semaine X » : on recule la date de départ du cycle pour
+  // qu'aujourd'hui tombe au début de la semaine choisie. Toutes les versions
+  // du cycle partagent cette date, on les décale ensemble.
+  const [recalage, setRecalage] = useState(false);
+  const definirSemaineCourante = async (n: number) => {
+    if (!programme || !user) return;
+    setRecalage(true);
+    const depart = dateDepartPourSemaine(n).toISOString();
+    const { error } = await supabase.from('training_programs').update({ created_at: depart })
+      .eq('user_id', user.id).eq('created_at', programme.created_at);
+    setRecalage(false);
+    if (error) { showToast("La semaine n'a pas pu être changée. Réessaie dans un instant.", 'error'); return; }
+    setProgramme({ ...programme, created_at: depart });
+    setSemaineChoisie(null);
+    showToast(`Tu es maintenant en semaine ${n}.`, 'success');
+  };
   const semaine = semaines.find(w => w.week_number === semaineActive) ?? semaines[0];
   const jourAujourdhui = getFrenchDayName();
   const seancesTriees = useMemo(
@@ -378,7 +396,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
                   style={{ background: '#10121a', border: '1px solid #1f2535', color: '#c0c2d8', opacity: remplacementEnCours ? 0.6 : 1 }}
                 >
                   {remplacementEnCours ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : null}
-                  {option}
+                  {nomExercice(option)}
                 </button>
               ))}
               {getExerciseReplacementOptions(ex.name).length === 0 && (
@@ -443,6 +461,17 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
               <div><p className="hud-lbl">Séries / semaine</p><p className="hud-num m-0 mt-1" style={{ fontSize: 20, color: '#f0f2fa' }}>{seriesSemaine}</p></div>
             </div>
           </div>
+          <p className="m-0 mt-3 text-xs flex items-center gap-3 flex-wrap" style={{ color: '#8d90ad' }}>
+            {semaineActive === semaineCourante
+              ? `D'après la date de départ, tu es en semaine ${semaineCourante}. Sélectionne une autre semaine pour la changer.`
+              : `D'après la date de départ, tu es en semaine ${semaineCourante}.`}
+            {semaineActive !== semaineCourante && (
+              <button onClick={() => void definirSemaineCourante(semaineActive)} disabled={recalage}
+                className="hud-btn-ghost" style={{ padding: '8px 12px', fontSize: 13, opacity: recalage ? 0.6 : 1 }}>
+                Je suis en semaine {semaineActive}
+              </button>
+            )}
+          </p>
         </section>
       )}
 
@@ -540,7 +569,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
                       >
                         <span className="hud-num" style={{ color: '#a07840' }}>{eIdx + 1}</span>
                         <span className="text-sm min-w-0" style={{ color: '#f0f2fa' }}>
-                          {ex.name}
+                          {nomExercice(ex.name)}
                           {base && <span className="hud-tag ml-1.5 align-middle" style={{ background: '#2a1e08', color: '#e0c080' }}>base</span>}
                         </span>
                         <span className="hud-num" style={{ fontSize: 16, color: '#c0c2d8' }}>{Math.max(1, ex.sets)} × {formatReps(ex.reps)}</span>
@@ -553,7 +582,7 @@ export default function ProgramPage({ onNavigateGuided, onNavigateExport, onNavi
                 {aujourdhui && onNavigateGuided && (
                   <button onClick={onNavigateGuided} className="hud-btn-bronze mt-3" style={{ height: 46, padding: 0, fontSize: 14 }}>
                     <Play className="w-4 h-4" fill="#140e04" aria-hidden="true" />
-                    Commencer la séance
+                    Entrer dans l'arène
                   </button>
                 )}
               </section>

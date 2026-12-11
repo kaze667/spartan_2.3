@@ -1,5 +1,6 @@
 import { Document, Page, Text, View, Image, StyleSheet } from '@react-pdf/renderer';
 import { cheminPublic, LOGO } from '../lib/chemins';
+import { nomExercice } from '../lib/nomExercice';
 
 // ── Data shapes — mirrors what ExportPage.tsx already fetches from Supabase.
 // Kept here (rather than re-imported from ExportPage) so this component has
@@ -337,7 +338,7 @@ export default function ProgramPdfDocument({ programme, profil, planNutrition, g
                     return (
                       <View key={ei} style={[styles.tableRow, ei % 2 === 1 ? styles.tableRowAlt : {}]}>
                         <View style={[styles.td, styles.colName]}>
-                          <Text>{ex.name}</Text>
+                          <Text>{nomExercice(ex.name)}</Text>
                           {ex.intensite && <Text style={styles.continuTag}>{ex.intensite.split(/ · |, /)[0]}</Text>}
                         </View>
                         <Text style={[styles.td, styles.colSets]}>{ex.sets}</Text>

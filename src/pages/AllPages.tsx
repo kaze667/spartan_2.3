@@ -161,7 +161,7 @@ export function AuthPage() {
         <div className="relative max-w-md">
           <p className="hud-lbl" style={{ color: '#a07840' }}>Forge ton corps</p>
           <h1 className="font-display mt-3 mb-4" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.08, color: '#f0f2fa' }}>
-            Ton programme, tes séances guidées et tes progrès au même endroit
+            Tout le monde a un potentiel à exploiter
           </h1>
           <Meander />
           <ul className="list-none p-0 mt-6 flex flex-col gap-4">
@@ -181,7 +181,7 @@ export function AuthPage() {
           </ul>
         </div>
 
-        <p className="relative m-0 text-xs" style={{ color: '#5c5f7a' }}>Les programmes ne remplacent pas un avis médical.</p>
+        <p className="relative m-0 text-xs" style={{ color: '#8d90ad' }}>Les programmes ne remplacent pas un avis médical.</p>
       </aside>
 
       {/* Formulaire */}
@@ -192,12 +192,12 @@ export function AuthPage() {
               <img src={cheminPublic(LOGO)} alt="Spartan" className="w-full h-full object-cover" />
             </div>
             <p className="m-0" style={{ font: '800 26px Cinzel, serif', letterSpacing: '0.14em', color: '#f0f2fa' }}>SPARTAN</p>
-            <p className="m-0 mt-2 text-sm" style={{ color: '#8d90ad' }}>Ton programme, tes séances guidées et tes progrès au même endroit</p>
+            <p className="m-0 mt-2 text-sm" style={{ color: '#8d90ad' }}>Tout le monde a un potentiel à exploiter</p>
           </div>
 
           <div className="hud-corners p-6 sm:p-8" style={{ background: '#10121a', borderColor: '#1f2535' }}>
             <HudCorners />
-            <p className="hud-lbl" style={{ color: '#4de8ff' }}>{mode === 'login' ? 'Bon retour' : 'Nouveau compte'}</p>
+            <p className="hud-lbl" style={{ color: '#4de8ff' }}>{mode === 'login' ? 'Bon retour' : 'Rejoins les Spartiates'}</p>
             <h2 className="font-display mt-2 mb-6" style={{ fontSize: 28, fontWeight: 700, color: '#f0f2fa' }}>
               {mode === 'login' ? 'Connexion' : 'Créer un compte'}
             </h2>
