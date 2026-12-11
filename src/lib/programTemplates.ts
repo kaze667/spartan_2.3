@@ -563,7 +563,7 @@ export const OBJECTIFS_PAR_DISCIPLINE: Record<string, string[]> = {
 
 type ObjectiveArchetype = 'force' | 'hypertrophie' | 'endurance' | 'explosivite' | 'prevention' | 'definition' | 'mobilite' | 'general';
 
-function classifyObjective(objectif: string): ObjectiveArchetype {
+export function classifyObjective(objectif: string): ObjectiveArchetype {
   const o = objectif.toLowerCase();
   if (/force max|force en mêlée|force sup|force fonctionnelle|force jambes|force de tirage|puissance de tirage|^force$/.test(o)) return 'force';
   if (/hypertrophie|prise de masse/.test(o)) return 'hypertrophie';

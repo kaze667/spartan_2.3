@@ -11,6 +11,7 @@ import { Meander, ShieldRing } from '../components/Hud';
 import RappelMensurations from '../components/RappelMensurations';
 import BilanSemaineCarte from '../components/BilanSemaineCarte';
 import SommeilCarte from '../components/SommeilCarte';
+import SurveillanceCarte from '../components/SurveillanceCarte';
 import { alerteForme, type NuitSommeil } from '../lib/sommeil';
 import { chargerRecuperation, calculerRecuperation } from '../lib/recuperationDonnees';
 import type { PerfBilan } from '../lib/bilanSemaine';
@@ -463,6 +464,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
           </>
         )}
       </div>
+
+      {!loading && user && <SurveillanceCarte userId={user.id} aujourdhui={isoDate(now)} />}
 
       {!loading && (
         <BilanSemaineCarte perfs={journal} aujourdhui={isoDate(now)} lundi={isoDate(debutSemaine(now))}

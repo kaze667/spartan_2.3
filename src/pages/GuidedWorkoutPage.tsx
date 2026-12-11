@@ -24,6 +24,7 @@ import { Meander, HudCorners } from '../components/Hud';
 import { dateLocale } from '../lib/dates';
 import { nomExercice } from '../lib/nomExercice';
 import { chargerRecuperation } from '../lib/recuperationDonnees';
+import { ajusterSerieSuivante } from '../lib/analyseEntrainement';
 import { COULEUR_ZONE, type ScoreRecuperation } from '../lib/recuperation';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1094,6 +1095,14 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     const chargeProchaine = nextWork?.warmup ? nextWork.warmup.kg : charges[exercises[prochainIdx]?.name];
     const precedente = phases[phaseIndex - 1];
     const apresVraieSerie = precedente?.kind === 'work' && !precedente.warmup && !!dernierSet && dernierSet.exerciseIndex === precedente.exerciseIndex && precedente.side !== 1;
+    // Autorégulation : charge de la série suivante du même exercice, d'après
+    // les répétitions faites et le ressenti de celle-ci.
+    const exDernier = dernierSet ? exercises[dernierSet.exerciseIndex] : undefined;
+    const nomAjuste = exDernier?.name;
+    const bornesDernier = exDernier ? bornesReps(exDernier.reps) : null;
+    const ajustement = apresVraieSerie && isTraining && dernierSet && nomAjuste && nextWork && !nextWork.warmup && nextWork.exerciseIndex === dernierSet.exerciseIndex
+      ? ajusterSerieSuivante({ kg: dernierSet.weight, repsFaites: dernierSet.reps ?? null, repsBas: bornesDernier?.bas ?? null, repsHaut: bornesDernier?.haut ?? null, ressenti: dernierSet.ressenti, palier: objectifs[nomAjuste]?.palier })
+      : null;
     return (
       <div className="max-w-md mx-auto flex flex-col gap-4 animate-fade-in" style={{ background: flash ? 'rgba(200,160,96,0.04)' : undefined }}>
         {topBar}
@@ -1110,6 +1119,18 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           )}
         </div>
         {apresVraieSerie && isTraining && choixRessenti}
+        {ajustement && nomAjuste && (
+          charges[nomAjuste] === ajustement.kg
+            ? <p className="m-0 text-center text-[13px]" role="status" style={{ color: '#4de8ff' }}>Série suivante à {formatKg(ajustement.kg)} kg.</p>
+            : (
+              <div className="flex items-center justify-between gap-3 p-3 rounded" style={{ border: '1px solid #00586f', background: '#0a141a' }}>
+                <p className="m-0 text-[13px]" style={{ color: '#c0c2d8' }}>{ajustement.raison}</p>
+                <button onClick={() => setCharges(c => ({ ...c, [nomAjuste]: ajustement.kg }))} className="hud-btn-ghost flex-shrink-0" style={{ padding: '10px 12px', fontSize: 13, minHeight: 44 }}>
+                  Passer à {formatKg(ajustement.kg)} kg
+                </button>
+              </div>
+            )
+        )}
         <div className="flex justify-center">
           <svg width="280" height="280" viewBox="0 0 280 280" role="timer" aria-live="off" aria-label={`Repos : ${formatClock(secondsLeft)} restant sur ${formatClock(restTotal)}`} style={{ maxWidth: '100%' }}>
             <circle cx="140" cy="140" r="128" fill="none" stroke="#3a3220" strokeWidth="1" strokeDasharray="2 6" />
@@ -1119,8 +1140,8 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               style={{ transition: 'stroke-dasharray 0.9s linear' }} />
             <path d="M140 44 L148 62 L140 58 L132 62 Z" fill="#c8a060" />
             <text x="140" y="158" textAnchor="middle" fontFamily="Rajdhani, Inter, sans-serif" fontWeight="700" fontSize="76" fill="#f0f2fa">{formatClock(secondsLeft)}</text>
-            <text x="140" y="190" textAnchor="middle" fontFamily="Inter, sans-serif" fontWeight="600" fontSize="12" letterSpacing="2" fill="#8d90ad">
-              {paused ? 'EN PAUSE' : `SUR ${formatClock(restTotal)}`}
+            <text x="140" y="190" textAnchor="middle" fontFamily="Inter, sans-serif" fontWeight="600" fontSize="13" fill="#8d90ad">
+              {paused ? 'en pause' : `sur ${formatClock(restTotal)}`}
             </text>
           </svg>
         </div>

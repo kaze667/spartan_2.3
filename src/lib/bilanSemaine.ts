@@ -31,7 +31,7 @@ export function maxEstime(kg: number, reps: number | null | undefined): number {
   return Math.round(kg * (1 + Math.min(reps, 12) / 30) * 10) / 10;
 }
 
-function meilleurDeLaSeance(p: PerfBilan): number {
+export function meilleurDeLaSeance(p: PerfBilan): number {
   const series = (p.sets_data?.series ?? []).filter(x => x.kg && typeof x.reps === 'number');
   if (series.length) return Math.max(...series.map(x => maxEstime(x.kg as number, x.reps)));
   if (!p.weight_kg) return 0;

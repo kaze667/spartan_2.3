@@ -4,6 +4,10 @@ import { supabase } from '../lib/supabase';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, LineChart, Line, ReferenceLine } from 'recharts';
 import { TrendingUp, CircleAlert as AlertCircle, Weight, Activity, Medal, Apple, Target, Flame, Moon } from 'lucide-react';
 import DonneesGraphique from '../components/DonneesGraphique';
+import { volumeParMuscle } from '../lib/analyseEntrainement';
+import { classifyObjective } from '../lib/programTemplates';
+import type { Archetype, Level } from '../lib/programCoaching';
+import type { PerfBilan } from '../lib/bilanSemaine';
 import { dateLocale } from '../lib/dates';
 import { nomExercice } from '../lib/nomExercice';
 
@@ -58,7 +62,7 @@ export default function ChartsPage() {
   const [loading, setLoading] = useState(true);
   const [erreur, setErreur] = useState('');
   const [plage, setPlage] = useState<PlageTemps>('mois');
-  const [profilObjectif, setProfilObjectif] = useState<{ physicalGoal: string | null; targetWeight: number | null; poidsActuelProfil: number | null }>({
+  const [profilObjectif, setProfilObjectif] = useState<{ physicalGoal: string | null; targetWeight: number | null; poidsActuelProfil: number | null; niveau?: string | null }>({
     physicalGoal: null, targetWeight: null, poidsActuelProfil: null,
   });
 
@@ -76,7 +80,7 @@ export default function ChartsPage() {
       const nutritionQuery = supabase.from('meal_log_entries').select('log_date, calories, protein_g, carbs_g, fat_g').eq('user_id', user.id).order('log_date', { ascending: true });
       const planQuery = supabase.from('calorie_plans').select('daily_calories').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
       const sommeilQuery = supabase.from('sleep_log').select('log_date, hours').eq('user_id', user.id).order('log_date', { ascending: true });
-      const profilQuery = supabase.from('profiles').select('physical_goal, target_weight_kg, weight_kg').eq('id', user.id).maybeSingle();
+      const profilQuery = supabase.from('profiles').select('physical_goal, target_weight_kg, weight_kg, sport_level').eq('id', user.id).maybeSingle();
 
       const [{ data: poids, error: e1 }, { data: perfs, error: e2 }, { data: nutritionLogs, error: e3 }, { data: plan }, { data: profil }, { data: sommeil }] = await Promise.all([
         dateStr ? poidsQuery.gte('logged_at', dateStr) : poidsQuery,
@@ -90,6 +94,7 @@ export default function ChartsPage() {
 
       setProfilObjectif({
         physicalGoal: profil?.physical_goal ?? null,
+        niveau: profil?.sport_level ?? null,
         targetWeight: profil?.target_weight_kg ?? null,
         poidsActuelProfil: profil?.weight_kg ?? null,
       });
@@ -224,6 +229,14 @@ export default function ChartsPage() {
     const meilleur1RM = entries.reduce((max, e) => Math.max(max, e.estimation1RM), 0);
     return { serie: entries, pr, meilleur1RM, nbRecords };
   }, [exerciceChoisi, perfsRaw]);
+
+  // Volume par muscle sur les 7 derniers jours, face à la fourchette du
+  // niveau et de l'objectif.
+  const volume = useMemo(() => {
+    const niv = ({ debutant: 'debutant', intermediaire: 'intermediaire', avance: 'avance', expert: 'avance' } as Record<string, Level>)[profilObjectif.niveau ?? ''] ?? 'intermediaire';
+    const arch = (profilObjectif.physicalGoal ? classifyObjective(profilObjectif.physicalGoal) : 'hypertrophie') as Archetype;
+    return volumeParMuscle(perfsRaw as unknown as PerfBilan[], dateLocale(), niv, arch);
+  }, [perfsRaw, profilObjectif.niveau, profilObjectif.physicalGoal]);
 
   // What direction of weight change actually serves this person's goal —
   // rather than assuming everyone is trying to lose weight. Prefers the
@@ -575,6 +588,36 @@ export default function ChartsPage() {
           </div>
         )}
       </div>
+
+      {/* Volume par muscle */}
+      {!loading && volume.some(v => v.fait > 0) && (
+        <div className="card">
+          <div className="flex items-center gap-2 mb-1">
+            <Activity className="w-4 h-4" style={{ color: '#00c8ff' }} />
+            <h2 className="text-base font-bold" style={{ color: '#d8daf0' }}>Séries par muscle sur 7 jours</h2>
+          </div>
+          <p className="m-0 mb-4 text-xs" style={{ color: '#8d90ad' }}>La zone claire est la fourchette conseillée pour ton niveau et ton objectif. Un muscle secondaire compte pour une demi-série.</p>
+          <div aria-hidden="true" className="flex flex-col gap-2">
+            {(() => {
+              const max = Math.max(24, ...volume.map(v => Math.max(v.fait, v.haut)));
+              return volume.map(v => (
+                <div key={v.muscle} className="flex items-center gap-3">
+                  <span className="text-xs flex-shrink-0" style={{ width: 104, color: '#c0c2d8' }}>{v.muscle}</span>
+                  <div className="relative flex-1" style={{ height: 14, background: '#0c0e15', borderRadius: 2 }}>
+                    <div className="absolute" style={{ left: `${v.bas / max * 100}%`, width: `${(v.haut - v.bas) / max * 100}%`, top: 0, bottom: 0, background: '#1a2a36' }} />
+                    <div className="absolute" style={{ left: 0, width: `${Math.min(v.fait, max) / max * 100}%`, top: 3, bottom: 3, borderRadius: 2, background: v.etat === 'sous' ? '#e0a060' : v.etat === 'au-dessus' ? '#e0c080' : '#00c8ff' }} />
+                  </div>
+                  <span className="text-xs flex-shrink-0 text-right" style={{ width: 28, color: '#a4a7c2' }}>{virgule(v.fait)}</span>
+                </div>
+              ));
+            })()}
+          </div>
+          <DonneesGraphique
+            resume={`${volume.filter(v => v.etat === 'dans').length} muscles dans leur fourchette, ${volume.filter(v => v.etat === 'sous').length} en dessous, ${volume.filter(v => v.etat === 'au-dessus').length} au-dessus.`}
+            colonnes={['Muscle', 'Séries', 'Fourchette']}
+            lignes={volume.map(v => [v.muscle, v.fait, `${v.bas} à ${v.haut}`])} />
+        </div>
+      )}
 
       {/* Graphique sommeil */}
       {(loading || donneesSommeil.length > 0) && (
