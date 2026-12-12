@@ -1,5 +1,4 @@
 import { ajouterJours, dateLocale } from './dates';
-import { supabase } from './supabase';
 import { findTodaysSession, getFrenchDayName, type TodaysSession } from './workoutIntegration';
 import { getExerciseMeta } from './exerciseMeta';
 import type { Seance, Semaine } from './programTemplates';
@@ -109,9 +108,3 @@ export function choixRattrapage(p: ProgrammeCalendrier, aujourdhui: string, depl
   return choix;
 }
 
-/** Déplacements des deux dernières semaines ; liste vide sans la table. */
-export async function chargerDeplacements(userId: string): Promise<Deplacement[]> {
-  const { data, error } = await supabase.from('session_moves').select('source_date, week_number, session_day, mode, target_date')
-    .eq('user_id', userId).gte('source_date', ajouterJours(dateLocale(), -14));
-  return error ? [] : ((data ?? []) as Deplacement[]);
-}

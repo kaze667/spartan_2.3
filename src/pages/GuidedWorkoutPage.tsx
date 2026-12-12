@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import type { Semaine } from '../lib/programTemplates';
 import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement } from '../lib/programTemplates';
-import { seanceEffective, chargerDeplacements } from '../lib/seancesManquees';
+import { seanceEffective } from '../lib/seancesManquees';
+import { chargerDeplacements } from '../lib/seancesManqueesDonnees';
 import { alleger, type TodaysSession } from '../lib/workoutIntegration';
 import { objectifDeCharge, seriesEchauffement, conseillerAllegee, proposerDecharge, dechargeEnCours, demarrerDecharge, arreterDecharge, type Objectif, type Ressenti, type SeanceLog, type SerieEchauffement, type BilanForme, type BilanDate } from '../lib/progression';
 import { mettreEnAttente, estErreurReseau, avecIdentifiants, insererSansDoublon } from '../lib/offlineQueue';

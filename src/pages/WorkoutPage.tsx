@@ -6,7 +6,8 @@ import { Plus, Zap, CircleAlert as AlertCircle, Clock, Dumbbell, Calendar, Trend
 import { reportExercise } from '../lib/exerciseFeedback';
 import { recordWorkoutAndCheckAchievements, checkPersonalRecords, formatBadgeUnlockedMessage } from '../lib/achievements';
 import type { Semaine } from '../lib/programTemplates';
-import { seanceEffective, chargerDeplacements } from '../lib/seancesManquees';
+import { seanceEffective } from '../lib/seancesManquees';
+import { chargerDeplacements } from '../lib/seancesManqueesDonnees';
 import { suggestNextWeight, detectStagnation, type TodaysSession } from '../lib/workoutIntegration';
 import { todayISO } from '../lib/mealLog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
