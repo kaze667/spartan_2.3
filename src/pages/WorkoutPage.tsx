@@ -6,7 +6,8 @@ import { Plus, Zap, CircleAlert as AlertCircle, Clock, Dumbbell, Calendar, Trend
 import { reportExercise } from '../lib/exerciseFeedback';
 import { recordWorkoutAndCheckAchievements, checkPersonalRecords, formatBadgeUnlockedMessage } from '../lib/achievements';
 import type { Semaine } from '../lib/programTemplates';
-import { findTodaysSession, suggestNextWeight, detectStagnation, type TodaysSession } from '../lib/workoutIntegration';
+import { seanceEffective, chargerDeplacements } from '../lib/seancesManquees';
+import { suggestNextWeight, detectStagnation, type TodaysSession } from '../lib/workoutIntegration';
 import { todayISO } from '../lib/mealLog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
@@ -136,7 +137,7 @@ export default function WorkoutPage() {
 
         const weeks: Semaine[] = programme?.program_data?.weeks ?? [];
         const session = programme && weeks.length > 0
-          ? findTodaysSession(weeks, programme.duration_weeks, programme.created_at)
+          ? seanceEffective({ weeks, duration_weeks: programme.duration_weeks, created_at: programme.created_at }, new Date(), await chargerDeplacements(user.id))
           : null;
 
         if (!session) {

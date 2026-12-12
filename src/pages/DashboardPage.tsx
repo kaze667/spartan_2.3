@@ -3,7 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { Play, Flame, Waves, CircleCheck, ArrowRight } from 'lucide-react';
 import type { Semaine, Seance } from '../lib/programTemplates';
-import { findTodaysSession, getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
+import { getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
+import { seanceEffective, seanceManquee, choixRattrapage, type Deplacement, type ChoixRattrapage } from '../lib/seancesManquees';
 import { getExerciseMeta, type VolumeMuscle } from '../lib/exerciseMeta';
 import { titreRoutine, type RoutineMobilite } from '../lib/mobilityTemplates';
 import { pickEncouragement, contextFromStreak } from '../lib/encouragement';
@@ -184,9 +185,10 @@ interface DashboardProps {
   onNavigateBuilder?: () => void;
   onNavigateMeasurements?: () => void;
   onNavigateRecovery?: () => void;
+  onNavigateGuidedHotel?: () => void;
 }
 
-export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder, onNavigateMeasurements, onNavigateRecovery }: DashboardProps) {
+export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder, onNavigateMeasurements, onNavigateRecovery, onNavigateGuidedHotel }: DashboardProps) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [programme, setProgramme] = useState<Programme | null>(null);
@@ -200,6 +202,7 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const [besoin, setBesoin] = useState(8);
   const [sante, setSante] = useState<DonneesSante>([]);
   const [joursRepas, setJoursRepas] = useState<string[]>([]);
+  const [deplacements, setDeplacements] = useState<Deplacement[]>([]);
   const [encouragement, setEncouragement] = useState('');
   const [loading, setLoading] = useState(true);
   const [erreur, setErreur] = useState('');
@@ -222,6 +225,9 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
         supabase.from('meal_log_entries').select('log_date').eq('user_id', user.id).gte('log_date', ajouterJours(today, -6)),
         chargerRecuperation(user.id, today).catch(() => null),
       ]);
+      // Table des séances déplacées absente (migration à passer) : liste vide.
+      const { data: moves } = await supabase.from('session_moves').select('source_date, week_number, session_day, mode, target_date').eq('user_id', user.id).gte('source_date', ajouterJours(today, -14));
+      setDeplacements((moves ?? []) as Deplacement[]);
 
       setProfile(prof);
       setJournal(perfs ?? []);
@@ -275,7 +281,19 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
 
   const semaineCourante = programme ? getCurrentWeekNumber(programme.created_at, programme.duration_weeks, now) : null;
   const semaine = programme?.weeks.find(w => w.week_number === semaineCourante);
-  const duJour = programme ? findTodaysSession(programme.weeks, programme.duration_weeks, programme.created_at, now) : null;
+  const duJour = programme ? seanceEffective(programme, now, deplacements) : null;
+  const manquee = useMemo(() => programme ? seanceManquee(programme, isoDate(now), new Set(journal.map(j => j.training_date)), deplacements) : null, [programme, now, journal, deplacements]);
+  const choixManquee = programme && manquee ? choixRattrapage(programme, isoDate(now), deplacements) : [];
+  const [rattrapageEnCours, setRattrapageEnCours] = useState(false);
+  const rattraper = async (c: ChoixRattrapage) => {
+    if (!user || !manquee) return;
+    const ligne: Deplacement = { source_date: manquee.date, week_number: manquee.weekNumber, session_day: manquee.session.day, mode: c.mode, target_date: c.target_date };
+    setRattrapageEnCours(true);
+    const { error } = await supabase.from('session_moves').upsert({ user_id: user.id, ...ligne }, { onConflict: 'user_id,source_date' });
+    setRattrapageEnCours(false);
+    if (error) { setErreur('Le choix n\'a pas pu être enregistré. Réessaie.'); return; }
+    setDeplacements(d => [...d.filter(m => m.source_date !== ligne.source_date), ligne]);
+  };
   const prochaine = programme && semaineCourante ? prochaineSeance(programme.weeks, semaineCourante, now) : null;
   const seancesParSemaine = semaine?.sessions.length ?? 0;
   // Séances prévues de lundi à aujourd'hui : en milieu de semaine, celles de
@@ -374,6 +392,29 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
           onEnregistre={n => setNuits(prev => [...prev.filter(x => x.log_date !== n.log_date), n].sort((a, b) => a.log_date.localeCompare(b.log_date)))} />
       )}
 
+      {/* Séance ratée : la rattraper plutôt que la laisser en retard. */}
+      {!loading && manquee && choixManquee.length > 0 && (
+        <section className="hud flex flex-col gap-3" aria-labelledby="t-manquee" style={{ borderColor: '#6a4c20' }}>
+          <h2 id="t-manquee" className="font-display m-0" style={{ fontSize: 20, color: '#f0f2fa' }}>
+            Ta séance de {manquee.session.day.toLowerCase()} n'a pas été faite
+          </h2>
+          <p className="m-0 text-sm" style={{ color: '#a4a7c2' }}>
+            {manquee.session.session_type}, {manquee.session.exercises.length} exercices. Rattrape-la sans casser ta semaine, ou laisse-la de côté.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {choixManquee.map((c, i) => (
+              <button key={c.mode + (c.target_date ?? '')} onClick={() => rattraper(c)} disabled={rattrapageEnCours}
+                className={i === 0 ? 'hud-btn-bronze' : 'hud-btn-ghost'} style={{ padding: '10px 16px', fontSize: 14 }}>
+                {c.libelle}
+              </button>
+            ))}
+          </div>
+          {choixManquee.some(c => c.mode === 'fusionner') && (
+            <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>Ajouter à la séance du jour reprend jusqu'à 3 exercices de la séance ratée, en 2 séries, sur les muscles que la séance du jour ne travaille pas.</p>
+          )}
+        </section>
+      )}
+
       {/* Séance du jour */}
       {loading ? <Skeleton h={300} /> : !programme ? (
         <section className="hud flex flex-col gap-4" aria-label="Séance du jour">
@@ -397,6 +438,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
               <>
                 <div>
                   {!duJour && prochaine && <p className="m-0 mb-1 text-sm" style={{ color: '#8d90ad' }}>Prochaine séance : {prochaine.jour.toLowerCase()}</p>}
+                  {duJour?.rattrapage && (
+                    <p className="m-0 mb-1 text-sm" style={{ color: '#e0c080' }}>
+                      {duJour.rattrapage.mode === 'decaler' ? `Séance de ${duJour.rattrapage.jour.toLowerCase()}, décalée à aujourd'hui` : `Avec le rattrapage de ${duJour.rattrapage.jour.toLowerCase()}`}
+                    </p>
+                  )}
                   <h2 className="font-display m-0" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.15, color: '#f0f2fa' }}>{seanceAffichee.session_type}</h2>
                 </div>
                 <div className="flex gap-7 flex-wrap">
@@ -427,6 +473,11 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
                 {duJour && onNavigateGuidedLight && (
                   <button onClick={onNavigateGuidedLight} className="self-start text-[13px]" style={{ color: '#e0c080' }} data-tuto="allegee">
                     Peu d'énergie aujourd'hui ? Lancer la version allégée
+                  </button>
+                )}
+                {duJour && onNavigateGuidedHotel && (
+                  <button onClick={onNavigateGuidedHotel} className="self-start text-[13px]" style={{ color: '#e0c080' }} data-tuto="hotel">
+                    Pas de salle aujourd'hui ? Version sans matériel
                   </button>
                 )}
               </>

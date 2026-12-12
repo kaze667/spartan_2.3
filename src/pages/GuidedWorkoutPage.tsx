@@ -5,11 +5,12 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import {
   Play, Pause, SkipForward, SkipBack, RotateCcw, X, Minus, Plus,
-  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, TrendingUp, TrendingDown, Minus as Equal, Repeat,
+  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, Luggage, TrendingUp, TrendingDown, Minus as Equal, Repeat,
 } from 'lucide-react';
 import type { Semaine, Exercice } from '../lib/programTemplates';
 import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement, type ExerciseTimerPlan } from '../lib/programTemplates';
-import { findTodaysSession, alleger, type TodaysSession } from '../lib/workoutIntegration';
+import { seanceEffective, chargerDeplacements } from '../lib/seancesManquees';
+import { alleger, type TodaysSession } from '../lib/workoutIntegration';
 import { objectifDeCharge, seriesEchauffement, conseillerAllegee, proposerDecharge, dechargeEnCours, demarrerDecharge, arreterDecharge, type Objectif, type Ressenti, type SeanceLog, type SerieEchauffement, type BilanForme, type BilanDate } from '../lib/progression';
 import { mettreEnAttente, estErreurReseau, avecIdentifiants, insererSansDoublon } from '../lib/offlineQueue';
 import { notifierFinRepos, programmerFinRepos, annulerFinRepos } from '../lib/push';
@@ -23,6 +24,7 @@ import ExercisePictogram, { ExerciseCoach } from '../components/ExercisePictogra
 import { Meander, HudCorners } from '../components/Hud';
 import { dateLocale } from '../lib/dates';
 import { consigneEnPoints } from '../lib/consignePoints';
+import { versionSansMateriel } from '../lib/sansMateriel';
 import { nomExercice } from '../lib/nomExercice';
 import { chargerRecuperation } from '../lib/recuperationDonnees';
 import { ajusterSerieSuivante } from '../lib/analyseEntrainement';
@@ -174,6 +176,7 @@ interface Reprise {
   date: string;
   kind: 'training' | 'mobility';
   allegee: boolean;
+  sansMateriel?: boolean;
   phaseIndex: number;
   setsFaits: SetFait[];
   startedAt: number;
@@ -202,9 +205,10 @@ interface GuidedWorkoutPageProps {
   onNavigateBuilder?: () => void;
   /** Ouvre directement la version allégée (bouton de l'accueil). */
   initialLight?: boolean;
+  initialSansMateriel?: boolean;
 }
 
-export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = false }: GuidedWorkoutPageProps) {
+export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = false, initialSansMateriel = false }: GuidedWorkoutPageProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const demanderConfirmation = useConfirm();
@@ -230,6 +234,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [finDecharge, setFinDecharge] = useState<string | null>(() => dechargeEnCours(aujourdhui));
   const [propositionDecharge, setPropositionDecharge] = useState(false);
   const [allegee, setAllegee] = useState(() => initialLight || !!dechargeEnCours(aujourdhui));
+  const [sansMateriel, setSansMateriel] = useState(initialSansMateriel);
   const [setsFaits, setSetsFaits] = useState<SetFait[]>([]);
   const [enregistrement, setEnregistrement] = useState<'idle' | 'saving' | 'done' | 'attente'>('idle');
   const [objectifs, setObjectifs] = useState<Record<string, Objectif>>({});
@@ -308,7 +313,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
         const eq = programme?.program_data?.constraints?.equipment;
         setMateriel(Array.isArray(eq) ? eq : null);
         const session = programme && weeks.length > 0
-          ? findTodaysSession(weeks, programme.duration_weeks, programme.created_at)
+          ? seanceEffective({ weeks, duration_weeks: programme.duration_weeks, created_at: programme.created_at }, new Date(), await chargerDeplacements(user.id))
           : null;
         setTodaysSession(session);
         setProgrammeId(programme?.id ?? null);
@@ -405,21 +410,27 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     return () => { cancelled = true; };
   }, [user, initialLight]);
 
+  // Version sans matériel (hôtel, voyage) : appliquée avant l'allègement.
+  const versionHotel = useMemo(
+    () => (todaysSession && sansMateriel ? versionSansMateriel(todaysSession.session.exercises) : null),
+    [todaysSession, sansMateriel]
+  );
+  const exercicesBase = versionHotel?.exercises ?? todaysSession?.session.exercises ?? null;
   const versionAllegee = useMemo(
-    () => (todaysSession ? alleger(todaysSession.session.exercises) : null),
-    [todaysSession]
+    () => (exercicesBase ? alleger(exercicesBase) : null),
+    [exercicesBase]
   );
 
   const activeContent = useMemo(() => {
     if (selectedKind === 'training' && todaysSession) {
-      const exs = allegee && versionAllegee ? versionAllegee.exercises : todaysSession.session.exercises;
-      return { title: todaysSession.session.session_type, subtitle: `Semaine ${todaysSession.weekNumber}${allegee ? ', séance allégée' : ''}`, exercises: exs };
+      const exs = allegee && versionAllegee ? versionAllegee.exercises : (exercicesBase ?? todaysSession.session.exercises);
+      return { title: todaysSession.session.session_type, subtitle: `Semaine ${todaysSession.weekNumber}${sansMateriel ? ', sans matériel' : ''}${allegee ? ', séance allégée' : ''}`, exercises: exs };
     }
     if (selectedKind === 'mobility' && mobilityRoutine) {
       return { title: titreRoutine(mobilityRoutine.title), subtitle: `${mobilityRoutine.duration_minutes} min`, exercises: mobilityRoutine.exercises };
     }
     return null;
-  }, [selectedKind, todaysSession, mobilityRoutine, allegee, versionAllegee]);
+  }, [selectedKind, todaysSession, mobilityRoutine, allegee, versionAllegee, exercicesBase, sansMateriel]);
 
   const exercises = useMemo(
     () => (activeContent?.exercises ?? []).map((ex, i) => remplacements[i] ? remplacerExercice(ex, remplacements[i]) : ex),
@@ -533,6 +544,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     if (!reprise) return;
     setSelectedKind(reprise.kind);
     setAllegee(reprise.allegee);
+    setSansMateriel(!!reprise.sansMateriel);
     setCharges(reprise.charges);
     setPlan(reprise.plan);
     setRemplacements(reprise.remplacements ?? {});
@@ -550,10 +562,10 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   useEffect(() => {
     if (!started || finished || !selectedKind || startedAt === null) return;
     try {
-      const r: Reprise = { date: dateLocale(), kind: selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan, remplacements };
+      const r: Reprise = { date: dateLocale(), kind: selectedKind, allegee, sansMateriel, phaseIndex, setsFaits, startedAt, charges, plan, remplacements };
       localStorage.setItem(CLE_REPRISE, JSON.stringify(r));
     } catch { /* stockage indisponible */ }
-  }, [started, finished, selectedKind, allegee, phaseIndex, setsFaits, startedAt, charges, plan, remplacements]);
+  }, [started, finished, selectedKind, allegee, sansMateriel, phaseIndex, setsFaits, startedAt, charges, plan, remplacements]);
 
   const oublierReprise = () => {
     try { localStorage.removeItem(CLE_REPRISE); } catch { /* rien */ }
@@ -676,7 +688,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
           weight_kg: poids.length ? Math.max(...poids) : null,
           sets_reps: (sets.every(x => x.reps !== undefined) ? `${sets.length}× ${sets.map(x => x.reps).join('/')}` : `${sets.length}×${ex.reps}`).slice(0, 100),
           training_date: date,
-          notes: allegee ? 'Séance allégée' : null,
+          notes: [allegee ? 'Séance allégée' : null, sansMateriel ? 'Sans matériel' : null].filter(Boolean).join(', ') || null,
           program_id: programmeId,
           week_number: todaysSession.weekNumber,
           session_day: todaysSession.session.day,
@@ -686,6 +698,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             rpe: null,
             completed: sets.length >= ex.sets,
             allegee,
+            sans_materiel: sansMateriel || undefined,
             series: sets.map(x => ({ kg: x.weight, reps: x.reps ?? null, ressenti: x.ressenti ?? 'correct' })),
             reps_objectif: bornesReps(ex.reps)?.bas ?? null,
             reps_haut: bornesReps(ex.reps)?.haut ?? null,
@@ -961,6 +974,31 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
                 style={{ width: 44, height: 24, background: allegee ? '#c8a060' : '#1c2233', border: '1px solid #2a3145' }}
               >
                 <span className="absolute rounded-full transition-all" style={{ top: 2, left: allegee ? 22 : 2, width: 18, height: 18, background: allegee ? '#140e04' : '#8d90ad' }} />
+              </button>
+            </div>
+          )}
+          {isTraining && todaysSession && (
+            <div className="flex items-start justify-between gap-3 p-3 rounded" style={{ border: `1px solid ${sansMateriel ? '#6a4c20' : '#1f2535'}`, background: sansMateriel ? '#12100b' : '#0c0e15' }}>
+              <div className="flex items-start gap-3 min-w-0">
+                <Luggage className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: sansMateriel ? '#e0c080' : '#8d90ad' }} aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="m-0 text-sm font-semibold" style={{ color: '#f0f2fa' }}>Sans matériel</p>
+                  <p className="m-0 mt-1 text-xs" style={{ color: '#a4a7c2' }}>
+                    Pas de salle aujourd'hui (hôtel, voyage, maison) : chaque exercice devient un équivalent au poids du corps.
+                    {versionHotel && versionHotel.remplaces.length > 0 && ` ${versionHotel.remplaces.length} remplacé${versionHotel.remplaces.length > 1 ? 's' : ''}.`}
+                    {versionHotel && versionHotel.retires.length > 0 && ` Sans équivalent, retiré${versionHotel.retires.length > 1 ? 's' : ''} : ${versionHotel.retires.map(nomExercice).join(', ')}.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                role="switch"
+                aria-checked={sansMateriel}
+                aria-label="Sans matériel"
+                onClick={() => setSansMateriel(a => !a)}
+                className="flex-shrink-0 relative rounded-full transition-colors"
+                style={{ width: 44, height: 24, background: sansMateriel ? '#c8a060' : '#1c2233', border: '1px solid #2a3145' }}
+              >
+                <span className="absolute rounded-full transition-all" style={{ top: 2, left: sansMateriel ? 22 : 2, width: 18, height: 18, background: sansMateriel ? '#140e04' : '#8d90ad' }} />
               </button>
             </div>
           )}

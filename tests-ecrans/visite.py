@@ -29,3 +29,5 @@ with sync_playwright() as p:
         bouton.click(); n += 1
     print('erreurs :', erreurs or 'aucune')
     b.close()
+
+sys.exit(1 if erreurs else 0)

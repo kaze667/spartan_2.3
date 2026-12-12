@@ -22,3 +22,5 @@ with sync_playwright() as p:
     dl.value.save_as(f'{SORTIE}/bilan.pdf')
     print('erreurs :', erreurs or 'aucune')
     b.close()
+
+sys.exit(1 if erreurs else 0)

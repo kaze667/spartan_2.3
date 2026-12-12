@@ -74,8 +74,9 @@ function App() {
     }
   });
   const [guidedLight, setGuidedLight] = useState(false);
-  const changerVue = (v: View) => { setGuidedLight(false); setActiveView(v); };
-  const allerVers = useCallback((v: View) => { setGuidedLight(false); setActiveView(v); }, []);
+  const [guidedHotel, setGuidedHotel] = useState(false);
+  const changerVue = (v: View) => { setGuidedLight(false); setGuidedHotel(false); setActiveView(v); };
+  const allerVers = useCallback((v: View) => { setGuidedLight(false); setGuidedHotel(false); setActiveView(v); }, []);
 
   // Tutoriels : la visite complète se lance seule à la première connexion
   // (profil sans tutorial_done_at) ; le bouton « ? » ouvre le panneau.
@@ -270,10 +271,10 @@ function App() {
             onReset={() => setActiveView('dashboard')}
           >
             <Suspense fallback={<PageLoader />}>
-              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => changerVue('guided')} onNavigateGuidedLight={() => { setActiveView('guided'); setGuidedLight(true); }} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} onNavigateMeasurements={() => setActiveView('measurements')} onNavigateRecovery={() => setActiveView('recovery')} />}
+              {activeView === 'dashboard'    && <DashboardPage onNavigateNutrition={() => setActiveView('nutrition')} onNavigateMobility={() => setActiveView('mobility')} onNavigateGuided={() => changerVue('guided')} onNavigateGuidedLight={() => { setActiveView('guided'); setGuidedLight(true); setGuidedHotel(false); }} onNavigateGuidedHotel={() => { setActiveView('guided'); setGuidedHotel(true); setGuidedLight(false); }} onNavigateProgram={() => setActiveView('program')} onNavigateBuilder={() => setActiveView('builder')} onNavigateMeasurements={() => setActiveView('measurements')} onNavigateRecovery={() => setActiveView('recovery')} />}
               {activeView === 'program'      && <ProgramPage onNavigateGuided={() => setActiveView('guided')} onNavigateExport={() => setActiveView('export')} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'workout'      && <WorkoutPage />}
-              {activeView === 'guided'       && <GuidedWorkoutPage key={guidedLight ? 'light' : 'full'} initialLight={guidedLight} onNavigateBuilder={() => setActiveView('builder')} />}
+              {activeView === 'guided'       && <GuidedWorkoutPage key={guidedLight ? 'light' : guidedHotel ? 'hotel' : 'full'} initialLight={guidedLight} initialSansMateriel={guidedHotel} onNavigateBuilder={() => setActiveView('builder')} />}
               {activeView === 'mobility'     && <MobilityPage onNavigateGuided={() => setActiveView('guided')} />}
               {activeView === 'recovery'     && <RecuperationPage />}
               {activeView === 'nutrition'    && <NutritionPage />}

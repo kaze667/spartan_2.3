@@ -1806,6 +1806,12 @@ const NATURAL_REPS: Record<string, string> = {
   'Leg Curl Assis': '10-12', 'Leg Curl': '10-12', 'Leg Curl Glissé': '8-12', 'Rowing sous Table': '8-12', 'Y-T-W Raises (dos nageur)': '8-12 par lettre',
 };
 
+/** Répétitions naturelles d'un exercice au poids du corps (« 15-20 » pour
+ * un squat sans charge), null si l'exercice n'en a pas de connues. */
+export function repsNaturelles(name: string): string | null {
+  return NATURAL_REPS[name] ?? null;
+}
+
 function fillerReps(name: string, srcReps: string, srcName?: string): string {
   const meta = getExerciseMeta(name);
   if (meta.role === 'core' && DEFAULT_CORE_REPS[name]) return DEFAULT_CORE_REPS[name];
