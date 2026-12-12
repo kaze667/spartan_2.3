@@ -74,7 +74,9 @@ describe('générateur de recettes', () => {
   it('quantités lisibles', () => {
     expect(formatQuantity(1234, 'g')).toBe('1,2 kg');
     expect(formatQuantity(0.6, 'gousse(s)')).toBe('1 gousse(s)');
-    expect(formatQuantity(1.5, 'pièce(s)')).toBe('1,5 pièces');
+    expect(formatQuantity(1.5, 'pièce(s)')).toBe('2 pièces');
+    expect(formatQuantity(0.5, 'pièce(s)')).toBe('1 pièce');
+    expect(formatQuantity(1.02, 'pièce(s)')).toBe('1 pièce');
   });
 
   it("les produits du placard ne comptent pas comme manquants dans « Mes ingrédients »", () => {

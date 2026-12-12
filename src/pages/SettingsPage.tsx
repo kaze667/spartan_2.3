@@ -1,3 +1,4 @@
+import TailleTexteReglage from '../components/TailleTexteReglage';
 import { useEffect, useState, useMemo } from 'react';
 import { LogOut, User, Ban, X, Plus, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -120,6 +121,8 @@ export default function SettingsPage() {
         </button>
 
       </div>
+
+      <TailleTexteReglage />
 
       <ReminderSettings />
 

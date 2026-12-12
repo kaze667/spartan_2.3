@@ -35,6 +35,14 @@ function trouverCible(cible: string | string[] | undefined): HTMLElement | null 
 
 interface Rect { top: number; left: number; width: number; height: number }
 
+// Avec la taille du texte agrandie, la page entière est zoomée : les
+// positions mesurées sont en pixels d'écran, celles qu'on écrit sont
+// multipliées par le zoom. On divise donc par le zoom.
+function zoomPage(): number {
+  const z = parseFloat(getComputedStyle(document.body).zoom || '1');
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
 const MARGE = 6;
 
 export default function VisiteGuidee({ etapes, vue, allerVers, onFin }: {
@@ -57,9 +65,11 @@ export default function VisiteGuidee({ etapes, vue, allerVers, onFin }: {
   const mesurer = useCallback(() => {
     const el = cibleRef.current;
     if (!el || !el.isConnected) { setRect(null); return; }
-    const r = el.getBoundingClientRect();
+    const z = zoomPage();
+    const b = el.getBoundingClientRect();
+    const r = { top: b.top / z, bottom: b.bottom / z, left: b.left / z, width: b.width / z };
     // Un bloc plus haut que l'écran : on n'encadre que sa partie visible.
-    const top = Math.max(r.top, 8), bas = Math.min(r.bottom, window.innerHeight - 8);
+    const top = Math.max(r.top, 8), bas = Math.min(r.bottom, window.innerHeight / z - 8);
     setRect({ top: top - MARGE, left: r.left - MARGE, width: r.width + MARGE * 2, height: Math.max(0, bas - top) + MARGE * 2 });
   }, []);
 
@@ -118,7 +128,8 @@ export default function VisiteGuidee({ etapes, vue, allerVers, onFin }: {
   if (!etape) return null;
 
   // Bulle sous la cible s'il y a la place, sinon au-dessus, sinon au centre.
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const zoom = zoomPage();
+  const vw = window.innerWidth / zoom, vh = window.innerHeight / zoom;
   const largeur = Math.min(360, vw - 32);
   let pos: React.CSSProperties;
   if (rect && pret) {

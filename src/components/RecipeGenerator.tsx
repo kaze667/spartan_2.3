@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import {
   ChefHat, ChevronDown, ChevronUp, Clock, Flame, Settings2,
   Search, Sparkles, X, Plus, Minus, CircleAlert as AlertCircle, CircleCheck as Check,
-  Heart, CalendarDays, ShoppingCart, BookmarkCheck, ThumbsUp, ThumbsDown, Compass,
+  Heart, CalendarDays, ShoppingCart, Share2, BookmarkCheck, ThumbsUp, ThumbsDown, Compass,
   Download, Copy,
 } from 'lucide-react';
 import type { Recipe } from '../lib/recipeDatabase';
@@ -405,7 +405,15 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
   const { user } = useAuth();
   const { showToast } = useToast();
   const [expanded, setExpanded] = useState(false);
-  const [subTab, setSubTab] = useState<SubTab>('personnalisees');
+  // Planning et liste de courses gardés sur l'appareil : la liste sert au
+  // magasin, elle ne doit pas disparaître si la page se recharge.
+  const cleCourses = user ? `spartan_courses_v1_${user.id}` : null;
+  const sauvegarde = useMemo(() => {
+    if (!cleCourses) return null;
+    try { return JSON.parse(localStorage.getItem(cleCourses) ?? 'null') as { plan: DayPlan[]; liste: ShoppingListItem[] | null; coches: string[]; people: number } | null; }
+    catch { return null; }
+  }, [cleCourses]);
+  const [subTab, setSubTab] = useState<SubTab>(() => (sauvegarde?.liste?.length ? 'planning' : 'personnalisees'));
 
   const [prefs, setPrefs] = useState<FoodPreferences>(DEFAULT_FOOD_PREFERENCES);
   const [loadingPrefs, setLoadingPrefs] = useState(true);
@@ -426,11 +434,18 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
   const [searched, setSearched] = useState(false);
 
   const [planDays, setPlanDays] = useState(3);
-  const [people, setPeople] = useState(1);
+  const [people, setPeople] = useState(() => sauvegarde?.people ?? 1);
   const [hidePantry, setHidePantry] = useState(true);
-  const [mealPlan, setMealPlan] = useState<DayPlan[]>([]);
-  const [shoppingList, setShoppingList] = useState<ShoppingListItem[] | null>(null);
-  const [checkedItems, setCheckedItems] = useState<Set<string>>(new Set());
+  const [mealPlan, setMealPlan] = useState<DayPlan[]>(() => sauvegarde?.plan ?? []);
+  const [shoppingList, setShoppingList] = useState<ShoppingListItem[] | null>(() => sauvegarde?.liste ?? null);
+  const [checkedItems, setCheckedItems] = useState<Set<string>>(() => new Set(sauvegarde?.coches ?? []));
+  useEffect(() => {
+    if (!cleCourses) return;
+    try {
+      if (mealPlan.length === 0 && !shoppingList) localStorage.removeItem(cleCourses);
+      else localStorage.setItem(cleCourses, JSON.stringify({ plan: mealPlan, liste: shoppingList, coches: [...checkedItems], people }));
+    } catch { /* stockage plein ou navigation privée : la liste reste en mémoire */ }
+  }, [cleCourses, mealPlan, shoppingList, checkedItems, people]);
   const [copiedList, setCopiedList] = useState(false);
   const [copiedPlan, setCopiedPlan] = useState(false);
 
@@ -629,7 +644,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
       for (const m of day.meals) {
         const slotLabel = MEAL_SLOT_OPTIONS.find(o => o.value === m.slot)?.label || m.slot;
         const sm = scaleMacros(m.recipe, m.portion);
-        lines.push(`${slotLabel}: ${m.recipe.name} — ${fmtPortion(m.portion)} portion${m.portion > 1 ? 's' : ''} (${sm.calories} kcal, P:${sm.protein_g}g G:${sm.carbs_g}g L:${sm.fat_g}g)`);
+        lines.push(`${slotLabel} : ${m.recipe.name}, ${fmtPortion(m.portion)} portion${m.portion > 1 ? 's' : ''} (${sm.calories} kcal, P:${sm.protein_g}g G:${sm.carbs_g}g L:${sm.fat_g}g)`);
       }
       lines.push(`Total : ${day.totals.calories} / ${day.targets.calories} kcal, protéines ${day.totals.protein_g} / ${day.targets.protein_g} g`);
       lines.push('');
@@ -901,7 +916,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                     </div>
                   </div>
                   <button onClick={generatePersonalized} className="btn-primary w-full justify-center">
-                    <Sparkles className="w-4 h-4" />Generer mes recettes
+                    <Sparkles className="w-4 h-4" />Générer mes recettes
                   </button>
                   {searched && (
                     personalized.length === 0 ? (
@@ -984,7 +999,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                     </div>
                   </div>
                   <button onClick={generatePlan} className="btn-primary w-full justify-center">
-                    <CalendarDays className="w-4 h-4" />Generer le planning
+                    <CalendarDays className="w-4 h-4" />Générer le planning
                   </button>
 
                   {mealPlan.length > 0 && (
@@ -994,7 +1009,7 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                           <Copy className="w-4 h-4" />{copiedPlan ? 'Copié' : 'Copier le planning'}
                         </button>
                         <button onClick={() => downloadText(`planning_repas_${Date.now()}.txt`, planAsText)} className="btn-primary flex-1 justify-center" style={{ background: 'rgba(255,255,255,0.06)' }}>
-                          <Download className="w-4 h-4" />Telecharger (.txt)
+                          <Download className="w-4 h-4" />Télécharger (.txt)
                         </button>
                       </div>
 
@@ -1026,13 +1041,13 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                         </div>
                       </div>
                       <button onClick={generateShoppingList} className="btn-primary w-full justify-center">
-                        <ShoppingCart className="w-4 h-4" />Generer la liste de courses
+                        <ShoppingCart className="w-4 h-4" />{shoppingList ? 'Refaire la liste de courses' : 'Générer la liste de courses'}
                       </button>
 
                       {shoppingList && (
                         <div className="p-3 rounded-xl space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
                           <div className="flex items-center justify-between mb-1 gap-2">
-                            <p className="stat-label">Liste de courses ({visibleShoppingList.length} articles, {people} pers.)</p>
+                            <p className="stat-label">Liste de courses : {visibleShoppingList.filter(i => !checkedItems.has(i.name)).length} à prendre sur {visibleShoppingList.length}, {people} pers.</p>
                             <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: '#8083a9' }}>
                               <input type="checkbox" checked={hidePantry} onChange={e => setHidePantry(e.target.checked)} />
                               Masquer le placard (sel, huile, épices...)
@@ -1044,9 +1059,9 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                             return (
                               <div key={aisle} className="pt-1.5">
                                 <p className="text-xs font-bold mb-1" style={{ color: '#8083a9' }}>{aisle}</p>
-                                {items.map(item => (
-                                  <label key={item.name} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
-                                    <input type="checkbox" checked={checkedItems.has(item.name)} onChange={() => toggleChecked(item.name)} />
+                                {[...items].sort((a, b) => Number(checkedItems.has(a.name)) - Number(checkedItems.has(b.name))).map(item => (
+                                  <label key={item.name} className="flex items-center gap-3 text-sm cursor-pointer" style={{ minHeight: 44 }}>
+                                    <input type="checkbox" checked={checkedItems.has(item.name)} onChange={() => toggleChecked(item.name)} className="w-5 h-5 flex-shrink-0" />
                                     <span style={{
                                       color: checkedItems.has(item.name) ? '#6e7196' : '#c0c2d8',
                                       textDecoration: checkedItems.has(item.name) ? 'line-through' : 'none',
@@ -1058,12 +1073,17 @@ export default function RecipeGenerator({ dailyCalories, dailyProteinG, goal, on
                               </div>
                             );
                           })}
-                          <div className="flex gap-2 pt-2">
+                          <div className="flex gap-2 pt-2 flex-wrap">
+                            {typeof navigator !== 'undefined' && 'share' in navigator && (
+                              <button onClick={() => { navigator.share({ title: 'Liste de courses', text: shoppingListAsText }).catch(() => {}); }} className="btn-primary flex-1 justify-center text-xs py-2" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                                <Share2 className="w-3.5 h-3.5" />Envoyer
+                              </button>
+                            )}
                             <button onClick={() => copyToClipboard(shoppingListAsText, setCopiedList)} className="btn-primary flex-1 justify-center text-xs py-2" style={{ background: 'rgba(255,255,255,0.06)' }}>
                               <Copy className="w-3.5 h-3.5" />{copiedList ? 'Copié' : 'Copier la liste'}
                             </button>
                             <button onClick={() => downloadText(`liste_courses_${Date.now()}.txt`, shoppingListAsText)} className="btn-primary flex-1 justify-center text-xs py-2" style={{ background: 'rgba(255,255,255,0.06)' }}>
-                              <Download className="w-3.5 h-3.5" />Telecharger (.txt)
+                              <Download className="w-3.5 h-3.5" />Télécharger (.txt)
                             </button>
                           </div>
                           <p className="text-xs pt-1" style={{ color: '#8083a9' }}>

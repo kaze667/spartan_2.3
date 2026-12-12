@@ -135,6 +135,7 @@ export const TUTOS: Tuto[] = [
       { cible: 'main h1', titre: 'Ton plan nutritionnel', texte: 'L\'appli calcule tes calories et tes macronutriments d\'après ton profil et ton objectif.', visite: true },
       { cible: 'titre:Répartition des macronutriments', titre: 'Les macronutriments', texte: 'Combien de protéines, de glucides et de lipides viser chaque jour. Les jours d\'entraînement peuvent avoir plus de glucides.' },
       { cible: 'titre:Journal alimentaire', titre: 'Le journal alimentaire', texte: 'Note tes repas pour suivre ce que tu manges vraiment par rapport au plan.' },
+      { titre: 'Planning et liste de courses', texte: 'Dans les recettes, l\'onglet Planning prépare tes repas sur plusieurs jours et en tire la liste de courses, rangée par rayon. Elle reste enregistrée sur ton téléphone : coche au fur et à mesure dans le magasin, ou envoie-la par message.' },
     ],
   },
   {
@@ -202,6 +203,7 @@ export const TUTOS: Tuto[] = [
     vue: 'settings',
     etapes: [
       { cible: 'main h1', titre: 'Les paramètres', texte: 'Tes rappels, les exercices à éviter, la connexion de ta montre et tes charges plafonnées.', visite: true },
+      { cible: 'titre:Taille du texte', titre: 'La taille du texte', texte: 'Agrandis tout l\'écran si tu le lis de loin pendant une série.' },
       { cible: 'titre:Rappels', titre: 'Les rappels', texte: 'Reçois un rappel pour ta séance, ta mobilité ou ta pesée, même appli fermée.' },
       { cible: 'input[aria-label="Chercher un exercice à éviter"]', titre: 'Exercices à éviter', texte: 'Un exercice que tu ne peux ou ne veux pas faire ne sera plus proposé.' },
       { cible: 'titre:Montres et applis santé', titre: 'Ta montre', texte: 'Envoie ton sommeil, ton pouls au repos et tes pas depuis l\'app Santé de l\'iPhone grâce à un raccourci. Le score de forme devient plus précis.' },

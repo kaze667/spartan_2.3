@@ -680,7 +680,8 @@ function normalizeUnit(unit: string, quantity: number): { unit: string; quantity
 export function formatQuantity(quantity: number, unit: string): string {
   if (unit === 'g' && quantity >= 1000) return `${(Math.round(quantity / 100) / 10).toString().replace('.', ',')} kg`;
   if (unit === 'ml' && quantity >= 1000) return `${(Math.round(quantity / 100) / 10).toString().replace('.', ',')} l`;
-  if (unit === 'pièce(s)') return `${Math.ceil(quantity * 2) / 2} ${quantity > 1 ? 'pièces' : 'pièce'}`.replace('.', ',');
+  // Au magasin, un oignon ou un poivron s'achète entier.
+  if (unit === 'pièce(s)') { const n = Math.max(1, Math.ceil(quantity - 0.05)); return `${n} ${n > 1 ? 'pièces' : 'pièce'}`; }
   if (unit === 'g' || unit === 'ml') return `${Math.ceil(quantity / 5) * 5} ${unit}`;
   // Countable things (gousses, tranches, bouquets, cuillères...): you buy or
   // measure them by halves at most — never "0,6 gousse".
