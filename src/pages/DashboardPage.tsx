@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabase';
 import { Play, Flame, Waves, CircleCheck, ArrowRight } from 'lucide-react';
 import type { Semaine, Seance } from '../lib/programTemplates';
 import { getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
+import PremiersPas from '../components/PremiersPas';
+import ProgresCarte from '../components/ProgresCarte';
+import { meilleursProgres } from '../lib/progres';
 import { seanceEffective, seanceManquee, choixRattrapage, type Deplacement, type ChoixRattrapage } from '../lib/seancesManquees';
 import { getExerciseMeta, type VolumeMuscle } from '../lib/exerciseMeta';
 import { titreRoutine, type RoutineMobilite } from '../lib/mobilityTemplates';
@@ -186,9 +189,12 @@ interface DashboardProps {
   onNavigateMeasurements?: () => void;
   onNavigateRecovery?: () => void;
   onNavigateGuidedHotel?: () => void;
+  onNavigateProgress?: () => void;
+  onNavigateSettings?: () => void;
+  onNavigateCharts?: () => void;
 }
 
-export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder, onNavigateMeasurements, onNavigateRecovery, onNavigateGuidedHotel }: DashboardProps) {
+export default function DashboardPage({ onNavigateNutrition, onNavigateMobility, onNavigateGuided, onNavigateGuidedLight, onNavigateProgram, onNavigateBuilder, onNavigateMeasurements, onNavigateRecovery, onNavigateGuidedHotel, onNavigateProgress, onNavigateSettings, onNavigateCharts }: DashboardProps) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [programme, setProgramme] = useState<Programme | null>(null);
@@ -203,6 +209,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const [sante, setSante] = useState<DonneesSante>([]);
   const [joursRepas, setJoursRepas] = useState<string[]>([]);
   const [deplacements, setDeplacements] = useState<Deplacement[]>([]);
+  const [aPese, setAPese] = useState(true);
+  const [rappelsActifs, setRappelsActifs] = useState(true);
   const [encouragement, setEncouragement] = useState('');
   const [loading, setLoading] = useState(true);
   const [erreur, setErreur] = useState('');
@@ -228,6 +236,13 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       // Table des séances déplacées absente (migration à passer) : liste vide.
       const { data: moves } = await supabase.from('session_moves').select('source_date, week_number, session_day, mode, target_date').eq('user_id', user.id).gte('source_date', ajouterJours(today, -14));
       setDeplacements((moves ?? []) as Deplacement[]);
+      // Premiers pas : une pesée notée, un rappel de séance actif.
+      const [{ count: pesees }, { data: rappels }] = await Promise.all([
+        supabase.from('progress_logs').select('id', { count: 'exact', head: true }).eq('user_id', user.id).not('weight_kg', 'is', null),
+        supabase.from('reminder_settings').select('workout_enabled').eq('user_id', user.id).maybeSingle(),
+      ]);
+      setAPese((pesees ?? 0) > 0);
+      setRappelsActifs(!!rappels?.workout_enabled);
 
       setProfile(prof);
       setJournal(perfs ?? []);
@@ -285,6 +300,9 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
   const manquee = useMemo(() => programme ? seanceManquee(programme, isoDate(now), new Set(journal.map(j => j.training_date)), deplacements) : null, [programme, now, journal, deplacements]);
   const choixManquee = programme && manquee ? choixRattrapage(programme, isoDate(now), deplacements) : [];
   const [rattrapageEnCours, setRattrapageEnCours] = useState(false);
+  // Progrès depuis le début du programme (ou les 3 derniers mois sans programme).
+  const debutProgres = programme ? isoDate(new Date(programme.created_at)) : ajouterJours(isoDate(now), -90);
+  const progres = useMemo(() => meilleursProgres(journal, debutProgres), [journal, debutProgres]);
   const rattraper = async (c: ChoixRattrapage) => {
     if (!user || !manquee) return;
     const ligne: Deplacement = { source_date: manquee.date, week_number: manquee.weekNumber, session_day: manquee.session.day, mode: c.mode, target_date: c.target_date };
@@ -385,6 +403,19 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
             <button onClick={onNavigateNutrition} className="hud-btn-ghost" style={{ padding: '10px 14px', fontSize: 13 }}>Noter un repas</button>
           )}
         </div>
+      )}
+
+      {!loading && user && stats.totalSeances < 6 && (
+        <PremiersPas userId={user.id} etapes={[
+          { id: 'bilan', titre: 'Fais ton bilan du matin', detail: 'Sommeil, énergie, courbatures : la séance du jour s\'adapte.', fait: nuits.length > 0,
+            action: { libelle: 'Le faire', onClick: () => document.querySelector('section[aria-label="Bilan du matin"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } },
+          { id: 'seance', titre: 'Termine ta première séance', detail: 'La séance guidée te donne chaque série et chaque charge.', fait: stats.totalSeances > 0,
+            action: onNavigateGuided ? { libelle: 'Commencer', onClick: onNavigateGuided } : undefined },
+          { id: 'pesee', titre: 'Note ton poids', detail: 'Pour suivre ta tendance et ajuster tes calories.', fait: aPese,
+            action: onNavigateProgress ? { libelle: 'Noter', onClick: onNavigateProgress } : undefined },
+          { id: 'rappel', titre: 'Active un rappel de séance', detail: 'Une notification à l\'heure de ton choix, les jours de séance.', fait: rappelsActifs,
+            action: onNavigateSettings ? { libelle: 'Activer', onClick: onNavigateSettings } : undefined },
+        ]} />
       )}
 
       {!loading && user && (
@@ -533,6 +564,10 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
             )}
             </>
           ) : undefined} />
+      )}
+
+      {!loading && (
+        <ProgresCarte progres={progres} seances={stats.totalSeances} depuis={debutProgres} onVoirGraphiques={onNavigateCharts} />
       )}
 
       {/* Volume et nutrition */}

@@ -54,6 +54,7 @@ export const TUTOS: Tuto[] = [
       { cible: 'section[aria-labelledby="t-manquee"]', titre: 'Une séance ratée', texte: 'Si une séance prévue n\'a pas été faite, l\'accueil propose de la faire aujourd\'hui ou demain, de l\'ajouter à la séance du jour, ou de la laisser tomber.' },
       { cible: 'section[aria-labelledby="t-surveiller"]', titre: 'À surveiller', texte: 'Les exercices qui stagnent, une gêne qui revient, un muscle en retard : l\'appli te prévient ici et propose quoi faire.' },
       { cible: 'section[aria-labelledby="t-semaine"]', titre: 'Ta semaine', texte: 'Tes séances faites sur prévues, ta série de jours, tes records et un conseil pour la suite. Ouvre « Séries prévues par muscle » pour voir le volume de la semaine.' },
+      { cible: 'section[aria-labelledby="t-progres"]', titre: 'Tes progrès', texte: 'Les exercices qui ont le plus progressé depuis le début du programme, avec leur courbe. À la fin de chaque séance, tes records du jour s\'affichent aussi.' },
       { cible: 'section[aria-label="Nutrition du jour"]', titre: 'Nutrition du jour', texte: 'Où tu en es dans tes calories et tes protéines aujourd\'hui.' },
       { cible: 'section[aria-label="Cycle en cours"]', titre: 'Le cycle', texte: 'Ton programme avance par phases. Cette frise montre la phase en cours et les suivantes.' },
     ],

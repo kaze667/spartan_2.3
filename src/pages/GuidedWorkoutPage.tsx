@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import {
   Play, Pause, SkipForward, SkipBack, RotateCcw, X, Minus, Plus,
-  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, Luggage, Shuffle, Metronome, Megaphone, MegaphoneOff, TrendingUp, TrendingDown, Minus as Equal, Repeat,
+  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, Luggage, Shuffle, Trophy, Metronome, Megaphone, MegaphoneOff, TrendingUp, TrendingDown, Minus as Equal, Repeat,
 } from 'lucide-react';
 import type { Semaine } from '../lib/programTemplates';
 import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement } from '../lib/programTemplates';
@@ -26,6 +26,7 @@ import { Meander, HudCorners } from '../components/Hud';
 import { dateLocale } from '../lib/dates';
 import { consigneEnPoints } from '../lib/consignePoints';
 import { versionSansMateriel } from '../lib/sansMateriel';
+import { recordsDuJour } from '../lib/progres';
 import { construirePhases, grouperExercices, minutesGagnees, type Enchainement, type Phase } from '../lib/enchainements';
 import { annoncer, ecrirePrefsSon, lirePrefsSon, useMetronome, voixDisponible, TEMPOS, type PrefsSon } from '../lib/sonsSeance';
 import { nomExercice } from '../lib/nomExercice';
@@ -730,6 +731,24 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     }
   };
 
+  // Enregistrement automatique : une séance faite ne doit jamais se perdre
+  // parce qu'on a fermé l'appli sans toucher au bouton. 15 s après la fin
+  // (le temps de noter le ressenti), dès que l'appli passe en arrière-plan,
+  // ou en quittant l'écran.
+  const enregistrerRef = useRef(enregistrerSeance);
+  useEffect(() => { enregistrerRef.current = enregistrerSeance; });
+  const aSauverRef = useRef(false);
+  const aSauver = finished && isTraining && enregistrement === 'idle' && setsFaits.length > 0;
+  useEffect(() => { aSauverRef.current = aSauver; }, [aSauver]);
+  useEffect(() => {
+    if (!aSauver) return;
+    const t = window.setTimeout(() => { void enregistrerRef.current(); }, 15000);
+    const cache = () => { if (document.visibilityState === 'hidden') void enregistrerRef.current(); };
+    document.addEventListener('visibilitychange', cache);
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', cache); };
+  }, [aSauver]);
+  useEffect(() => () => { if (aSauverRef.current) void enregistrerRef.current(); }, []);
+
   // ── Écrans hors séance ────────────────────────────────────────────────
 
   if (loading) {
@@ -831,6 +850,33 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             <div><p className="hud-lbl">Durée</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 26, color: '#f0f2fa' }}>{formatClock(dureeTotale)}</p></div>
             {isTraining && <div><p className="hud-lbl">Séries validées</p><p className="hud-num m-0 mt-1.5" style={{ fontSize: 26, color: '#4de8ff' }}>{setsFaits.length}<span style={{ fontSize: 16, color: '#8d90ad' }}> / {totalWork}</span></p></div>}
           </div>
+          {isTraining && (() => {
+            // Ce que la séance a rapporté : records face aux séances d'avant,
+            // et le total soulevé. Calculé sur les séries réellement validées.
+            const series = setsFaits.map(x => ({ exercice: exercises[x.exerciseIndex]?.name ?? '', kg: x.weight, reps: x.reps }));
+            const records = recordsDuJour(series, Object.fromEntries(Object.entries(derniers).map(([k, v]) => [k, v.historique])), dateLocale());
+            const total = Math.round(series.reduce((n, x) => n + (x.kg ?? 0) * (x.reps ?? 0), 0));
+            return (
+              <>
+                {total > 0 && <p className="m-0 text-sm" style={{ color: '#c0c2d8' }}>{total.toLocaleString('fr-FR')} kg soulevés au total.</p>}
+                {records.length > 0 && (
+                  <div className="w-full text-left flex flex-col gap-2 p-3 rounded mt-1" style={{ border: '1px solid #6a4c20', background: '#12100b' }}>
+                    <p className="m-0 text-sm font-semibold flex items-center gap-2" style={{ color: '#e0c080' }}>
+                      <Trophy className="w-4 h-4" aria-hidden="true" /> {records.length === 1 ? 'Un record aujourd\'hui' : `${records.length} records aujourd'hui`}
+                    </p>
+                    <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
+                      {records.map(r => (
+                        <li key={r.exercice} className="text-sm" style={{ color: '#f0f2fa' }}>
+                          <span className="font-semibold">{nomExercice(r.exercice)}</span>
+                          <span style={{ color: '#c0c2d8' }}> : {r.texte}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            );
+          })()}
           {finishedMessage && <p className="text-sm max-w-sm m-0" style={{ color: '#a4a7c2' }}>{finishedMessage}</p>}
           {isTraining && enregistrement !== 'done' && enregistrement !== 'attente' && setsFaits.length > 0 && choixRessenti}
           {isTraining && (
@@ -839,10 +885,13 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               : enregistrement === 'attente'
               ? <p className="text-sm font-semibold m-0 mt-2" style={{ color: '#e0c080' }}>Séance gardée sur cet appareil : elle partira dès le retour du réseau.</p>
               : (
-                <button onClick={enregistrerSeance} disabled={enregistrement === 'saving' || setsFaits.length === 0} className="hud-btn-bronze mt-3">
-                  <Save className="w-4 h-4" aria-hidden="true" />
-                  {enregistrement === 'saving' ? 'Enregistrement…' : 'Enregistrer la séance'}
-                </button>
+                <div className="flex flex-col items-center gap-1.5 mt-3">
+                  <button onClick={enregistrerSeance} disabled={enregistrement === 'saving' || setsFaits.length === 0} className="hud-btn-bronze">
+                    <Save className="w-4 h-4" aria-hidden="true" />
+                    {enregistrement === 'saving' ? 'Enregistrement…' : 'Enregistrer la séance'}
+                  </button>
+                  {setsFaits.length > 0 && enregistrement === 'idle' && <p className="m-0 text-xs" style={{ color: '#8d90ad' }}>Sinon, elle s'enregistre toute seule dans 15 secondes.</p>}
+                </div>
               )
           )}
           <div className="flex items-center justify-center gap-3 mt-2 flex-wrap">

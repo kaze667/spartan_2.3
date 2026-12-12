@@ -27,7 +27,7 @@ export type EncouragementContext =
 
 const MESSAGES: Record<EncouragementContext, string[]> = {
   apres_seance_entrainement: [
-    "Séance enregistrée. Mange et dors bien ce soir, c'est là que tu récupères.",
+    "Séance faite. Mange et dors bien ce soir, c'est là que tu récupères.",
     'C\'est fait. La prochaine séance partira des charges que tu viens de noter.',
     "Séance terminée. Bois un grand verre d'eau et regarde demain comment tes muscles réagissent.",
     'Une séance de plus dans ton historique. Les progrès se voient sur plusieurs semaines, pas sur une seule.',
