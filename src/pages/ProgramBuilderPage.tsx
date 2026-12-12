@@ -196,6 +196,27 @@ export default function ProgramBuilderPage() {
     return () => { cancelled = true; };
   }, [user]);
 
+  // Reprendre les réglages du programme en cours (matériel, durée, niveau) :
+  // préparer le cycle suivant ne doit pas obliger à tout recocher. Ne touche
+  // qu'aux champs encore à leur valeur par défaut.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    supabase.from('training_programs').select('program_data').eq('user_id', user.id).eq('is_active', true)
+      .order('created_at', { ascending: false }).limit(1).maybeSingle()
+      .then(({ data }) => {
+        const c = (data?.program_data as { constraints?: { equipment?: string[]; sessionDurationMinutes?: number; fitnessLevel?: Contraintes['niveauFitness'] } } | null)?.constraints;
+        if (cancelled || !c) return;
+        setContraintes(x => ({
+          ...x,
+          materiel: x.materiel.length === 0 && Array.isArray(c.equipment) ? c.equipment : x.materiel,
+          dureeSeanceMinutes: x.dureeSeanceMinutes === 60 && c.sessionDurationMinutes ? c.sessionDurationMinutes : x.dureeSeanceMinutes,
+          niveauFitness: x.niveauFitness === 'intermediaire' && c.fitnessLevel ? c.fitnessLevel : x.niveauFitness,
+        }));
+      }, () => { /* sans programme : réglages par défaut */ });
+    return () => { cancelled = true; };
+  }, [user]);
+
   const objectifsDisponiblesAuto = useMemo(() => OBJECTIFS_PAR_DISCIPLINE[disciplineAuto] ?? OBJECTIFS_PAR_DISCIPLINE.aucun, [disciplineAuto]);
   const objectifsDisponiblesCustom = useMemo(() => OBJECTIFS_PAR_DISCIPLINE[discipline] ?? OBJECTIFS_PAR_DISCIPLINE.aucun, [discipline]);
 

@@ -1,3 +1,4 @@
+import CalendrierRegularite from '../components/CalendrierRegularite';
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supprimerAvecCopie, restaurer } from '../lib/annulation';
@@ -161,6 +162,8 @@ export default function ProgressPage() {
           {messageSucces}
         </div>
       )}
+
+      <CalendrierRegularite />
 
       {afficherFormulaire && (
         <form onSubmit={handleAjouter} className="card space-y-4">

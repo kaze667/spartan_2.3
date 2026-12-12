@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import {
   Play, Pause, SkipForward, SkipBack, RotateCcw, X, Minus, Plus,
-  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, Luggage, Shuffle, Trophy, Metronome, Megaphone, MegaphoneOff, TrendingUp, TrendingDown, Minus as Equal, Repeat,
+  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, Luggage, Shuffle, Trophy, Share2, Metronome, Megaphone, MegaphoneOff, TrendingUp, TrendingDown, Minus as Equal, Repeat,
 } from 'lucide-react';
 import type { Semaine } from '../lib/programTemplates';
 import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement } from '../lib/programTemplates';
@@ -27,6 +27,7 @@ import { dateLocale } from '../lib/dates';
 import { consigneEnPoints } from '../lib/consignePoints';
 import { versionSansMateriel } from '../lib/sansMateriel';
 import { recordsDuJour } from '../lib/progres';
+import { partagerRecord } from '../lib/imageRecord';
 import { construirePhases, grouperExercices, minutesGagnees, type Enchainement, type Phase } from '../lib/enchainements';
 import { annoncer, ecrirePrefsSon, lirePrefsSon, useMetronome, voixDisponible, TEMPOS, type PrefsSon } from '../lib/sonsSeance';
 import { nomExercice } from '../lib/nomExercice';
@@ -866,9 +867,15 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
                     </p>
                     <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
                       {records.map(r => (
-                        <li key={r.exercice} className="text-sm" style={{ color: '#f0f2fa' }}>
-                          <span className="font-semibold">{nomExercice(r.exercice)}</span>
-                          <span style={{ color: '#c0c2d8' }}> : {r.texte}</span>
+                        <li key={r.exercice} className="text-sm flex items-start justify-between gap-2" style={{ color: '#f0f2fa' }}>
+                          <span>
+                            <span className="font-semibold">{nomExercice(r.exercice)}</span>
+                            <span style={{ color: '#c0c2d8' }}> : {r.texte}</span>
+                          </span>
+                          <button onClick={() => { void partagerRecord({ exercice: nomExercice(r.exercice), chiffre: r.chiffre, detail: r.detail, date: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) }); }}
+                            className="hud-icon-btn flex-shrink-0" style={{ width: 40, height: 40 }} aria-label={`Partager le record de ${nomExercice(r.exercice)} en image`} title="Partager en image (story)">
+                            <Share2 className="w-4 h-4" />
+                          </button>
                         </li>
                       ))}
                     </ul>

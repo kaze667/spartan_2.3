@@ -6,6 +6,7 @@ import type { Semaine, Seance } from '../lib/programTemplates';
 import { getCurrentWeekNumber, getFrenchDayName } from '../lib/workoutIntegration';
 import PremiersPas from '../components/PremiersPas';
 import ProgresCarte from '../components/ProgresCarte';
+import ObjectifsCarte from '../components/ObjectifsCarte';
 import { meilleursProgres } from '../lib/progres';
 import { seanceEffective, seanceManquee, choixRattrapage, type Deplacement, type ChoixRattrapage } from '../lib/seancesManquees';
 import { getExerciseMeta, type VolumeMuscle } from '../lib/exerciseMeta';
@@ -532,6 +533,28 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
         </section>
       )}
 
+      {/* Fin de cycle : préparer le suivant avant la dernière séance, pour
+          enchaîner sans semaine creuse. */}
+      {!loading && programme && finCycle && (() => {
+        const restants = Math.ceil((finCycle.getTime() - now.getTime()) / 86_400_000);
+        if (restants > 7) return null;
+        const prevues = programme.weeks.filter(w => w.week_number <= Math.min(programme.duration_weeks, semaineCourante ?? programme.duration_weeks)).reduce((n, w) => n + w.sessions.length, 0);
+        const faites = new Set(journal.filter(j => j.training_date >= isoDate(new Date(programme.created_at))).map(j => j.training_date)).size;
+        const quand = finCycle.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+        return (
+          <section className="hud flex flex-col gap-3" aria-labelledby="t-fin-cycle" style={{ borderColor: '#6a4c20' }}>
+            <h2 id="t-fin-cycle" className="font-display m-0" style={{ fontSize: 22, color: '#f0f2fa' }}>
+              {restants > 0 ? `Ton cycle se termine le ${quand}` : 'Ton cycle est terminé'}
+            </h2>
+            <p className="m-0 text-sm" style={{ color: '#a4a7c2' }}>
+              {faites} séance{faites > 1 ? 's' : ''} faite{faites > 1 ? 's' : ''} sur {prevues} prévues{progres[0] ? `, et ${nomExercice(progres[0].exercice).toLowerCase()} a pris ${String(progres[0].gain).replace('.', ',')} %` : ''}.
+              {' '}Prépare le cycle suivant maintenant : tes réglages (matériel, durée, niveau) sont repris, et tu enchaînes sans semaine creuse.
+            </p>
+            {onNavigateBuilder && <div><button onClick={onNavigateBuilder} className="hud-btn-bronze">Préparer le cycle suivant</button></div>}
+          </section>
+        );
+      })()}
+
       {!loading && user && <SurveillanceCarte userId={user.id} aujourdhui={isoDate(now)} />}
 
       {!loading && (
@@ -569,6 +592,8 @@ export default function DashboardPage({ onNavigateNutrition, onNavigateMobility,
       {!loading && (
         <ProgresCarte progres={progres} seances={stats.totalSeances} depuis={debutProgres} onVoirGraphiques={onNavigateCharts} />
       )}
+
+      {!loading && user && <ObjectifsCarte userId={user.id} perfs={journal} aujourdhui={isoDate(now)} />}
 
       {/* Volume et nutrition */}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>

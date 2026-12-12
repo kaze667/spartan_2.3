@@ -33,6 +33,13 @@ with sync_playwright() as p:
     if 'record' not in texte: erreurs.append('record du jour absent')
     if 'soulevés au total' not in texte: erreurs.append('total soulevé absent')
     pg.screenshot(path='/tmp/e2e/recap.png', full_page=True)
+    # Image du record à partager : téléchargée quand le partage de fichiers n'existe pas.
+    bouton = pg.get_by_role('button', name='Partager le record de Développé militaire haltères en image')
+    if not bouton.count(): erreurs.append('bouton de partage du record absent')
+    else:
+        with pg.expect_download(timeout=15000) as dl:
+            bouton.click()
+        dl.value.save_as('/tmp/e2e/record.png')
     # Sans toucher au bouton, la séance s'enregistre seule au bout de 15 s.
     pg.wait_for_timeout(16500)
     if 'Séance enregistrée dans ton journal' not in pg.inner_text('main'): erreurs.append('pas d\'enregistrement automatique')

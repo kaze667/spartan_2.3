@@ -41,6 +41,9 @@ export interface RecordDuJour {
   exercice: string;
   type: 'max' | 'reps';
   texte: string;
+  /** Pour l'image à partager : « 40 kg × 11 » et une phrase courte. */
+  chiffre: string;
+  detail: string;
 }
 
 /** Records de la séance qui vient de finir : meilleur max estimé jamais
@@ -59,14 +62,14 @@ export function recordsDuJour(series: { exercice: string; kg: number | null; rep
     const v = maxEstime(top.kg!, top.reps);
     const kg = String(top.kg).replace('.', ',');
     if (meilleurAvant > 0 && v > meilleurAvant) {
-      records.push({ exercice, type: 'max', texte: `${kg} kg × ${top.reps}, ton meilleur niveau (max estimé ${String(v).replace('.', ',')} kg)` });
+      records.push({ exercice, type: 'max', texte: `${kg} kg × ${top.reps}, ton meilleur niveau (max estimé ${String(v).replace('.', ',')} kg)`, chiffre: `${kg} kg × ${top.reps}`, detail: `Max estimé ${String(v).replace('.', ',')} kg, mon meilleur niveau sur cet exercice` });
       continue;
     }
     // Même charge, plus de répétitions que la meilleure série d'avant.
     const memeCharge = seriesAvant.filter(x => x.kg === top.kg);
     if (memeCharge.length) {
       const repsAvant = Math.max(...memeCharge.map(x => x.reps));
-      if ((top.reps ?? 0) > repsAvant) records.push({ exercice, type: 'reps', texte: `${top.reps} répétitions à ${kg} kg, contre ${repsAvant} avant` });
+      if ((top.reps ?? 0) > repsAvant) records.push({ exercice, type: 'reps', texte: `${top.reps} répétitions à ${kg} kg, contre ${repsAvant} avant`, chiffre: `${kg} kg × ${top.reps}`, detail: `${top.reps} répétitions à cette charge, contre ${repsAvant} avant` });
     }
   }
   return records;

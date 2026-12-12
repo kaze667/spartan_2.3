@@ -59,6 +59,15 @@ def handler(route, request):
     if '/auth/v1/token' in u: return route.fulfill(status=200, content_type='application/json', body=json.dumps(session))
     m=re.search(r'/rest/v1/([a-z_]+)',u)
     if m:
+        if request.method=='POST':
+            # Ajout : renvoie les lignes envoyées (avec un id), une seule si
+            # l'appli la demande (.single()).
+            try: corps=json.loads(request.post_data or '[]')
+            except Exception: corps=[]
+            lignes=[dict(x, id=x.get('id', f'nouveau{i}'), created_at=x.get('created_at','2026-12-10T08:00:00Z')) for i,x in enumerate(corps if isinstance(corps,list) else [corps])]
+            if 'vnd.pgrst.object' in request.headers.get('accept',''):
+                return route.fulfill(status=201, content_type='application/json', body=json.dumps(lignes[0] if lignes else {}))
+            return route.fulfill(status=201, content_type='application/json', body=json.dumps(lignes))
         if request.method!='GET': return route.fulfill(status=201, content_type='application/json', body='[]')
         rows=filtrer(TABLES.get(m.group(1),[]), u)
         acc=request.headers.get('accept','')
