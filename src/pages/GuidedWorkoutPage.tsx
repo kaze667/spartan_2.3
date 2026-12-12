@@ -5,10 +5,10 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import {
   Play, Pause, SkipForward, SkipBack, RotateCcw, X, Minus, Plus,
-  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, Luggage, TrendingUp, TrendingDown, Minus as Equal, Repeat,
+  Dumbbell, PartyPopper, Volume2, VolumeX, Waves, ChevronLeft, Save, Feather, Flame, Luggage, Shuffle, Metronome, Megaphone, MegaphoneOff, TrendingUp, TrendingDown, Minus as Equal, Repeat,
 } from 'lucide-react';
-import type { Semaine, Exercice } from '../lib/programTemplates';
-import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement, type ExerciseTimerPlan } from '../lib/programTemplates';
+import type { Semaine } from '../lib/programTemplates';
+import { getExerciseTimerPlan, remplacerExercice, optionsRemplacement } from '../lib/programTemplates';
 import { seanceEffective, chargerDeplacements } from '../lib/seancesManquees';
 import { alleger, type TodaysSession } from '../lib/workoutIntegration';
 import { objectifDeCharge, seriesEchauffement, conseillerAllegee, proposerDecharge, dechargeEnCours, demarrerDecharge, arreterDecharge, type Objectif, type Ressenti, type SeanceLog, type SerieEchauffement, type BilanForme, type BilanDate } from '../lib/progression';
@@ -25,6 +25,8 @@ import { Meander, HudCorners } from '../components/Hud';
 import { dateLocale } from '../lib/dates';
 import { consigneEnPoints } from '../lib/consignePoints';
 import { versionSansMateriel } from '../lib/sansMateriel';
+import { construirePhases, grouperExercices, minutesGagnees, type Enchainement, type Phase } from '../lib/enchainements';
+import { annoncer, ecrirePrefsSon, lirePrefsSon, useMetronome, voixDisponible, TEMPOS, type PrefsSon } from '../lib/sonsSeance';
 import { nomExercice } from '../lib/nomExercice';
 import { chargerRecuperation } from '../lib/recuperationDonnees';
 import { ajusterSerieSuivante } from '../lib/analyseEntrainement';
@@ -54,43 +56,7 @@ import { COULEUR_ZONE, type ScoreRecuperation } from '../lib/recuperation';
 // resuming a session after the page was reloaded.
 // ─────────────────────────────────────────────────────────────────────────────
 
-type Phase =
-  | { kind: 'work'; exerciseIndex: number; setNumber: number; totalSets: number; side?: 1 | 2; timer: ExerciseTimerPlan; warmup?: SerieEchauffement }
-  | { kind: 'rest'; exerciseIndex: number; seconds: number };
-
-// Séries d'échauffement insérées avant la première série de travail d'un
-// exercice (clé : index de l'exercice). 60 s de repos entre elles, 90 s
-// avant la première vraie série.
-function buildPhases(exercises: Exercice[], echauffement: Record<number, SerieEchauffement[]> = {}): Phase[] {
-  const phases: Phase[] = [];
-  exercises.forEach((ex, exerciseIndex) => {
-    const timer = getExerciseTimerPlan(ex.reps);
-    const chauffe = echauffement[exerciseIndex] ?? [];
-    chauffe.forEach((w, i) => {
-      phases.push({ kind: 'work', exerciseIndex, setNumber: i + 1, totalSets: chauffe.length, timer: { ...timer, kind: 'reps' }, warmup: w });
-      phases.push({ kind: 'rest', exerciseIndex, seconds: i === chauffe.length - 1 ? 90 : 60 });
-    });
-    // Both a single continuous block (sets: 1) and a multi-round timed
-    // exercise use the "continuous" kind; the exercise's own `sets` already
-    // encodes "once" vs "5 rounds", so it is never overridden here.
-    const sets = Math.max(1, ex.sets);
-    for (let setNumber = 1; setNumber <= sets; setNumber++) {
-      if (timer.kind === 'isometric_per_side') {
-        phases.push({ kind: 'work', exerciseIndex, setNumber, totalSets: sets, side: 1, timer });
-        phases.push({ kind: 'work', exerciseIndex, setNumber, totalSets: sets, side: 2, timer });
-      } else {
-        phases.push({ kind: 'work', exerciseIndex, setNumber, totalSets: sets, timer });
-      }
-      const isLastSetOfExercise = setNumber === sets;
-      const isLastExercise = exerciseIndex === exercises.length - 1;
-      const skipRest = ex.rest_seconds <= 0 || (isLastSetOfExercise && isLastExercise);
-      if (!skipRest) {
-        phases.push({ kind: 'rest', exerciseIndex, seconds: ex.rest_seconds });
-      }
-    }
-  });
-  return phases;
-}
+// Construction des étapes (séries, repos, enchaînements) : lib/enchainements.ts.
 
 // Short beep via Web Audio, no external asset needed.
 function playBeep(pattern: 'work-end' | 'rest-end') {
@@ -177,6 +143,7 @@ interface Reprise {
   kind: 'training' | 'mobility';
   allegee: boolean;
   sansMateriel?: boolean;
+  enchainement?: Enchainement;
   phaseIndex: number;
   setsFaits: SetFait[];
   startedAt: number;
@@ -235,6 +202,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [propositionDecharge, setPropositionDecharge] = useState(false);
   const [allegee, setAllegee] = useState(() => initialLight || !!dechargeEnCours(aujourdhui));
   const [sansMateriel, setSansMateriel] = useState(initialSansMateriel);
+  const [enchainement, setEnchainement] = useState<Enchainement>('normal');
   const [setsFaits, setSetsFaits] = useState<SetFait[]>([]);
   const [enregistrement, setEnregistrement] = useState<'idle' | 'saving' | 'done' | 'attente'>('idle');
   const [objectifs, setObjectifs] = useState<Record<string, Objectif>>({});
@@ -258,6 +226,11 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   const [reprise, setReprise] = useState<Reprise | null>(() => lireReprise());
   const [reprendreA, setReprendreA] = useState<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Voix et bips de tempo, réglages gardés d'une séance à l'autre.
+  const [prefsSon, setPrefsSonEtat] = useState<PrefsSon>(lirePrefsSon);
+  const setPrefsSon = (p: Partial<PrefsSon>) => setPrefsSonEtat(a => { const n = { ...a, ...p }; ecrirePrefsSon(n); return n; });
+  const voixRef = useRef(prefsSon.voix);
+  useEffect(() => { voixRef.current = prefsSon.voix; }, [prefsSon.voix]);
   const soundOnRef = useRef(soundOn);
   useEffect(() => { soundOnRef.current = soundOn; }, [soundOn]);
 
@@ -436,11 +409,16 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     () => (activeContent?.exercises ?? []).map((ex, i) => remplacements[i] ? remplacerExercice(ex, remplacements[i]) : ex),
     [activeContent, remplacements]
   );
-  const phases = useMemo(() => buildPhases(exercises, plan), [exercises, plan]);
+  const phases = useMemo(() => construirePhases(exercises, plan, enchainement), [exercises, plan, enchainement]);
   const phase = phases[phaseIndex] as Phase | undefined;
   const currentExercise = phase ? exercises[phase.exerciseIndex] : undefined;
   const nextWork = phases.slice(phaseIndex + 1).find((p): p is Extract<Phase, { kind: 'work' }> => p.kind === 'work');
   const finished = started && phaseIndex >= phases.length;
+  useMetronome(started && !finished && !paused && soundOn && phase?.kind === 'work' && phase.timer.kind === 'reps' && !phase.warmup, prefsSon.tempo);
+  // Annonce à 10 secondes de la fin du repos.
+  useEffect(() => {
+    if (started && !paused && soundOnRef.current && voixRef.current && phase?.kind === 'rest' && secondsLeft === 10) annoncer('Dix secondes');
+  }, [secondsLeft, phase, started, paused]);
   useEcranAllume(started && !finished);
   // Pendant la séance, l'écran est à la séance : on masque l'en-tête et la
   // barre du bas de l'appli (l'en-tête recouvrait le chrono et le bouton
@@ -545,6 +523,7 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
     setSelectedKind(reprise.kind);
     setAllegee(reprise.allegee);
     setSansMateriel(!!reprise.sansMateriel);
+    setEnchainement(reprise.enchainement ?? 'normal');
     setCharges(reprise.charges);
     setPlan(reprise.plan);
     setRemplacements(reprise.remplacements ?? {});
@@ -562,10 +541,10 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
   useEffect(() => {
     if (!started || finished || !selectedKind || startedAt === null) return;
     try {
-      const r: Reprise = { date: dateLocale(), kind: selectedKind, allegee, sansMateriel, phaseIndex, setsFaits, startedAt, charges, plan, remplacements };
+      const r: Reprise = { date: dateLocale(), kind: selectedKind, allegee, sansMateriel, enchainement, phaseIndex, setsFaits, startedAt, charges, plan, remplacements };
       localStorage.setItem(CLE_REPRISE, JSON.stringify(r));
     } catch { /* stockage indisponible */ }
-  }, [started, finished, selectedKind, allegee, sansMateriel, phaseIndex, setsFaits, startedAt, charges, plan, remplacements]);
+  }, [started, finished, selectedKind, allegee, sansMateriel, enchainement, phaseIndex, setsFaits, startedAt, charges, plan, remplacements]);
 
   const oublierReprise = () => {
     try { localStorage.removeItem(CLE_REPRISE); } catch { /* rien */ }
@@ -583,8 +562,14 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
       setSetsFaits(prev => [...prev, { exerciseIndex: idx, weight: charges[nomEx] ?? null, reps }]);
     }
     alert(isEnteringRest ? 'work-end' : 'rest-end');
+    // Fin du repos : la voix annonce ce qui vient, utile téléphone posé loin.
+    const suite = phases[phaseIndex + 1];
+    if (phase?.kind === 'rest' && suite?.kind === 'work' && soundOnRef.current && voixRef.current) {
+      const nom = nomExercice(exercises[suite.exerciseIndex]?.name ?? '');
+      annoncer(suite.warmup ? `Échauffement, ${nom}` : `C'est reparti. ${nom}, série ${suite.setNumber} sur ${suite.totalSets}`);
+    }
     goToPhase(phaseIndex + 1);
-  }, [phase, phaseIndex, goToPhase, alert, charges, exercises, repsFaites]);
+  }, [phase, phases, phaseIndex, goToPhase, alert, charges, exercises, repsFaites]);
 
   const markSetDone = () => {
     if (!phase || phase.kind !== 'work' || phase.timer.kind !== 'reps') return;
@@ -1002,6 +987,31 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
               </button>
             </div>
           )}
+          {isTraining && exercises.length >= 2 && (() => {
+            const pairesPossibles = grouperExercices(exercises, 'supersets').some(g => g.length > 1);
+            const options: { v: Enchainement; label: string; aide: string }[] = [
+              { v: 'normal', label: 'Normal', aide: 'Toutes les séries d\'un exercice, puis le suivant.' },
+              ...(pairesPossibles ? [{ v: 'supersets' as const, label: 'Supersets', aide: `Deux exercices d'assistance enchaînés sans repos, les exercices de base restent seuls. Environ ${minutesGagnees(exercises, 'supersets')} min de gagnées.` }] : []),
+              { v: 'circuit', label: 'Circuit', aide: `Un tour de tous les exercices, puis le repos. Environ ${minutesGagnees(exercises, 'circuit')} min de gagnées, plus cardio, charges un peu plus basses.` },
+            ];
+            const choisi = options.find(o => o.v === enchainement) ?? options[0];
+            return (
+              <div className="flex flex-col gap-2 p-3 rounded" style={{ border: '1px solid #1f2535', background: '#0c0e15' }}>
+                <p className="m-0 text-sm font-semibold flex items-center gap-2" style={{ color: '#f0f2fa' }} id="enchainement-lbl">
+                  <Shuffle className="w-4 h-4" style={{ color: enchainement !== 'normal' ? '#4de8ff' : '#8d90ad' }} aria-hidden="true" /> Enchaînement
+                </p>
+                <div role="radiogroup" aria-labelledby="enchainement-lbl" className="flex gap-1.5 flex-wrap">
+                  {options.map(o => (
+                    <button key={o.v} role="radio" aria-checked={enchainement === o.v} onClick={() => setEnchainement(o.v)}
+                      className="text-sm rounded" style={{ minHeight: 40, padding: '0 14px', border: `1px solid ${enchainement === o.v ? '#00586f' : '#1f2535'}`, background: enchainement === o.v ? '#062a36' : 'transparent', color: enchainement === o.v ? '#4de8ff' : '#a4a7c2' }}>
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="m-0 text-xs" style={{ color: '#a4a7c2' }}>{choisi.aide}</p>
+              </div>
+            );
+          })()}
           {isTraining && exercises.some(e => getExerciseMeta(e.name).role === 'principal' && porteCharge(e.name)) && (
             <label className="flex items-center justify-between gap-3 p-3 rounded cursor-pointer" style={{ border: '1px solid #1f2535', background: '#0c0e15' }}>
               <span className="flex items-start gap-3">
@@ -1126,9 +1136,16 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
         <p className="hud-lbl" style={{ color: '#a07840', fontSize: 12 }}>{activeContent?.title}</p>
         <p className="hud-num m-0 mt-1" style={{ fontSize: 20, color: '#f0f2fa' }}>{formatClock(elapsed)}</p>
       </div>
-      <button onClick={() => setSoundOn(s => !s)} className="hud-icon-btn" aria-label={soundOn ? 'Couper le son' : 'Activer le son'} aria-pressed={!soundOn}>
-        {soundOn ? <Volume2 className="w-[18px] h-[18px]" /> : <VolumeX className="w-[18px] h-[18px]" style={{ color: '#8d90ad' }} />}
-      </button>
+      <div className="flex gap-2">
+        {voixDisponible() && (
+          <button onClick={() => setPrefsSon({ voix: !prefsSon.voix })} className="hud-icon-btn" aria-label="Annonces à voix haute pendant le repos" aria-pressed={prefsSon.voix} title={prefsSon.voix ? 'Couper la voix' : 'Activer la voix'}>
+            {prefsSon.voix ? <Megaphone className="w-[18px] h-[18px]" /> : <MegaphoneOff className="w-[18px] h-[18px]" style={{ color: '#8d90ad' }} />}
+          </button>
+        )}
+        <button onClick={() => setSoundOn(s => !s)} className="hud-icon-btn" aria-label={soundOn ? 'Couper le son' : 'Activer le son'} aria-pressed={!soundOn}>
+          {soundOn ? <Volume2 className="w-[18px] h-[18px]" /> : <VolumeX className="w-[18px] h-[18px]" style={{ color: '#8d90ad' }} />}
+        </button>
+      </div>
     </div>
   );
 
@@ -1242,7 +1259,10 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
 
       <div className="hud-corners flex items-center justify-center" style={{ minHeight: 250, borderColor: flash ? '#00c8ff' : undefined, transition: 'border-color 0.3s' }}>
         <HudCorners />
-        <p className="hud-lbl absolute" style={{ top: 14, left: 16, color: '#4de8ff', fontSize: 12 }}>Exercice {phase.exerciseIndex + 1} / {exercises.length}</p>
+        <p className="hud-lbl absolute" style={{ top: 14, left: 16, color: '#4de8ff', fontSize: 12 }}>
+          Exercice {phase.exerciseIndex + 1} / {exercises.length}
+          {phase.kind === 'work' && phase.groupe && <span style={{ color: '#e0c080' }}>{enchainement === 'circuit' ? `, circuit, tour ${phase.setNumber}` : `, superset ${phase.groupe.lettre}${phase.groupe.position}`}</span>}
+        </p>
         <div className="py-8">
           <ExerciseCoach exerciseName={currentExercise.name} size={190} />
         </div>
@@ -1402,6 +1422,26 @@ export default function GuidedWorkoutPage({ onNavigateBuilder, initialLight = fa
             <span className="hud-num text-center" style={{ width: 52, fontSize: 26, color: repsSerie < bornesSerie.bas ? '#e0a060' : '#f0f2fa' }} aria-live="polite">{repsSerie}</span>
             <button onClick={() => setRepsFaites(r => ({ ...r, [currentExercise.name]: Math.min(99, repsSerie + 1) }))} className="hud-icon-btn hud-icon-btn-lg" aria-label="Une répétition de plus"><Plus className="w-5 h-5" /></button>
           </div>
+        </div>
+      )}
+
+      {isRepsWork && !echauffe && (
+        <div className="flex items-center justify-between gap-2.5 flex-wrap">
+          <p className="m-0 text-xs flex items-center gap-1.5" style={{ color: '#a4a7c2' }} id="tempo-lbl">
+            <Metronome className="w-4 h-4" aria-hidden="true" /> Bips de tempo
+          </p>
+          <div role="radiogroup" aria-labelledby="tempo-lbl" className="flex gap-1">
+            {TEMPOS.map(t => {
+              const actif = prefsSon.tempo === t.v;
+              return (
+                <button key={t.v} role="radio" aria-checked={actif} title={t.aide} onClick={() => setPrefsSon({ tempo: t.v })}
+                  className="text-xs rounded" style={{ minHeight: 36, padding: '0 10px', border: `1px solid ${actif ? '#00586f' : '#1f2535'}`, background: actif ? '#062a36' : 'transparent', color: actif ? '#4de8ff' : '#a4a7c2' }}>
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          {prefsSon.tempo !== 'aucun' && !soundOn && <p className="m-0 w-full text-xs" style={{ color: '#e0a060' }}>Le son est coupé : active-le en haut pour entendre les bips.</p>}
         </div>
       )}
 
